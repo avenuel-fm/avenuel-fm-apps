@@ -378,7 +378,13 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(/permission denied/.test(await asErr('anon', "select ws_fe_check_delete('x', 'C1')")), '점검 기록 삭제: 비로그인은 못 부름');
   ok(/LOGIN/.test(await asErr('authenticated', "select ws_fe_check_delete('틀린표', 'C1')")), '점검 기록 삭제: 틀린 표 → LOGIN');
   ok((await call('ws_fe_check_delete', [tk, 'nope'])).ok === false, '점검 기록 삭제: 없는 번호 → 안내');
+  // 결정 386: 소장·부소장·파트장만
+  await q("update staff set role = '직원' where staff_id = 'S001'");
+  const fcdNo = await call('ws_fe_check_delete', [tk, cs.checkId]);
+  ok(fcdNo.ok === false && /소장·부소장·파트장만/.test(fcdNo.error) && (await call('ws_fe_detail', [tk, cs.checkId])).ok, '점검 삭제 (결정 386): 직원은 못 지움 · 기록 그대로');
+  await q("update staff set role = '파트장' where staff_id = 'S001'");
   const fcd = await call('ws_fe_check_delete', [tk, cs.checkId]);
+  await q("update staff set role = '소장' where staff_id = 'S001'");
   const fs2 = await call('ws_fe_status', [tk, fs.ym]), it2 = fs2.items.find(x => x.id === mine[0].id);
   ok(fcd.ok && fcd.ym === fs.ym && it2 && it2.state !== 'ok' && it2.checkId === '' && (await call('ws_fe_detail', [tk, cs.checkId])).ok === false, '점검 기록 삭제 → 소화기는 남고 그 달 「미입력」, 내용 보기 안 됨');
   ok((await call('ws_fe_check_delete', [tk, cs.checkId])).ok === false && (await one("select deleted from fire_checks where check_id = $1", [cs.checkId])).deleted === true, '점검 기록 삭제: 줄은 남고 삭제됨 표시 · 두 번은 안 됨');
@@ -825,6 +831,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const la = await call('ws_log_ac', [tk, D, '']), hv = la.ac.hvac;
   ok(la.ok && hv.name === '공조기' && hv.total === 38 && hv.groups.length === 8 && hv.groups[0][0] === '6층' && hv.groups[6][0] === 'B1' && hv.groups[0][1].length === 5 && la.ac.curtain.groups.length === 9 && la.ac.curtain.groups[8][0] === '4·6 브릿지', '일지 가동: 옛 구글 통로와 같은 묶음 (공조기 8 · 에어커튼 9)');
   ok(hv.entered === 2 && hv.off === 1 && Number(hv.c.d) === 11.8 && Number(hv.c.m) >= 11.8 && hv.p.d === null && hv.groups[0][1].includes(11.8), '일지 가동: 그날 입력 2 · 미가동 1 · 합 11.8시간 · 전년 없음 ' + JSON.stringify(hv.c));
+  for (const fd of [ym + '-01', D.slice(0, 4) + '-01-01']) { const r1 = await call('ws_log_ac', [tk, fd, '']); ok(r1.ok && r1.ac.hvac.total === 38, '일지 가동: 매달 1일·1월 1일도 오류 없음 (결정 388) ' + fd); }
   // ══ 가동시간 설정 (21_equip_hours.sql, 결정 200) ══
   await db.exec(SQL('21_equip_hours.sql')); await db.exec(SQL('21_equip_hours.sql'));
   ok((await call('ws_equip_hours_get', ['emp', 'hvac'])).ok === true && /저장할 내용이 없습니다/.test((await call('ws_equip_hours_save', ['emp', 'hvac', '[]'])).error) && (await callErr('ws_equip_hours_get', ['nope', 'hvac'])) !== '' && /permission denied/.test(await asErr('authenticated', 'select * from equip_hours')), '가동시간 설정: 전 직원 보기·고치기 (결정 218) · 로그인 안 하면 안 됨 · 표 직접 못 봄');

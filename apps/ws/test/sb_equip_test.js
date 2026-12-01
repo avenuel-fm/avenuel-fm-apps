@@ -309,23 +309,23 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   DONE[T1] = { checkId: 'WS-EC-1', state: '정상' };
   await p.evaluate(() => loadHyd(S.hq.ym)); await p.evaluate(() => { S.view = 'hydfl'; S.hfloor = '3F'; S.hdel = false; render(); });
   await p.locator('.feb:has-text("동측 계단 앞") .chip:has-text("점검완료")').waitFor();
-  ok(await p.locator('button.btn.del:text-is("점검 기록 삭제")').count() === 1, '14-6) 소장: 층 화면 위 [점검 기록 삭제]');
-  await p.click('button.btn.del:text-is("점검 기록 삭제")');
+  ok(await p.locator('button.btn.del:text-is("점검 삭제")').count() === 1, '14-6) 소장: 층 화면 위 [점검 삭제]');
+  await p.click('button.btn.del:text-is("점검 삭제")');
   ok(await p.locator('button:has-text("선택 0개 삭제")').isDisabled(), '14-7) 고르기 모드: 고르기 전에는 [선택 0개 삭제] 못 누름');
   await p.click('.feb:has-text("동측 계단 앞")');
   ok(await p.locator('.feb[aria-pressed="true"]').count() === 1 && await p.locator('.dialog').count() === 0, '14-8) 점검완료 항목을 누르면 골라짐 (내용 창 안 열림)');
-  await p.click('button:has-text("선택 1개 삭제")'); await p.locator('#hdBtn').waitFor();
-  ok(/점검 기록 1개 삭제/.test(await p.locator('.dialog').innerText()) && /장비\(QR\)는 그대로/.test(await p.locator('.dialog').innerText()), '14-9) 확인 창: 개수 · 장비는 남는다는 안내');
+  await p.click('button:has-text("선택 1개 삭제")'); await p.locator('#ckBtn').waitFor();
+  ok(/점검 1개 삭제/.test(await p.locator('.dialog').innerText()) && /등록된 소화전·공기호흡기와 QR은 그대로/.test(await p.locator('.dialog').innerText()), '14-9) 확인 창: 개수 · 등록된 장비는 남는다는 안내');
   await shot(p, 'e_hdel');
   n0 = count('ws_eq_check_delete');
-  await p.click('#hdBtn'); await called('ws_eq_check_delete', n0); await p.locator('.dialog').waitFor({ state: 'detached' });
+  await p.click('#ckBtn'); await called('ws_eq_check_delete', n0); await p.locator('.dialog').waitFor({ state: 'detached' });
   await p.locator('.feb:has-text("동측 계단 앞") .chip:has-text("미입력")').waitFor();
   ok(last('ws_eq_check_delete').a.p_check_id === 'WS-EC-1' && !DONE[T1] && await p.locator('button:has-text("선택")').count() === 0, '14-10) 삭제 → 「미입력」으로 · 고르기 모드 끝');
   // 그 밖의 직원: 층 화면 버튼 없음 · 점검 내용 창은 [닫기]만
   DONE[T1] = { checkId: 'WS-EC-1', state: '정상' };
   await p.evaluate(() => loadHyd(S.hq.ym)); await p.evaluate(() => { S.user.role = '직원'; S.view = 'hydfl'; S.hfloor = '3F'; render(); });
   await p.locator('.feb:has-text("동측 계단 앞") .chip:has-text("점검완료")').waitFor();
-  ok(await p.locator('button:text-is("점검 기록 삭제")').count() === 0 && /소장 · 부소장 · 파트장만/.test(await p.locator('.wrap.list').innerText()), '14-11) 직원: 층 화면에 삭제 버튼 없음 · 안내 한 줄');
+  ok(await p.locator('button:text-is("점검 삭제")').count() === 0 && /소장 · 부소장 · 파트장만/.test(await p.locator('.wrap.list').innerText()), '14-11) 직원: 층 화면에 삭제 버튼 없음 · 안내 한 줄');
   await p.click('.feb:has-text("동측 계단 앞")'); await p.locator('.dialog .df').waitFor();
   ok(await p.locator('.dialog .df button').allInnerTexts().then(x => x.join() === '닫기'), '14-12) 직원: 점검 내용 창은 [닫기]만');
   await p.evaluate(() => { closeDialog(); S.user.role = '소장'; }); delete DONE[T1];
@@ -474,19 +474,25 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   ok(ed2.name === '소화전공기호흡기 현황_전체.xlsx' && ed2.sheets[0] === 'B1F' && JSON.stringify(ed2.rows.B1F.slice(1)) === JSON.stringify([['NO.', '소화전 개수', '공기호흡기 개수'], [1, 2, 1]]), '63) 내려받기: 올린 양식 그대로 (B1F 시트, 소화전·공기호흡기 개수) ' + JSON.stringify(ed2.sheets));
   await xp2.evaluate(() => openStatus()); await xp2.locator('.tree').waitFor();
 
-  // ── 층 화면에서 소화기 삭제 (결정 250) ──
+  // ── ② 층 화면 [점검 삭제] (결정 386): 점검표만 골라 지움, 등록된 소화기는 안 지움 ──
   await xp2.evaluate(() => { S.floor = '1F'; go('floor'); }); await xp2.locator('.store').first().waitFor();
-  ok(await xp2.locator('button:text-is("소화기 삭제")').count() === 1, '51) 층 화면에 [소화기 삭제] 버튼');
-  await xp2.click('button:text-is("소화기 삭제")');
-  ok(/지울 소화기를 눌러 고르세요/.test(await xp2.locator('.wrap.list').innerText()) && await xp2.locator('button:has-text("선택 0대 삭제")').isDisabled(), '52) 삭제 모드: 안내 + 고르기 전에는 [선택 0대 삭제]가 꺼져 있음');
-  await xp2.click('.feb:has-text("카페-소화기1")');   // 점검 입력이 있는 것
-  await xp2.click('.store:has-text("신규 매장") button:text-is("전체 선택")');
-  ok(await xp2.locator('button:text-is("선택 3대 삭제")').count() === 1 && /이번 달 점검 입력 있음/.test(await xp2.locator('.feb:has-text("카페-소화기1")').innerText()), '53) 소화기 1대 + 매장 전체 선택 → 「선택 3대 삭제」, 점검 입력 있는 것은 표시');
-  await xp2.click('button:text-is("선택 3대 삭제")');
+  ok(await xp2.locator('button:text-is("점검 삭제")').count() === 1 && await xp2.locator('button:text-is("소화기 삭제")').count() === 0, '51) 층 화면에 [점검 삭제] 버튼 ([소화기 삭제]는 없음)');
+  await xp2.click('button:text-is("점검 삭제")');
+  ok(/지울 점검을 눌러 고르세요/.test(await xp2.locator('.wrap.list').innerText()) && await xp2.locator('button:has-text("선택 0개 삭제")').isDisabled() && await xp2.locator('.feb:has-text("신규 매장-소화기1")').isDisabled() && await xp2.locator('.store:has-text("신규 매장") button:text-is("전체 선택")').count() === 0, '52) 고르기 모드: 안내 · [선택 0개 삭제] 꺼짐 · 점검 전 소화기는 못 고름');
+  await xp2.click('.feb:has-text("카페-소화기1")');
+  ok(await xp2.locator('button:text-is("선택 1개 삭제")').count() === 1, '53) 점검완료 소화기를 누르면 골라짐 → 「선택 1개 삭제」');
+  await xp2.click('button:text-is("선택 1개 삭제")');
   const ask = await xp2.locator('.dialog').innerText();
-  ok(/소화기 3대 삭제/.test(ask) && /카페-소화기1/.test(ask) && /신규 매장-소화기1/.test(ask) && /점검을 이미 입력한 1대도 지워집니다/.test(ask), '54) 확인 창: 지울 이름 목록 + 점검 입력 있는 1대도 지워진다는 안내');
-  n0 = count('ws_fe_delete'); await xp2.click('#fdBtn'); await called('ws_fe_delete', n0); await xp2.locator('.dialog').waitFor({ state: 'detached' });
-  ok(last('ws_fe_delete').a.p_ids.length === 3 && !(await xp2.locator('text=신규 매장').count()) && !/지울 소화기를 눌러/.test(await xp2.locator('.wrap.list').innerText()) && await xp2.locator('button:text-is("소화기 삭제")').count() === 1, '55) 삭제 → 3대 지움, 목록 새로 읽고 삭제 모드 끝, 층 화면 그대로');
+  ok(/점검 1개 삭제/.test(ask) && /카페-소화기1/.test(ask) && /등록된 소화기와 QR은 그대로/.test(ask), '54) 확인 창: 지울 점검 목록 + 등록된 소화기는 남는다는 안내');
+  const fd0 = count('ws_fe_delete'); n0 = count('ws_fe_check_delete'); await xp2.click('#ckBtn'); await called('ws_fe_check_delete', n0); await xp2.locator('.dialog').waitFor({ state: 'detached' });
+  await xp2.locator('.feb:has-text("카페-소화기1") .chip:has-text("미입력")').waitFor();
+  ok(last('ws_fe_check_delete').a.p_check_id === 'CK1' && count('ws_fe_delete') === fd0 && await xp2.locator('text=신규 매장').count() > 0 && !/지울 점검을 눌러/.test(await xp2.locator('.wrap.list').innerText()), '55) 삭제 → 점검표만 지움(소화기 삭제 안 부름) · 소화기 그대로 · 고르기 모드 끝');
+  // 그 밖의 직원: 층 화면 버튼 없음 · 점검 내용 창은 [닫기]만
+  await xp2.evaluate(() => { S.user.role = '직원'; render(); });
+  ok(await xp2.locator('button:text-is("점검 삭제")').count() === 0 && /소장 · 부소장 · 파트장만/.test(await xp2.locator('.wrap.list').innerText()), '55-1) 직원: ② 층 화면에 [점검 삭제] 없음 · 안내 한 줄');
+  await xp2.click('.feb:has-text("카페-소화기2")'); await xp2.locator('.dialog .df').waitFor();
+  ok(await xp2.locator('.dialog .df button').allInnerTexts().then(x => x.join() === '닫기'), '55-2) 직원: ② 점검 내용 창은 [닫기]만');
+  await xp2.evaluate(() => { closeDialog(); S.user.role = '소장'; render(); });
 
   // ── ② 소화기 점검 내용 팝업에서 점검 기록 삭제 (결정 290) ──
   await xp2.click('.feb:has-text("카페-소화기2")'); await xp2.locator('.dialog .df').waitFor();
