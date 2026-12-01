@@ -86,6 +86,8 @@ const AOA = () => { const a = aoa(); return { a, hid: a.hid }; };
   // 파트 (사용자 11-26): 직원 표 파트가 엑셀 구역보다 먼저 — 김철수는 기건파트라 기계·건축에 보임
   const secOf = n => p.locator('.atsec', { has: p.locator('.atp', { hasText: n }) }).locator('h2').innerText().then(t => t.split('\n')[0]);
   ok(await secOf('김철수') === '기계·건축', '기건파트 직원은 기계·건축 쪽');
+  const mvNames = await p.locator('.atsec', { has: p.locator('.atp', { hasText: '김철수' }) }).locator('.atp:not(.vac) b').allInnerTexts();
+  ok(mvNames.length > 1 && mvNames[mvNames.length - 1] === '김철수', '파트로 옮겨 온 직원은 구역 맨 아래 (사용자 12-01) ' + mvNames.join(','));
   await p.locator('.atp', { hasText: '김철수' }).locator('.atnm').click();
   ok(await p.locator('.atpt.on', { hasText: '기건파트' }).count() === 1 && await p.locator('.atdel .btn.del').count() === 1, '이름 메뉴: 파트 체크(기건) · 직원 삭제 버튼');
   await p.screenshot({ path: 'shot_att_part.png' });
@@ -96,6 +98,19 @@ const AOA = () => { const a = aoa(); return { a, hid: a.hid }; };
   await p.click('.dialog button:text-is("저장")');
   await p.waitForFunction(() => S.at.r.people.find(x => x.name === '김철수').part === '전방파트');
   ok(await secOf('김철수') === '전기·방재', '전방파트로 바꾸면 전기·방재 쪽');
+  const elNames = await p.locator('.atsec', { has: p.locator('.atp', { hasText: '김철수' }) }).locator('.atp:not(.vac) b').allInnerTexts();
+  ok(elNames[0] === '김철수', '엑셀 구역(전기·방재)으로 돌아오면 원래 자리 ' + elNames.join(','));
+  // 직책 바꾸기 (사용자 12-01)
+  await p.locator('.atp', { hasText: '김철수' }).locator('.atnm').click();
+  ok(await p.locator('.atro button').count() === 5 && await p.locator('.atro button.sel').count() === 1, '이름 메뉴: 직책 5개 중 지금 직책 하나 고름');
+  await p.click('.atro button:text-is("주임")');
+  ok(await p.locator('.atro button.sel').innerText() === '주임' && await p.locator('.atpt.on', { hasText: '전방파트' }).count() === 1, '직책 고르기 (파트 고른 것은 그대로)');
+  await p.screenshot({ path: 'shot_att_role.png' });
+  await p.click('.dialog button:text-is("저장")');
+  await p.waitForFunction(() => S.at.r.people.find(x => x.name === '김철수').role === '주임');
+  ok(/주임/.test(await p.locator('.atp', { hasText: '김철수' }).innerText()), '직책 저장 → 조직도에 주임');
+  const bossNm = await p.evaluate(() => (S.at.r.people.find(x => /소장/.test(x.role) && x.name) || {}).name);
+  if (bossNm) { await p.locator('.atp', { hasText: bossNm }).first().locator('.atnm').click(); ok(await p.locator('.atro').count() === 0, '소장 줄은 직책 칸 없음'); await p.click('.dialog .back'); }
   await p.locator('.atp', { hasText: '주간가짜' }).locator('.atnm').click();
   ok(await p.locator('.atpt').count() === 0 && await p.locator('.atdel').count() === 1, '로그인 직원이 아니면 파트 칸 없음 (삭제는 됨)');
   await p.click('.dialog .back');

@@ -208,24 +208,26 @@ async function atFixSave(i, v) {
   try { const r = await call('attFix', S.at.r.date, x.name, v); if (!r.ok) return toast(r.error); S.at = { r }; render(); toast(x.name + ' → ' + (v === '(되돌림)' ? '엑셀 값' : atLbl(v))); } catch (e) {}
 }
 /* 기본 휴일 (6장): 소장·부소장·총무만 고침, 다른 사람은 보기만. 파트·직원 삭제는 소장·관리파트만 (사용자 11-26) */
-function atHolOpen(i, sel, part) {
-  const r = S.at.r, x = r.people[i], cur = sel || (x.hol ? x.hol.split(',') : []), ed = r.canBoss, st = r.canStaff && x.part != null;
-  S.at.hol = cur; S.at.part = part !== undefined ? part : x.part;
-  const ck = (v, t, s) => { const on = S.at.part === v; return '<label class="atpt' + (on ? ' on' : '') + '"><input type="checkbox"' + (on ? ' checked' : '') + ' onchange="atHolOpen(' + i + ',S.at.hol,\'' + v + '\')"><span><b>' + t + '</b><small>' + s + '</small></span></label>'; };
+function atHolOpen(i, sel, part, role) {
+  const r = S.at.r, x = r.people[i], cur = sel || (x.hol ? x.hol.split(',') : []), ed = r.canBoss, st = r.canStaff && x.part != null, ro = r.canStaff && !/소장|총무/.test(x.role);
+  S.at.hol = cur; S.at.part = part !== undefined ? part : x.part; S.at.role = role !== undefined ? role : x.role;
+  const ck = (v, t, s) => { const on = S.at.part === v; return '<label class="atpt' + (on ? ' on' : '') + '"><input type="checkbox"' + (on ? ' checked' : '') + ' onchange="atHolOpen(' + i + ',S.at.hol,\'' + v + '\',S.at.role)"><span><b>' + t + '</b><small>' + s + '</small></span></label>'; };
   dialog('<div style="display:flex;align-items:center;margin-bottom:var(--sp-1)"><div class="fname"><b style="font-size:var(--size-l)">' + h(x.name) + ' · ' + h(atRole(x.role)) + ' — 기본 휴일</b><small>' + (ed ? '매주 쉬는 요일을 고르세요 (여러 개)' : '소장·부소장·총무만 고칠 수 있습니다') + '</small></div><button class="back" onclick="closeDialog()" aria-label="닫기">✕</button></div>' +
     '<div class="atwk" style="margin-top:var(--sp-2)">' + WEEK.map(w => '<button class="' + (cur.indexOf(w) !== -1 ? 'sel' : '') + '" aria-pressed="' + (cur.indexOf(w) !== -1) + '"' + (ed ? ' onclick="atHolTog(' + i + ',\'' + w + '\')"' : ' disabled') + ' style="' + (w === '일' ? 'color:var(--red)' : w === '토' ? 'color:var(--blue)' : '') + '">' + w + '</button>').join('') + '</div>' +
     '<div class="atchk" style="margin-top:var(--sp-2)">지금: <b>' + (cur.length ? cur.join(' · ') : '없음') + '</b><br>엑셀에서 이 요일이 빈 칸(출근)이면 「휴」로 봅니다. 엑셀에 다른 값(연·9-7 등)이 있으면 엑셀 값이 먼저입니다.</div>' +
+    (ro ? '<div class="atpth">직책</div><div class="atwk atro">' + AT_ROLES.map(v => { const on = atRole(S.at.role) === v; return '<button class="' + (on ? 'sel' : '') + '" aria-pressed="' + on + '" onclick="atHolOpen(' + i + ',S.at.hol,S.at.part,\'' + v + '\')">' + v + '</button>'; }).join('') + '</div>' : '') +
     (st ? '<div class="atpth">파트</div><div class="atptn">고른 파트 쪽 인원으로 보입니다 (하나만)</div><div class="atpts">' + ck('전방파트', '전방파트', '전기·방재') + ck('기건파트', '기건파트', '기계·건축') + '</div>' : '') +
-    '<div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-4)"><button class="btn" style="flex:1" onclick="closeDialog()">닫기</button>' + (ed || st ? '<button class="btn pri" style="flex:1" onclick="atHolSave(' + i + ')">저장</button>' : '') + '</div>' +
+    '<div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-4)"><button class="btn" style="flex:1" onclick="closeDialog()">닫기</button>' + (ed || st || ro ? '<button class="btn pri" style="flex:1" onclick="atHolSave(' + i + ')">저장</button>' : '') + '</div>' +
     (r.canStaff ? '<div class="atdel"><button class="btn del" onclick="atDelAsk(' + i + ')">직원 삭제</button><small>소장·관리파트만 보입니다</small></div>' : ''));
 }
-function atHolTog(i, w) { const c = S.at.hol.slice(), k = c.indexOf(w); if (k === -1) c.push(w); else c.splice(k, 1); atHolOpen(i, c, S.at.part); }
+function atHolTog(i, w) { const c = S.at.hol.slice(), k = c.indexOf(w); if (k === -1) c.push(w); else c.splice(k, 1); atHolOpen(i, c, S.at.part, S.at.role); }
 async function atHolSave(i) {
-  const r0 = S.at.r, x = r0.people[i], hol = S.at.hol, part = S.at.part; closeDialog();
+  const r0 = S.at.r, x = r0.people[i], hol = S.at.hol, part = S.at.part, role = S.at.role; closeDialog();
   try {
     let r = r0;
     if (r0.canBoss && hol.join(',') !== x.hol) { r = await call('attHoliday', x.name, hol, r0.date); if (!r.ok) return toast(r.error); }
     if (r0.canStaff && x.part != null && part !== x.part) { r = await call('attPart', x.name, part, r0.date); if (!r.ok) return toast(r.error); }
+    if (r0.canStaff && role !== x.role) { r = await call('attRole', x.name, role, r0.date); if (!r.ok) return toast(r.error); }
     S.at = { r }; render(); toast(x.name + ' 저장');
   } catch (e) {}
 }

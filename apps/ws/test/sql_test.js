@@ -306,6 +306,11 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ag = await call('ws_att_part', [pk, '김철수', '전방파트', D]);
   ok(ag.ok && ag.people.find(x => x.name === '김철수').part === '전방파트', '관리파트 직원이 김철수 → 전방파트');
   await call('ws_att_part', [pk, '김철수', '기건파트', D]);
+  // 직책 바꾸기 (사용자 12-01)
+  ok(/소장·관리파트만/.test((await call('ws_att_role', [kk, '김철수', '주임', D])).error) && /고를 수 없는/.test((await call('ws_att_role', [pk, '김철수', '소장', D])).error), '직책: 일반 직원 막음 · 소장으로는 못 바꿈');
+  ok(/엑셀로만/.test((await call('ws_att_role', [pk, '홍길동', '주임', D])).error), '직책: 소장 줄은 못 바꿈');
+  ag = await call('ws_att_role', [pk, '김철수', '주임', D]);
+  ok(ag.ok && ag.people.find(x => x.name === '김철수').role === '주임', '관리파트 직원이 김철수 직책 → 주임');
   ok(/소장·관리파트만/.test((await call('ws_att_remove', [kk, '박가짜', D])).error) && /내 계정/.test((await call('ws_att_remove', [pk, '박가짜', D])).error), '직원 삭제: 일반 직원·자기 자신 막음');
   ag = await call('ws_att_remove', [tk, '박가짜', D]);
   const gone = await one("select active, pin_hash, (select count(*)::int from ws_sessions where staff_id = 'T09') n, (select count(*)::int from roster where name = '박가짜' and not deleted) r from staff where staff_id = 'T09'");

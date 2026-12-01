@@ -4,6 +4,7 @@ const AT_KNOWN = AT_CODES.concat(['전반', '후반', '대', '경', '.']);
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 function atCls(v) { return { '': 'on', '9-7': '97', '휴': 'hu', '연': 'yeon', '법': 'beop', '야': 'ya', '비': 'bi', '병가': 'sick', 'A반': 'ban', 'P반': 'ban', '전반': 'ban', '후반': 'ban', 'A검진': 'gj', 'P검진': 'gj' }[v] || 'etc'; }
 function atLbl(v) { return v === '' ? '출' : v; }
+const AT_ROLES = ['파트장', '주임', '교대', '기사', '직원'];   // 이름 메뉴에서 고르는 직책 (소장·부소장·총무는 엑셀로만, 사용자 12-01)
 function atRole(r) { return r === '교대반장' ? '교대' : r; }   // 교대반장이라는 직급은 없음 (사용자 11-07)
 function atIsDay(v) { return v === '' || v === '9-7' || /^[AP](반|검진)$|^[전후]반$/.test(v); }   // 서버 atIsDay_와 같음
 function atGrp(v) { return atIsDay(v) ? '주' : v === '야' ? '야' : v === '비' ? '비번' : '휴무'; }
@@ -19,10 +20,11 @@ function atGroups(people) {
     if (x.role === '소장') return out[0].p.push(Object.assign({ i }, x));
     const t0 = atTitle(x.sec), t = (!/^관리파트$|^공사장/.test(t0) && AT_PART[x.part]) || t0; let g = out.find(o => o.t === t);
     if (!g) { g = { t, p: [] }; out.push(g); }
-    g.p.push(Object.assign({ i }, x));
+    g.p.push(Object.assign({ i, mv: t !== t0 }, x));
   });
   out.sort((a, b) => /^공사장/.test(a.t) - /^공사장/.test(b.t));   // 공사장 안전관리는 맨 아래 (엑셀에선 가운데, 사용자 11-13)
-  out.forEach(g => g.p.sort((a, b) => !a.name - !b.name));   // 공석은 구역 맨 끝 (sort는 같은 값끼리 순서 유지)
+  const rk = x => !x.name ? 2 : x.mv ? 1 : 0;
+  out.forEach(g => g.p.sort((a, b) => rk(a) - rk(b)));   // 파트로 옮겨 온 직원은 구역 아래, 공석은 맨 끝 (사용자 12-01, sort는 같은 값끼리 순서 유지)
   return out.filter(g => g.p.length);
 }
 function atOrg(people, ed) {
