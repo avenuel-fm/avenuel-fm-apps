@@ -150,15 +150,53 @@ const bbox = (f, id) => f.evaluate(id => { const el = currentStores.find(s => s.
   const v0 = await scrOf('v'), aBR = await scrOf('a', aId);
   await p.mouse.move(box.x + v0.x, box.y + v0.y); await p.mouse.down();
   await p.mouse.move(box.x + aBR.x + 4, box.y + aBR.y + 3, { steps: 8 });
-  const midGuide = await f.evaluate(() => ({ lines: document.querySelectorAll('#shape-edit-handles line').length, ring: document.querySelectorAll('#shape-edit-handles circle:not(.shape-handle)').length }));
+  const midGuide = await f.evaluate(() => ({ lines: document.querySelectorAll('#shape-edit-handles line:not([data-edge])').length, ring: document.querySelectorAll('#shape-edit-handles circle:not(.shape-handle)').length }));
   await p.mouse.up(); await p.waitForTimeout(300);
   const pts = await f.evaluate(id => shapePts(currentStores.find(s => s.id === id).polygonElement), bId);
   const near = pts.filter(q => Math.abs(q.x - 10500) < 2.5 && Math.abs(q.y - 4180) < 2.5);   // 놓을 때 옆 도형과 1px 띄우는 기존 규칙(결정 380)으로 점이 하나 더 생길 수 있음
   ok(near.length >= 1, '7-1) 옆 도형 꼭짓점 가까이 가져가면 그 꼭짓점에 붙음 ' + JSON.stringify(pts));
   ok(pts.some(q => Math.abs(q.x - 10700) < 0.6 && Math.abs(q.y - 4300) < 0.6) && pts.some(q => Math.abs(q.x - 10700) < 0.6 && Math.abs(q.y - 4380) < 0.6) && pts.some(q => Math.abs(q.x - 10600) < 0.6 && Math.abs(q.y - 4380) < 0.6), '7-2) 나머지 꼭짓점은 그대로');
   ok(midGuide.lines === 2 && midGuide.ring === 1, '7-3) 끄는 동안 안내선 2줄 + 붙음 동그라미 ' + JSON.stringify(midGuide));
-  const gone = await f.evaluate(() => document.querySelectorAll('#shape-edit-handles line').length);
+  const gone = await f.evaluate(() => document.querySelectorAll('#shape-edit-handles line:not([data-edge])').length);
   ok(gone === 0, '7-4) 놓으면 안내선 사라짐');
+
+  await f.evaluate(() => cancelStoreEdit());
+  // 8) 외벽선에 자석 · 9) 테두리 눌러 끌면 꼭짓점 생김 · 10) Ctrl+Z · 11) 후방복도 겹치면 합침
+  const W = [{ x: 9300, y: 3950 }, { x: 11200, y: 3950 }, { x: 11200, y: 5900 }, { x: 9300, y: 5900 }];
+  await zone(f, 'wall', W); await zone(f, 'wall', [W[3], W[0]]);   // 외벽 닫기
+  await f.evaluate(() => focusStoreAt(9420, 4100)); await p.waitForTimeout(400);
+  const cId = await drawStore(f, [{ x: 9420, y: 4100 }, { x: 9520, y: 4100 }, { x: 9520, y: 4180 }, { x: 9420, y: 4180 }]);
+  await f.evaluate(() => { currentEditType = 'store'; editNameInput.value = '벽자석'; saveStoreEdit(); });
+  await f.evaluate(id => selectAndHighlightStore(currentStores.find(s => s.id === id)), cId); await p.waitForTimeout(200);
+  await fl.locator('#btn-status-edit').click(); await p.waitForTimeout(400);
+  const w2s = (x, y) => f.evaluate(([x, y]) => { const m = document.querySelector('#map-container svg').getScreenCTM(); return { x: m.a * x + m.e, y: m.d * y + m.f }; }, [x, y]);
+  const cv0 = await scrOf('v'), wallTo = await w2s(9308, 4140);
+  await p.mouse.move(box.x + cv0.x, box.y + cv0.y); await p.mouse.down(); await p.mouse.move(box.x + wallTo.x, box.y + wallTo.y, { steps: 8 });
+  const wGuide = await f.evaluate(() => document.querySelectorAll('#shape-edit-handles circle:not(.shape-handle)').length);
+  await p.mouse.up(); await p.waitForTimeout(300);
+  const cp = await f.evaluate(id => shapePts(currentStores.find(s => s.id === id).polygonElement), cId);
+  ok(cp.some(q => Math.abs(q.x - 9300) < 2.5) && wGuide === 1, '8) 꼭짓점을 외벽선 가까이 끌면 외벽선에 붙음 ' + JSON.stringify(cp[0]) + ' 동그라미 ' + wGuide);
+  const n0 = cp.length, e1 = await w2s((cp[3].x + cp[0].x) / 2, (cp[3].y + cp[0].y) / 2);
+  await p.mouse.move(box.x + e1.x, box.y + e1.y); await p.mouse.down(); await p.mouse.move(box.x + e1.x, box.y + e1.y + 25, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(300);
+  const cp2 = await f.evaluate(id => shapePts(currentStores.find(s => s.id === id).polygonElement), cId);
+  ok(cp2.length === n0 + 1, '9) 테두리를 눌러 끌면 꼭짓점이 하나 생김 ' + n0 + ' → ' + cp2.length);
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+  const cp3 = await f.evaluate(id => shapePts(currentStores.find(s => s.id === id).polygonElement), cId);
+  ok(cp3.length === n0, '10) Ctrl+Z 로 방금 끌기 되돌림 ' + cp3.length);
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+  const cp4 = await f.evaluate(id => shapePts(currentStores.find(s => s.id === id).polygonElement), cId);
+  ok(cp4.length === 4 && Math.abs(cp4[0].x - 9420) < 0.6, '10-1) 한 번 더 누르면 처음 모양 ' + JSON.stringify(cp4[0]));
+  await f.evaluate(() => cancelStoreEdit());
+  // 11) 후방복도 두 개가 겹치면 하나로
+  const mkCor = async pts => { const id = await drawStore(f, pts); await f.evaluate(() => { currentEditType = 'utility'; document.querySelector('input[name="util-type-opt"][value="후방복도"]').click(); saveStoreEdit(); }); return id; };
+  const r1 = await mkCor([{ x: 9800, y: 4600 }, { x: 9900, y: 4600 }, { x: 9900, y: 4680 }, { x: 9800, y: 4680 }]);
+  const r2 = await mkCor([{ x: 9960, y: 4620 }, { x: 10060, y: 4620 }, { x: 10060, y: 4700 }, { x: 9960, y: 4700 }]);
+  const cnt = () => f.evaluate(([a, b]) => getCustomStores(FLOORS[currentFloorIdx].code).filter(c => c.id === a || c.id === b).length, [r1, r2]);
+  const before = await cnt();
+  await f.evaluate(id => { openEditModalForStore(currentStores.find(s => s.id === id)); const pe = currentStores.find(s => s.id === id).polygonElement; pe.setAttribute('d', 'M9800 4600L9980 4600L9980 4680L9800 4680Z'); saveStoreEdit(); }, r1);   // 오른쪽으로 늘려 두 번째와 겹침
+  await p.waitForTimeout(400);
+  const after = await cnt(), mb = await f.evaluate(id => (getCustomStores(FLOORS[currentFloorIdx].code).find(c => c.id === id) || {}).base, r1);
+  ok(before === 2 && after === 1 && /10060/.test(mb || ''), '11) 후방복도가 겹치면 하나로 합쳐짐 ' + before + ' → ' + after + ' ' + mb);
 
   ok(!p.errs.length, '5)화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
