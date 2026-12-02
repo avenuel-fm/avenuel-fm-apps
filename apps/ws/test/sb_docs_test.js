@@ -145,7 +145,7 @@ const RPC = {
   ws_dr_list: () => ({ ok: true, list: WR.slice() }),
   ws_dr_save: a => {
     const d = a.p_d, old = WR.find(x => x.id === d.id), item = { id: d.id || 'WS-WR-' + (WR.length + 1), day: d.day, note: d.note,
-      pics: d.pics.map(x => x.file ? { id: 'F' + (++WF), src: x.file.url } : old.pics.find(y => y.id === x.id)).filter(Boolean), by: ME.name, at: '11/28 22:00' };
+      pics: d.pics.map(x => x.file ? { id: 'F' + (++WF), src: x.file.url } : old.pics.find(y => y.id === x.id)).filter(Boolean), cold: (d.cold || []).map(x => x.file ? { id: 'F' + (++WF), src: x.file.url } : old.cold.find(y => y.id === x.id)).filter(Boolean), by: ME.name, at: '11/28 22:00' };
     if (old) WR[WR.indexOf(old)] = item; else WR.push(item); return { ok: true, item };
   },
   ws_dr_delete: a => { WR.splice(WR.findIndex(x => x.id === a.p_id), 1); return { ok: true }; },
@@ -610,7 +610,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(WN.length === 0 && count('ws_dn_delete') === 1, 'W13) 이 작업 삭제 (되묻기 뒤) · 사진 크게 보기 열고 닫기');
   // ── 야간 식당가 점검 탭 (결정 358) ──
   await p.click('.seg >> text="야간 식당가 점검"'); await p.waitForFunction(() => S.wh.tab === 'r' && S.wh.r.list);
-  const xrs = p.locator('.whf .whsec');
+  const xrs = p.locator('.whf .whsec').first();
   ok(await xrs.locator('.whpc').count() === 2 && (await xrs.locator('.whpc h4').allInnerTexts()).join() === '사진 1,사진 2' && /2 \/ 30/.test(await xrs.locator('.whadd').innerText()) &&
     await p.locator('.whf input[placeholder="매장명 입력"]').count() === 0 && !/가스누설경보기|주방전경|매장 추가/.test(await p.locator('.whf').innerText()), 'WR1) 식당가 탭: 사진 1·2 두 칸 + ＋(2 / 30) · 매장명·가스누설경보기·주방전경·매장 추가 없음');
   ok(await xrs.locator('.whbs input[multiple]').count() === 2 && await xrs.locator('.dfph input[multiple]').count() === 0, 'WR2) [파일]은 여러 장 고르기 · [카메라]는 한 장');
@@ -630,9 +630,21 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.screenshot({ path: path.join(__dirname, 'shot_sb_wh_rest.png'), fullPage: true });
   const xru = UPLOADS.length; await p.click('#whBar .btn.pri'); await p.waitForFunction(() => !S.wh.r.busy && S.wh.r.list.length === 1);
   const xra = last('ws_dr_save').a.p_d;
+  ok(Array.isArray(xra.cold) && xra.cold.length === 0, 'WR9a) 냉동창고 판넬 칸이 비어도 저장됨');
   ok(xra.pics.length === 8 && UPLOADS.length - xru === 8 && xra.note === '3층 경보기 점검등 꺼짐' && /사진 8장/.test(await p.locator('.whrow').first().innerText()), 'WR9) 저장: 빈 칸 빼고 8장 올림 · 목록 「사진 8장」');
   await p.locator('.whrow').click(); await p.waitForFunction(() => S.wh.r.f.id); await p.click('.whdel'); await p.waitForFunction(() => !S.wh.r.f.id);
   ok(WR.length === 0, 'WR10) 식당가 점검 삭제');
+  ok(await p.locator('.whf .whsec').count() === 2 && /5층 냉동창고 판넬/.test(await p.locator('.whf .whsec').nth(1).innerText()) && await p.locator('.whf .whsec').nth(1).locator('input[multiple]').count() === 2, 'WR12) 식당가 사진 아래 5층 냉동창고 판넬 칸 (2칸 · 파일 여러 장)');
+  await p.locator('.whf .whsec').nth(1).locator('.whbs input').first().setInputFiles(['c1', 'c2', 'c3'].map(n => xjf('r' + n)));
+  await p.waitForFunction(() => S.wh.r.f.cold.length === 3);
+  ok(await p.evaluate(() => { const t = whPages('r'); return t.split('class="pg"').length === 2 && t.includes('5층 냉동창고 판넬'); }), 'WR13) 인쇄: 판넬 사진 제목으로 따로');
+  await p.screenshot({ path: path.join(__dirname, 'shot_sb_wh_rest.png'), fullPage: true });
+  await p.evaluate(() => whSave()); await p.waitForFunction(() => !S.wh.r.busy && !S.wh.r.dirty);
+  ok(last('ws_dr_save').a.p_d.cold.length === 3 && last('ws_dr_save').a.p_d.cold.every(x => x.file) && last('ws_dr_save').a.p_d.pics.length === 0, 'WR14) 판넬 사진만으로 저장 · 올림');
+  await p.evaluate(() => whTab('d')); await p.evaluate(() => { S.wh.d.f = whNew('d'); S.wh.d.dirty = false; render(); });
+  for (const x of ['4F', '3F', '5F', '5F']) await p.click('.whf .rwfl >> text="' + x + '"');
+  ok(await p.evaluate(() => S.wh.d.f.floor) === '3F, 4F' && await p.locator('.whf .rwfl.on').count() === 2, 'WR15) 작업위치 여러 개 · 층 순서 · 다시 누르면 빠짐');
+  await p.evaluate(() => { S.wh.d.f = whNew('d'); S.wh.d.dirty = false; whTab('r'); });
   const xrv = p.viewportSize(); await p.setViewportSize({ width: 375, height: 800 });
   ok(await p.evaluate(() => { const t = [...document.querySelectorAll('.cltabs [role=tab]')]; return t.every(b => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().height < 60); }), 'WR11) 휴대폰: 탭 3개 글자가 넘치지 않음');
   await p.locator('.cltabs').screenshot({ path: path.join(__dirname, 'shot_sb_wh_tabs_m.png') });

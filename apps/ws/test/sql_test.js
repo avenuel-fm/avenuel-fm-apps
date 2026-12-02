@@ -955,6 +955,13 @@ alter default privileges in schema public grant all on sequences to anon, authen
     (await call('ws_dr_save', [tk, J({ pics: Array.from({ length: 30 }, (_, i) => ({ file: XP('v' + i) })) })])).item.pics.length === 30, '식당가 점검: 사진 1~30장');
   ok((await call('ws_dr_list', [tk, '', '', ''])).list.length === 2 && (await call('ws_dr_list', [tk, '경보기', '', ''])).list.length === 0 && (await call('ws_dr_list', ['emp', '', '', ''])).ok, '식당가 점검: 목록 · 기타사항 검색 · 직원도 봄');
   ok((await call('ws_dr_delete', [tk, xw.item.id])).ok && (await call('ws_dr_list', [tk, '', '', ''])).list.length === 1 && (await call('ws_dr_delete', [tk, xw.item.id])).ok === false, '식당가 점검: 지움 (숨김) · 또 지우면 안내');
+  // 결정 398: 작업위치 여러 층 · 5층 냉동창고 판넬
+  const xmf = await call('ws_dw_save', [tk, J({ parts: ['전기방재'], content: '여러 층', floor: '4F, 99F, 3F' })]);
+  ok(xmf.item.floor === '3F, 4F' && (await call('ws_dn_save', [tk, J({ co: 'a', content: 'b', floor: '5F,B1' })])).item.floor === 'B1, 5F', '작업위치 여러 층: 목록에 있는 층만 · 층 순서 (주간·야간)');
+  const xc = await call('ws_dr_save', [tk, J({ pics: [], cold: [{ file: XP('c1') }] })]);
+  const xc2 = await call('ws_dr_save', [tk, J({ id: xc.item.id, day: xc.item.day, pics: [{ file: XP('c2') }] })]);
+  ok(xc.ok && xc.item.cold.length === 1 && xc.item.pics.length === 0 && xc2.item.cold.length === 1 && xc2.item.pics.length === 1 && /30장/.test((await call('ws_dr_save', [tk, J({ pics: [], cold: Array.from({ length: 31 }, (_, i) => ({ file: XP('q' + i) })) })])).error), '냉동창고 판넬: 판넬만 저장 · 안 보내면 그대로 · 30장까지');
+  await call('ws_dr_delete', [tk, xc.item.id]);
   // ══ 하자점검 (27_defect.sql, 결정 266) ══
   await db.exec(SQL('27_defect.sql')); await db.exec(SQL('27_defect.sql'));
   const HP = n => { const p = 'dw_photo/' + ym + '/' + n + '.jpg'; return { url: PUB + p, path: p }; }, HS = n => { const p = 'dw_photo/' + ym + '/' + n + '.png'; return { url: PUB + p, path: p }; };
