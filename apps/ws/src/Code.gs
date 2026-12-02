@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.26.84', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.26.85', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -1361,13 +1361,17 @@ function atBoss_(me, rows) {
   if (['소장', '부소장'].indexOf(me['역할']) !== -1) return true;
   return rows.some(function (p) { return p.name === me['이름'] && AT_BOSS.indexOf(p.role) !== -1; });
 }
+/** 상태 고치기·기본 휴일: 대표 3명 + 그 달 엑셀 파트장 (사용자 12-03). 엑셀 올리기·로그인 판단은 atBoss_ 그대로 */
+function atLead_(me, rows) {
+  return atBoss_(me, rows) || rows.some(function (p) { return p.name === me['이름'] && String(p.role || '').indexOf('파트장') !== -1; });
+}
 /** 파트 바꾸기·직원 삭제: 대표 3명 + 그 달 엑셀 관리파트 인원 (사용자 11-26) */
 function atStaffBoss_(me, rows) {
   return atBoss_(me, rows) || rows.some(function (p) { return p.name === me['이름'] && String(p.sec || '').indexOf('관') === 0; });
 }
 /** 그날 고치기: 대표 3명 + 그날이나 전날 야간 근무자 (야간은 아침 8시 30분에 끝나 다음 날 아침 게시판도 그 사람이 맞춤) */
 function atCanFix_(me, date, rows, fixes, hol) {
-  if (atBoss_(me, rows)) return true;
+  if (atLead_(me, rows)) return true;
   const prev = new Date(Date.parse(date + 'T00:00:00Z') - DAY_MS).toISOString().slice(0, 10);
   const mine = rows.filter(function (p) { return p.name === me['이름']; })[0];
   if (!mine) return false;
@@ -1436,7 +1440,7 @@ function attGet(token, date) {
   return {
     ok: true, date: d, today: workDay_(Date.now()), months: months, ju: rows.length ? ju : [],
     upBy: rows.length ? rows[0].by : '', upAt: rows.length ? rows[0].at : '',
-    canFix: rows.length ? atCanFix_(me, d, rows, fixes, hol) : false, canBoss: atBoss_(me, rows), canStaff: atStaffBoss_(me, rows),
+    canFix: rows.length ? atCanFix_(me, d, rows, fixes, hol) : false, canBoss: atBoss_(me, rows), canHol: atLead_(me, rows), canStaff: atStaffBoss_(me, rows),
     people: rows.map(function (p) {
       const f = p.name ? fixes[d + '|' + p.name] : null;
       return { sec: p.sec, role: p.role, name: p.name, v: p.name ? atValue_(p, d, fixes, hol) : '', raw: String(p.days[Number(d.slice(8, 10)) - 1] || ''),
@@ -1490,7 +1494,7 @@ function attFix(token, date, name, value) {
   const ym = date.slice(0, 7), rows = atMonthRows_(ym), fixes = atFixes_(ym), hol = atHolidays_();
   const p = rows.filter(function (x) { return x.name && x.name === name; })[0];
   if (!p) return { ok: false, error: '그 달 근무표에 없는 이름입니다' };
-  if (!atCanFix_(me, date, rows, fixes, hol)) return { ok: false, error: '소장·부소장·총무·그날 야간 근무자만 고칠 수 있습니다' };
+  if (!atCanFix_(me, date, rows, fixes, hol)) return { ok: false, error: '소장·부소장·총무·파트장·그날 야간 근무자만 고칠 수 있습니다' };
   appendRow_('근무변경', { '날짜': date, '이름': name, '원래값': atValue_(p, date, fixes, hol), '바꾼값': value, '바꾼사람': me['이름'], '바꾼시각': now_(), '삭제여부': '' });
   atChanged_();
   log_(me['이름'], '출근현황 고침', date, name + ' → ' + (value || '출근'));
@@ -1502,7 +1506,7 @@ function attHoliday(token, name, days, date) {
   const me = auth_(token);
   atTabs_();
   const ym = String(date || workDay_(Date.now())).slice(0, 7), rows = atMonthRows_(ym);
-  if (!atBoss_(me, rows)) return { ok: false, error: '기본 휴일은 소장·부소장·총무만 정할 수 있습니다' };
+  if (!atLead_(me, rows)) return { ok: false, error: '기본 휴일은 소장·부소장·총무·파트장만 정할 수 있습니다' };
   if (!rows.some(function (p) { return p.name && p.name === name; })) return { ok: false, error: '그 달 근무표에 없는 이름입니다' };
   const list = (Array.isArray(days) ? days : []).filter(function (w, i, a) { return WEEK_KO.indexOf(w) !== -1 && a.indexOf(w) === i; })
     .sort(function (a, b) { return WEEK_KO.indexOf(a) - WEEK_KO.indexOf(b); }).join(',');
