@@ -4,7 +4,7 @@ const WH_API = { d: ['dwList', 'dwSave', 'dwDelete'], n: ['dnList', 'dnSave', 'd
 const WH_TITLE = { d: '주간 작업내역', n: '야간 작업내역', r: '야간 식당가 점검' };
 function whNew(k) {
   const u = S.user || {}, part = u.part === '전방파트' ? ['전기방재'] : u.part === '기건파트' ? ['기계건축'] : [];
-  if (k === 'r') return { id: '', day: rwToday(), note: '', pics: [], cold: [] };   // 야간 식당가 점검 탭 (결정 358) · cold = 5층 냉동창고 판넬 (결정 398)
+  if (k === 'r') return { id: '', day: rwToday(), note: '', pics: [], cold: [] };   // 야간 식당가 점검 탭 (결정 358) · cold = 5층 냉동창고 판넬 (결정 402)
   return k === 'n' ? { id: '', day: rwToday(), co: '', floor: '', content: '', note: '', photos: [], fire: [], pledge: [] }
     : { id: '', day: rwToday(), parts: part, workers: u.name || '', floor: '', content: '', mats: [{ n: '', q: '', u: '' }], note: '', before: [], after: [] };
 }
@@ -32,7 +32,7 @@ function whDirty() { const o = S.wh[S.wh.tab]; o.dirty = true; const e = $('whSt
 function whState() { const o = S.wh[S.wh.tab]; return o.dirty ? '<span class="nwstate dirty"><i class="dot"></i>저장 안 함</span>' : o.f && o.f.id ? '<span class="nwstate">' + ICON.ok + '저장됨</span>' : ''; }
 function whIn(fld, el) { S.wh[S.wh.tab].f[fld] = el.value; whDirty(); }
 function whPart(key, el) { const f = S.wh.d.f, i = f.parts.indexOf(key); if (el.checked && i < 0) f.parts.push(key); if (!el.checked && i >= 0) f.parts.splice(i, 1); whDirty(); }
-function whFloorList(f) { return f.floor ? f.floor.split(', ') : []; }   // 여러 층 = 「3F, 4F」 (결정 398)
+function whFloorList(f) { return f.floor ? f.floor.split(', ') : []; }   // 여러 층 = 「3F, 4F」 (결정 402)
 function whFloor(fl) { const f = S.wh[S.wh.tab].f, L = whFloorList(f); f.floor = RW_FLOORS.filter(x => (L.indexOf(x) >= 0) !== (x === fl)).join(', '); whDirty(); render(); }
 function whMat(i, key, el) { S.wh.d.f.mats[i][key] = el.value; whDirty(); }
 function whMatAdd() { const m = S.wh.d.f.mats; if (m.length >= 20) return toast('자재는 20줄까지 넣을 수 있습니다'); m.push({ n: '', q: '', u: '' }); whDirty(); render(); }
@@ -321,7 +321,7 @@ function whPages(k) {
       (mats.length ? '<table style="margin-top:10px"><tr><th>사용자재</th><th style="width:auto">이름</th><th style="width:90px">수량</th><th style="width:90px">단위</th></tr>' + mats.map(m => '<tr><td></td><td>' + h(m.n) + '</td><td>' + h(m.q) + '</td><td>' + h(m.u) + '</td></tr>').join('') + '</table>' : '') +
       (f.note.trim() ? '<div class="bx"><b>비고</b>' + h(f.note) + '</div>' : '') + whFt('주간 작업내역') + '</div>';
   }
-  if (k === 'r') {   // 식당가 점검: 한 쪽에 6장(2열 × 3줄), 냉동창고 판넬은 새 쪽부터 (결정 398), 첫 쪽에 기타사항
+  if (k === 'r') {   // 식당가 점검: 한 쪽에 6장(2열 × 3줄), 냉동창고 판넬은 새 쪽부터 (결정 402), 첫 쪽에 기타사항
     const pg = []; let n = 0;
     [['야간 식당가 점검', f.pics], ['5층 냉동창고 판넬', f.cold]].forEach(([t, L]) => {
       const P = L.map((p, j) => p && { src: p.src, cap: '사진 ' + (j + 1) }).filter(Boolean), m = Math.ceil(P.length / 6);

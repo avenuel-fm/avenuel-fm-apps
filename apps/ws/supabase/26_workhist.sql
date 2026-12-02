@@ -5,7 +5,7 @@
 --  · 야간작업(dw_night): 일자 · 업체명(직접) · 작업위치 · 작업내용 · 현장 사진 · 방염서류 사진 · 각서 사진(모두 장수 제한 느슨) · 기타사항
 --  · 식당가 점검(rest): 매장마다 매장명 + 사진(1 가스누설경보기 · 2 주방전경 필수, 10장까지) · 20곳까지 (11-27 추가 — 이 파일을 다시 Run)
 --  · 야간 식당가 점검(dw_rest, 11-28 결정 358): 야간작업에서 따로 뺀 탭 — 일자 · 사진 1~30장 · 기타사항 (이 파일을 다시 Run). 옛 야간작업 rest 는 보기·인쇄용으로 남김
---  · 12-03 결정 398 (이 파일을 다시 Run): 작업위치 여러 층(「3F, 4F」) · 야간 식당가 점검에 5층 냉동창고 판넬 사진(cold_ids)
+--  · 12-03 결정 402 (이 파일을 다시 Run): 작업위치 여러 층(「3F, 4F」) · 야간 식당가 점검에 5층 냉동창고 판넬 사진(cold_ids)
 --  · 사진 파일은 화면이 버킷 dw_photo/ 에 먼저 올리고 주소·경로만 넘김 (방염서류·각서는 글자가 읽히게 덜 줄여서)
 --  · 종합업무일지 연동: 아래 ws_log_tbm 을 다시 정의 — 그 근무일 주간작업의 작업위치+작업내용이 해당 파트 금일작업 줄에 먼저 들어옴
 --    (03_docs.sql 을 다시 Run 하면 이 연동이 풀리니, 그 뒤에는 이 파일도 다시 Run)
@@ -91,7 +91,7 @@ returns jsonb language sql stable security definer set search_path = public as $
     'by', coalesce(r.saved_by, ''), 'at', to_char(r.updated_at at time zone 'Asia/Seoul', 'MM/DD HH24:MI'));
 $$;
 
--- 작업위치: 「3F, 4F」 처럼 여러 층 — 목록에 있는 층만, 목록 순서로 (결정 398)
+-- 작업위치: 「3F, 4F」 처럼 여러 층 — 목록에 있는 층만, 목록 순서로 (결정 402)
 create or replace function public.ws_dw_floor(p text)
 returns text language sql stable security definer set search_path = public as $$
   select coalesce(string_agg(u.f, ', ' order by u.o), '')
@@ -301,7 +301,7 @@ create table if not exists public.dw_rest (
   deleted    boolean not null default false
 );
 create index if not exists dw_rest_day on public.dw_rest (work_day desc, saved_at) where not deleted;
-alter table public.dw_rest add column if not exists cold_ids uuid[] not null default '{}';   -- 5층 냉동창고 판넬 (결정 398)
+alter table public.dw_rest add column if not exists cold_ids uuid[] not null default '{}';   -- 5층 냉동창고 판넬 (결정 402)
 alter table public.dw_rest enable row level security;
 
 create or replace function public.ws_dr_out(r public.dw_rest)

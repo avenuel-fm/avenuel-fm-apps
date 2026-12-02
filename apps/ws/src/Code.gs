@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.26.84', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.26.86', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -2453,8 +2453,9 @@ function checkSubmit(qr, d) {
   const signB = parseDataUrl_(d.signB, 'image/png', 200, 300000);
   const missing = [];
   if (!photo) missing.push('압력계 사진');
-  if (!signA) missing.push(state === STATE_BAD ? '이상 내용 칸' : '외관·압력 이상무 칸');
-  if (!signB) missing.push('이름 칸');
+  const text = String(d.text || '').trim().slice(0, 60);   // 결정 398: 상태입력 글자 (문구 손글씨 대신)
+  if (!signA && !text) missing.push('상태입력');
+  if (!signB) missing.push('서명');
   if (missing.length) return { ok: false, error: missing.join(', ') + '이(가) 비어 있습니다.' };
 
   const lock = LockService.getScriptLock();
@@ -2470,9 +2471,9 @@ function checkSubmit(qr, d) {
 
     const folder = monthFolder_(ym);
     const base = Utilities.formatDate(now, TZ, 'yyyy-MM-dd') + '_소화기점검-' + safeName_(f.name);
-    const desc = f.floor + ' · ' + f.store + ' · ' + f.name + ' · ' + ym + ' · ' + state;
+    const desc = f.floor + ' · ' + f.store + ' · ' + f.name + ' · ' + ym + ' · ' + state + (text ? ' · ' + text : '');
     const pId = saveBlob_(folder, photo, base + '_001.jpg', desc);
-    const aId = saveBlob_(folder, signA, base + '_002.png', desc + ' · 문구 손글씨');
+    const aId = signA ? saveBlob_(folder, signA, base + '_002.png', desc + ' · 문구 손글씨') : '';
     const bId = saveBlob_(folder, signB, base + '_003.png', desc + ' · 이름 손글씨');
     const at = now_();
     const row = {
