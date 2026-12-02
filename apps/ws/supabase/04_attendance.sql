@@ -24,6 +24,13 @@ returns boolean language sql stable security definer set search_path = public as
               else exists (select 1 from jsonb_array_elements(p_rows) e where e->>'name' = me.name and e->>'role' in ('소장', '부소장', '총무')) end;
 $$;
 
+-- 상태 고치기·기본 휴일: 대표 3명 + 그 달 엑셀 파트장 (사용자 12-03). 엑셀 올리기는 ws_at_boss 그대로
+create or replace function public.ws_at_lead(me public.staff, p_ym text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select public.ws_at_boss(me, p_ym)
+      or exists (select 1 from public.roster where ym = p_ym and not deleted and name = me.name and role like '%파트장%');
+$$;
+
 -- 파트 바꾸기·직원 삭제: 소장·부소장·총무 + 그 달 엑셀 관리파트 인원 (사용자 11-26)
 create or replace function public.ws_at_staff_boss(me public.staff, p_ym text)
 returns boolean language sql stable security definer set search_path = public as $$
@@ -38,7 +45,7 @@ declare
   mine public.roster;
   pr public.roster;
 begin
-  if public.ws_at_boss(me, to_char(p_date, 'YYYY-MM')) then return true; end if;
+  if public.ws_at_lead(me, to_char(p_date, 'YYYY-MM')) then return true; end if;
   select * into mine from public.roster where ym = to_char(p_date, 'YYYY-MM') and name = me.name and not deleted order by seq limit 1;
   if mine.ym is null then return false; end if;
   if public.ws_at_value(mine.name, mine.days, p_date) = '야' then return true; end if;
@@ -68,7 +75,7 @@ begin
       from generate_series(date_trunc('month', d), date_trunc('month', d) + interval '1 month - 1 day', interval '1 day') x) end,
     'upBy', coalesce(first_.uploaded_by, ''),
     'upAt', coalesce(to_char(first_.uploaded_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'), ''),
-    'canFix', n > 0 and public.ws_at_can_fix(me, d), 'canBoss', public.ws_at_boss(me, v_ym),
+    'canFix', n > 0 and public.ws_at_can_fix(me, d), 'canBoss', public.ws_at_boss(me, v_ym), 'canHol', public.ws_at_lead(me, v_ym),
     'canStaff', public.ws_at_staff_boss(me, v_ym),
     'people', coalesce((select jsonb_agg(jsonb_build_object(
         'sec', coalesce(r.section, ''), 'role', coalesce(r.role, ''), 'name', coalesce(r.name, ''),
@@ -142,7 +149,7 @@ begin
   end if;
   select * into p from public.roster where ym = to_char(d, 'YYYY-MM') and not deleted and coalesce(name, '') <> '' and name = p_name order by seq limit 1;
   if p.ym is null then return jsonb_build_object('ok', false, 'error', '그 달 근무표에 없는 이름입니다'); end if;
-  if not public.ws_at_can_fix(me, d) then return jsonb_build_object('ok', false, 'error', '소장·부소장·총무·그날 야간 근무자만 고칠 수 있습니다'); end if;
+  if not public.ws_at_can_fix(me, d) then return jsonb_build_object('ok', false, 'error', '소장·부소장·총무·파트장·그날 야간 근무자만 고칠 수 있습니다'); end if;
   insert into public.roster_changes (day, name, old_value, new_value, changed_by, changed_at)
   values (d, p_name, public.ws_at_value(p.name, p.days, d), p_value, me.name, clock_timestamp());
   perform public.ws_log(me.name, '출근현황 고침', d::text, p_name || ' → ' || coalesce(nullif(p_value, ''), '출근'));
@@ -157,7 +164,7 @@ declare
   v_ym text := coalesce(to_char(public.ws_date(p_date), 'YYYY-MM'), left(coalesce(nullif(p_date, ''), public.ws_work_day()::text), 7));
   list text;
 begin
-  if not public.ws_at_boss(me, v_ym) then return jsonb_build_object('ok', false, 'error', '기본 휴일은 소장·부소장·총무만 정할 수 있습니다'); end if;
+  if not public.ws_at_lead(me, v_ym) then return jsonb_build_object('ok', false, 'error', '기본 휴일은 소장·부소장·총무·파트장만 정할 수 있습니다'); end if;
   if not exists (select 1 from public.roster where ym = v_ym and not deleted and coalesce(name, '') <> '' and name = p_name) then
     return jsonb_build_object('ok', false, 'error', '그 달 근무표에 없는 이름입니다');
   end if;
@@ -229,7 +236,7 @@ end $$;
 revoke all on function public.ws_at_is_day(text), public.ws_at_boss(public.staff, text, jsonb), public.ws_at_can_fix(public.staff, date),
   public.ws_att_data(public.staff, text), public.ws_att_get(text, text), public.ws_att_put(text, text, jsonb, jsonb),
   public.ws_att_fix(text, text, text, text), public.ws_att_holiday(text, text, jsonb, text),
-  public.ws_at_staff_boss(public.staff, text), public.ws_att_part(text, text, text, text), public.ws_att_role(text, text, text, text), public.ws_att_remove(text, text, text)
+  public.ws_at_lead(public.staff, text), public.ws_at_staff_boss(public.staff, text), public.ws_att_part(text, text, text, text), public.ws_att_role(text, text, text, text), public.ws_att_remove(text, text, text)
   from public, anon, authenticated;
 grant execute on function public.ws_att_get(text, text), public.ws_att_put(text, text, jsonb, jsonb),
   public.ws_att_fix(text, text, text, text), public.ws_att_holiday(text, text, jsonb, text),

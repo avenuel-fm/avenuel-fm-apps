@@ -290,7 +290,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(/고칠 수 있습니다/.test((await call('ws_att_fix', [yy, D, '홍길동', '휴'])).error), '그날 고치기: 권한 없는 직원 → 막음');
   fxr = await call('ws_att_fix', [kk, D, '홍길동', '(되돌림)']);
   ok(fxr.ok && fxr.people[0].v === '' && fxr.people[0].fix === null, '되돌림 → 엑셀 값(출근)');
-  ok(/소장·부소장·총무만/.test((await call('ws_att_holiday', [kk, '김철수', J(['월']), D])).error), '기본 휴일: 직원 → 막음');
+  ok(/파트장만/.test((await call('ws_att_holiday', [kk, '김철수', J(['월']), D])).error), '기본 휴일: 직원 → 막음');
   ok(/근무표에 없는/.test((await call('ws_att_holiday', [tk, '이영희', J(['월']), D])).error), '기본 휴일: 근무표에 없는 이름 → 안내');
   const hd = await call('ws_att_holiday', [tk, '홍길동', J(['토', '월', '월', '없음']), '']);
   ok(hd.ok && hd.people[0].hol === '월,토', '기본 휴일: 요일 정리 (겹침·없는 요일 빼고 순서대로) → ' + hd.people[0].hol);
@@ -306,6 +306,12 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ag = await call('ws_att_part', [pk, '김철수', '전방파트', D]);
   ok(ag.ok && ag.people.find(x => x.name === '김철수').part === '전방파트', '관리파트 직원이 김철수 → 전방파트');
   await call('ws_att_part', [pk, '김철수', '기건파트', D]);
+  // 파트장 (사용자 12-03): 상태·기본 휴일만, 엑셀·직원 관리는 안 됨
+  await q("update roster set role = '전기파트장' where name = '김철수' and not deleted");
+  const ld = await call('ws_att_holiday', [kk, '김철수', '[]', D]);
+  ok(ld.ok && ld.canHol && ld.canFix && !ld.canBoss && !ld.canStaff, '파트장: 상태·기본 휴일 됨, 대표·직원 관리 아님');
+  ok(/소장·부소장·총무만/.test((await call('ws_att_put', [kk, ym, J([{ sec: '기계', role: '기사', name: '김철수', days: [] }]), null])).error) && /소장·관리파트만/.test((await call('ws_att_remove', [kk, '홍길동', D])).error), '파트장: 엑셀 올리기·직원 삭제는 막음');
+  await q("update roster set role = '기사' where name = '김철수' and not deleted");
   // 직책 바꾸기 (사용자 12-01)
   ok(/소장·관리파트만/.test((await call('ws_att_role', [kk, '김철수', '주임', D])).error) && /고를 수 없는/.test((await call('ws_att_role', [pk, '김철수', '소장', D])).error), '직책: 일반 직원 막음 · 소장으로는 못 바꿈');
   ok(/엑셀로만/.test((await call('ws_att_role', [pk, '홍길동', '주임', D])).error), '직책: 소장 줄은 못 바꿈');
