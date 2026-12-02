@@ -198,6 +198,28 @@ const bbox = (f, id) => f.evaluate(id => { const el = currentStores.find(s => s.
   const after = await cnt(), mb = await f.evaluate(id => (getCustomStores(FLOORS[currentFloorIdx].code).find(c => c.id === id) || {}).base, r1);
   ok(before === 2 && after === 1 && /10060/.test(mb || ''), '11) 후방복도가 겹치면 하나로 합쳐짐 ' + before + ' → ' + after + ' ' + mb);
 
+  // 12) 기능실 이름을 바꾸고 옮겨도 그 도형을 누르면 연결선이 보임 · 연결선의 이름도 같이 바뀜
+  const s12 = await drawStore(f, [{ x: 10800, y: 5000 }, { x: 10900, y: 5000 }, { x: 10900, y: 5080 }, { x: 10800, y: 5080 }]);
+  await f.evaluate(() => { currentEditType = 'store'; editNameInput.value = '연결매장'; saveStoreEdit(); });
+  const u12 = await drawStore(f, [{ x: 10600, y: 5300 }, { x: 10700, y: 5300 }, { x: 10700, y: 5380 }, { x: 10600, y: 5380 }]);
+  await f.evaluate(() => { currentEditType = 'utility'; editNameInput.value = '4번 EPS'; saveStoreEdit(); });
+  await f.evaluate(([s, u]) => {
+    const code = FLOORS[currentFloorIdx].code, S = currentStores.find(x => x.id === s), U = currentStores.find(x => x.id === u);
+    saveFloorUtilityLines(code, [{ id: 'L12', auto: true, subType: 'elec', subTypeLabel: '전기', className: 'util-line-eps', sourceStoreId: S.id, sourceName: S.name, targetStoreId: U.id, targetName: U.name, specText: '30A', points: [{ x: 10650, y: 5340 }, { x: 10850, y: 5040 }] }]);
+    renderFloorUtilityLines();
+  }, [s12, u12]);
+  await f.evaluate(id => selectAndHighlightStore(currentStores.find(s => s.id === id)), u12); await p.waitForTimeout(200);
+  await fl.locator('#btn-status-edit').click(); await p.waitForTimeout(300);
+  const c12 = await f.evaluate(id => { const r = currentStores.find(s => s.id === id).polygonElement.getBoundingClientRect(); return { x: r.x + 6, y: r.y + 6 }; }, u12);
+  await p.mouse.move(box.x + c12.x, box.y + c12.y); await p.mouse.down(); await p.mouse.move(box.x + c12.x + 30, box.y + c12.y + 20, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(200);
+  await fl.locator('#edit-name').fill('24번EPS');
+  await fl.locator('.btn-sm-primary:has-text("저장")').first().click(); await p.waitForTimeout(500);
+  await f.evaluate(() => { activeHighlightedStore = null; renderFloorUtilityLines(); });
+  await f.evaluate(id => selectAndHighlightStore(currentStores.find(s => s.id === id)), u12); await p.waitForTimeout(300);
+  const v12 = await f.evaluate(() => Array.from(document.querySelectorAll('#utility-lines-layer g')).filter(g => g.style.display !== 'none').length);
+  const n12 = await f.evaluate(() => getFloorUtilityLines(FLOORS[currentFloorIdx].code).map(l => l.targetName));
+  ok(v12 >= 1 && /24번EPS/.test(n12[0]), '12) 기능실 이름을 바꾸고 옮겨도 누르면 연결선이 보임 · 연결선 이름도 바뀜 ' + v12 + ' ' + JSON.stringify(n12));
+
   ok(!p.errs.length, '5)화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
   console.log(fail ? `\n${fail}개 실패` : '\n지도 고침 시험 모두 통과');

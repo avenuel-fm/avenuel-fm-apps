@@ -406,4 +406,5 @@
 - **연결선 이름표**: 누르면 그 연결선이 골라짐(삭제 확인 창 없음).
 - 시험 `sb_map_fix_test.js`, `sb_map_shape_test.js` 4-2·6.
 - **v0.26.82 보강 (결정 396)**: ① 꼭짓점을 끌 때 다른 도형 꼭짓점에 안 붙으면 외벽선(`wallEdges(wallArea(0))`)에 자석, 붙으면 주황 동그라미(후방복도는 제외) ② 테두리 선분(투명 굵은 선, `data-edge`)을 누르고 끌면 그 자리에 꼭짓점을 끼워 넣고 바로 끌기(누르기만 하면 취소) ③ 수정 중 Ctrl+Z = `shapeEdit.hist`에 끌기 직전 모양을 쌓아 한 번씩 되돌림(`shapeUndo`, 수정 중엔 전체 되돌리기 안 감, 끌기 시작 때 글자 칸 커서를 풀어 Ctrl+Z 가 글자 칸으로 안 가게) ④ 수정 저장 때 후방복도(`mergeCorridors`): 깎기 전 모양끼리 겹치면(넓이 1 초과) 합쳐 고친 쪽에 넣고 나머지는 지움. 시험 `sb_map_fix_test.js` 7~11.
+- **v0.26.83 고침 (결정 396 보충)**: 기능실을 눌렀을 때 연결선 찾기(`highlightUtilityLinesForStore`)가 도형 번호를 숫자·글자 구분해서 비교해, 이름이 바뀐 기능실은 연결선이 안 보였음 → 글자로 맞춰 비교. 이름을 바꾸면(`saveStoreEdit`) 붙은 연결선의 `sourceName`·`targetName`도 같이 바꿈. 시험 `sb_map_fix_test.js` 12.
 
