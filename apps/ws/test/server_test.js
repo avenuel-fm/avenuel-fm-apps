@@ -362,7 +362,7 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   assert(checkSubmit(fe.token, { photo: pic, signA: sg, signB: sg, state: '이상없음', overwrite: true }).ok && Object.values(F).filter(f => f.trashed).length === trashed0 + 3, '결정80: 성공하면 그때 옛 파일 3개 휴지통');
   // 밖에서 부를 수 있는 함수(이름이 _로 안 끝남)는 정한 것만 — 시트 메뉴·예약 함수는 모두 _
   const pub = [...fs.readFileSync(require('path').join(__dirname, '..', 'src', 'Code.gs'), 'utf8').matchAll(/^function\s+([A-Za-z0-9$]+)\s*\(/gm)].map(m => m[1]).filter(x => !/_$/.test(x));
-  const ALLOWED = ['adminStaff', 'adminSetToast', 'adminSetMenu', 'adminStaffSave', 'adminStaffPin', 'adminStaffRemove', 'onOpen', 'doPost', 'doGet', 'include', 'login', 'signToday', 'bootstrap', 'tbmGet', 'tbmSave', 'tbmSavePdf', 'nextWorkGet', 'nextWorkSave', 'attGet', 'attPut', 'attFix', 'attHoliday', 'attPart', 'attRole', 'attRemove', 'feList', 'feAdd', 'feDelete', 'labelSave', 'feStatus', 'feDetail', 'checkInit', 'checkSubmit', 'ehList', 'ehStoreSave', 'ehStoreDelete', 'ehSave', 'ehDelete', 'ehPrinted', 'ehImport', 'csHome', 'csSiteSave', 'csSiteEnd', 'csItemsSave', 'csGet', 'csSave', 'csSavePdf', 'logGet', 'logSave', 'logSavePdf'];
+  const ALLOWED = ['adminStaff', 'adminSetToast', 'adminSetMenu', 'adminStaffSave', 'adminStaffPin', 'adminStaffRemove', 'onOpen', 'doPost', 'doGet', 'include', 'login', 'signToday', 'bootstrap', 'tbmGet', 'tbmSave', 'tbmSavePdf', 'nextWorkGet', 'nextWorkSave', 'attGet', 'attPut', 'attFix', 'attHoliday', 'attPart', 'attRole', 'attRemove', 'feList', 'feAdd', 'feDelete', 'labelSave', 'feStatus', 'feDetail', 'checkInit', 'checkSubmit', 'ehList', 'ehStoreSave', 'ehStoreDelete', 'ehSave', 'ehDelete', 'ehPrinted', 'ehImport', 'csHome', 'csSiteSave', 'csSiteEnd', 'csItemsSave', 'csGet', 'csSave', 'csSavePdf', 'logGet', 'logSave', 'logSavePdf', 'logAir'];
   const extra = pub.filter(x => ALLOWED.indexOf(x) === -1);
   assert(!extra.length, '결정80: 밖에서 부를 수 있는 함수는 화면용으로 정한 것만 ' + extra.join(', '));
 }
@@ -766,5 +766,10 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   assert(g.ok && g.cur && /Supabase/.test(g.ac.err) && AC.calls === a0, '가동: 구글 판 일지는 옛 온습도 앱을 부르지 않고 열림 (' + g.ac.err + ')');
   const la = JSON.parse(doGet({ parameter: { api: 'logac', day: '2026-11-16' } }).getContent());
   assert(la.ok && la.day === '2026-11-16' && !la.ac && AC.calls === a0, '가동: ?api=logac 는 날씨 채우기만 (가동 자료 없음)');
+  // 대기환경정보 (결정 404): 네이버 대기 화면 모양을 흉내낸 글
+  const AIRH = '{"airSynthesisFcast~~1":{"airNow":{"stationName":"송파구","stationO3":0.001,"stationO3Legend":"좋음","stationPm10":28,"stationPm10Legend":"좋음","stationPm25":23,"stationPm25Legend":"보통","fcastYmdt":"20261203070000"}},"airWeeklyFcast~~1":{"pm10":{"am":[{"aplYmd":"20261203","legend":"보통"}],"pm":[{"aplYmd":"20261203","legend":"좋음"}]}}}';
+  const aq = airParse_(AIRH, '20261203');
+  assert(aq.ok && aq.station === '송파구' && aq.at === '07:00' && aq.pm10.now === '28' && aq.pm10.am === '보통' && aq.pm10.pm === '좋음' && aq.pm25.now === '23' && aq.pm25.am === '', '대기: 지금 값·오늘 오전·오후 읽기');
+  assert(airParse_('', '20261203').ok === false, '대기: 못 읽으면 ok:false');
   void s2;
 }
