@@ -185,6 +185,25 @@ begin
   return public.ws_att_data(me, coalesce(p_date, ''));
 end $$;
 
+-- 직책 바꾸기: 이 달부터 근무표 직책을 바꿈 (사용자 12-01). 소장·부소장·총무는 권한이 걸려 엑셀로만
+create or replace function public.ws_att_role(p_token text, p_name text, p_role text, p_date text)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare
+  me public.staff := public.ws_auth(p_token);
+  v_ym text := coalesce(to_char(public.ws_date(p_date), 'YYYY-MM'), left(coalesce(nullif(p_date, ''), public.ws_work_day()::text), 7));
+  v_cur text;
+begin
+  if not public.ws_at_staff_boss(me, v_ym) then return jsonb_build_object('ok', false, 'error', '직책은 소장·관리파트만 바꿀 수 있습니다'); end if;
+  if coalesce(p_role, '') not in ('파트장', '주임', '교대', '기사', '직원') then return jsonb_build_object('ok', false, 'error', '고를 수 없는 직책입니다'); end if;
+  select role into v_cur from public.roster where ym = v_ym and not deleted and coalesce(name, '') <> '' and name = p_name order by seq limit 1;
+  if not found then return jsonb_build_object('ok', false, 'error', '그 달 근무표에 없는 이름입니다'); end if;
+  if v_cur ~ '소장|총무' then   -- 「시설부소장」 같은 긴 이름도
+ return jsonb_build_object('ok', false, 'error', '소장·부소장·총무 직책은 엑셀로만 바꿉니다'); end if;
+  update public.roster set role = p_role where name = p_name and ym >= v_ym and not deleted;
+  perform public.ws_log(me.name, '직책 바꿈', p_name, p_role);
+  return public.ws_att_data(me, coalesce(p_date, ''));
+end $$;
+
 -- 직원 삭제: 이 달부터 근무표에서 빼고, 직원 사용 중지 + PIN 지움 + 기기 로그인 표 모두 지움 (사용자 11-26). 서명·점검 기록은 남김
 create or replace function public.ws_att_remove(p_token text, p_name text, p_date text)
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
@@ -210,8 +229,8 @@ end $$;
 revoke all on function public.ws_at_is_day(text), public.ws_at_boss(public.staff, text, jsonb), public.ws_at_can_fix(public.staff, date),
   public.ws_att_data(public.staff, text), public.ws_att_get(text, text), public.ws_att_put(text, text, jsonb, jsonb),
   public.ws_att_fix(text, text, text, text), public.ws_att_holiday(text, text, jsonb, text),
-  public.ws_at_staff_boss(public.staff, text), public.ws_att_part(text, text, text, text), public.ws_att_remove(text, text, text)
+  public.ws_at_staff_boss(public.staff, text), public.ws_att_part(text, text, text, text), public.ws_att_role(text, text, text, text), public.ws_att_remove(text, text, text)
   from public, anon, authenticated;
 grant execute on function public.ws_att_get(text, text), public.ws_att_put(text, text, jsonb, jsonb),
   public.ws_att_fix(text, text, text, text), public.ws_att_holiday(text, text, jsonb, text),
-  public.ws_att_part(text, text, text, text), public.ws_att_remove(text, text, text) to authenticated;
+  public.ws_att_part(text, text, text, text), public.ws_att_role(text, text, text, text), public.ws_att_remove(text, text, text) to authenticated;

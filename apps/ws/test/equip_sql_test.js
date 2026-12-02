@@ -79,9 +79,9 @@ alter default privileges in schema public grant all on sequences to anon, authen
 
   // ── QR 열기 ──
   let o = await auth('ws_eq_open', [tk, H3.token]);
-  ok(o.ok && o.me === '홍길동' && o.eq.name === '동측 계단 앞-소화전1' && o.eq.kind === 'hyd' && o.eq.kindName === '소화전' && o.spec.map(s => s.k).join() === 'ext,leak,clean' && o.exists === false && o.photo.w === 640, '로그인 열기: 점검자 = 내 이름, 항목 3개 · 이번 달 없음');
+  ok(o.ok && o.me === '홍길동' && o.eq.name === '동측 계단 앞-소화전1' && o.eq.kind === 'hyd' && o.eq.kindName === '소화전' && o.spec.map(s => s.k).join() === 'ext,leak,clean,fx' && o.spec[3].label === '소화기' && o.exists === false && o.photo.w === 640, '로그인 열기: 점검자 = 내 이름, 항목 4개(소화기 추가, 결정 392) · 이번 달 없음');
   const oa = await auth('ws_eq_open', [tk, AIR.token]);
-  ok(oa.spec.map(s => s.k).join() === 'charge,reg,ext' && oa.spec[0].gauge === true && oa.spec[1].gauge === true && !oa.spec[2].gauge, '공기호흡기 항목: 충전량·압력조절기(압력계 원)·외관');
+  ok(oa.spec.map(s => s.k).join() === 'can,mask' && oa.spec.every(s => s.photoOnly === true) && oa.spec[0].label === '용기' && oa.spec[1].label === '면체', '공기호흡기 항목: 용기·면체 사진만 (결정 392)');
   ok((await auth('ws_eq_open', [tk, 'zzzzzzzzzzzz'])).ok === false, '없는 QR → 안내');
 
   // ── 지난 점검 표(로그인 안 함) — 아직 기록 없음 ──
@@ -92,28 +92,29 @@ alter default privileges in schema public grant all on sequences to anon, authen
   // ── 저장 ──
   const ymk = o.ym, PUB = 'https://x.supabase.co/storage/v1/object/public/ws-files/';
   const F = (qr, n) => { const p = 'equip/' + qr + '/' + ymk + '/' + n + '.jpg'; return { path: p, url: PUB + p }; };
-  const files3 = qr => J({ ext: F(qr, 'a1'), leak: F(qr, 'a2'), clean: F(qr, 'a3') });
+  const files3 = qr => J({ ext: F(qr, 'a1'), leak: F(qr, 'a2'), clean: F(qr, 'a3'), fx: F(qr, 'a4') });
   ok(/사진이 비어/.test((await auth('ws_eq_submit', [tk, H3.token, J({}), '{}'])).error), '저장: 사진 없으면 거부');
   const part = J({ ext: F(H3.token, 'b1'), leak: F(H3.token, 'b2') });
   const miss = await auth('ws_eq_submit', [tk, H3.token, J({}), part]);
-  ok(/청소 상태 사진이 비어/.test(miss.error), '저장: 빠진 항목 이름을 알려 줌 (' + miss.error + ')');
+  ok(/청소 상태, 소화기 사진이 비어/.test(miss.error), '저장: 빠진 항목 이름을 알려 줌 (' + miss.error + ')');
   ok(/사진이 비어/.test((await auth('ws_eq_submit', [tk, H3.token, J({}), J({ ext: F(H2.token, 'c1'), leak: F(H2.token, 'c2'), clean: F(H2.token, 'c3') })])).error), '저장: 다른 장비 경로의 사진은 거부');
   ok(/사진이 비어/.test((await auth('ws_eq_submit', [tk, H3.token, J({}), J({ ext: F(H3.token, 'p').path.replace('.jpg', '.png') && { path: 'equip/' + H3.token + '/' + ymk + '/p.png', url: PUB + 'equip/' + H3.token + '/' + ymk + '/p.png' }, leak: F(H3.token, 'p2'), clean: F(H3.token, 'p3') })])).error), '저장: jpg 아닌 사진 거부');
   ok((await auth('ws_eq_submit', [tk, 'zzzzzzzzzzzz', '{}', '{}'])).ok === false, '저장: 없는 QR → 안내');
   const memoLong = '배관 이음부에서 물방울이 계속 떨어짐' + '가'.repeat(80);
-  let s1 = await auth('ws_eq_submit', [tk, H3.token, J({ items: { ext: { bad: false, memo: '지워져야 함' }, leak: { bad: true, memo: memoLong }, clean: { bad: false } } }), files3(H3.token)]);
+  let s1 = await auth('ws_eq_submit', [tk, H3.token, J({ items: { ext: { bad: false, memo: '지워져야 함' }, leak: { bad: true, memo: memoLong }, clean: { bad: false }, fx: { bad: false } } }), files3(H3.token)]);
   ok(s1.ok && s1.state === '이상있음' && s1.by === '홍길동' && /^WS-EC-\d{8}-001$/.test(s1.checkId), '소화전 저장: 이상 1개 → 이상있음 · 점검자 = 홍길동 · 번호 ' + s1.checkId);
   const row = await one('select items, checker, late, overwrite_count from fire_equip_checks');
-  ok(row.items.length === 3 && row.items[0].bad === false && row.items[0].memo === '' && row.items[1].bad === true && row.items[1].memo.length === 60 && row.checker === '홍길동', '항목 저장: 정상 칸 이상내용 지움 · 긴 이상내용 60자로 · 점검자');
+  ok(row.items.length === 4 && row.items[0].bad === false && row.items[0].memo === '' && row.items[1].bad === true && row.items[1].memo.length === 60 && row.checker === '홍길동', '항목 저장: 정상 칸 이상내용 지움 · 긴 이상내용 60자로 · 점검자');
   const ff = await q("select kind, file_name, drive_folder, created_by from files where kind like 'equip_%' order by kind");
-  ok(ff.length === 3 && ff[0].file_name.endsWith('_소화전점검-동측-계단-앞-소화전1_clean.jpg') && ff[0].drive_folder === '소화전점검/' + ymk && ff[0].created_by === '홍길동', '사진 파일 3개 이름·폴더·올린 사람 ' + ff[0].file_name);
+  ok(ff.length === 4 && ff[0].file_name.endsWith('_소화전점검-동측-계단-앞-소화전1_clean.jpg') && ff[0].drive_folder === '소화전점검/' + ymk && ff[0].created_by === '홍길동', '사진 파일 4개 이름·폴더·올린 사람 ' + ff[0].file_name);
   const again = await auth('ws_eq_submit', [tk, H3.token, J({ items: {} }), files3(H3.token)]);
   ok(again.ok === false && again.exists === true, '같은 달 다시 저장 → 「이미 있음」(덮어쓰기 확인)');
-  const s2 = await auth('ws_eq_submit', [tk, H3.token, J({ overwrite: true, items: { ext: { bad: false }, leak: { bad: false }, clean: { bad: false } } }), files3(H3.token)]);
+  const s2 = await auth('ws_eq_submit', [tk, H3.token, J({ overwrite: true, items: { ext: { bad: false }, leak: { bad: false }, clean: { bad: false }, fx: { bad: false } } }), files3(H3.token)]);
   ok(s2.ok && s2.state === '이상없음' && s2.checkId === s1.checkId && (await one('select overwrite_count n from fire_equip_checks')).n === 1, '덮어쓰기: 같은 번호 · 이상없음으로 · 덮어쓴횟수 1');
-  const sa = await auth('ws_eq_submit', [tk, AIR.token, J({ items: { charge: { bad: false }, reg: { bad: true, memo: '게이지 흔들림' }, ext: { bad: false } } }), J({ charge: F(AIR.token, 'd1'), reg: F(AIR.token, 'd2'), ext: F(AIR.token, 'd3') })]);
-  ok(sa.ok && sa.state === '이상있음' && /-002$/.test(sa.checkId), '공기호흡기 저장 → 번호 이어서 ' + sa.checkId);
-  ok((await q("select drive_folder from files where kind = 'equip_charge'"))[0].drive_folder === '공기호흡기점검/' + ymk, '공기호흡기 사진 폴더 「공기호흡기점검/연월」');
+  ok(/면체 사진이 비어/.test((await auth('ws_eq_submit', [tk, AIR.token, J({}), J({ can: F(AIR.token, 'd1') })])).error), '공기호흡기 저장: 면체 사진 빠지면 거부 (결정 392)');
+  const sa = await auth('ws_eq_submit', [tk, AIR.token, J({ items: {} }), J({ can: F(AIR.token, 'd1'), mask: F(AIR.token, 'd2') })]);
+  ok(sa.ok && sa.state === '이상없음' && /-002$/.test(sa.checkId), '공기호흡기 저장(용기·면체 사진만) → 이상없음 · 번호 이어서 ' + sa.checkId);
+  ok((await q("select drive_folder from files where kind = 'equip_can'"))[0].drive_folder === '공기호흡기점검/' + ymk, '공기호흡기 사진 폴더 「공기호흡기점검/연월」');
   ok((await one("select count(*)::int n from change_log where what like '%점검 입력%' or what like '%다시 입력%'")).n === 3, '기록(change_log) 남김');
   ok((await asErr('authenticated', "insert into storage.objects (bucket_id, name) values ('ws-files', 'equip/" + H3.token + "/" + ymk + "/z.jpg')")) === '', '로그인 기기는 장비 사진 경로에 올릴 수 있음');
   ok(/row-level security/.test(await asErr('anon', "insert into storage.objects (bucket_id, name) values ('ws-files', 'equip/" + H3.token + "/" + ymk + "/z.jpg')")), '비로그인은 올리기 막힘');
@@ -121,12 +122,12 @@ alter default privileges in schema public grant all on sequences to anon, authen
   // ── 현황 · 입력 내용 ──
   const st = await auth('ws_eq_status', [tk, '']);
   const c = st.counts;
-  ok(st.ok && st.items.length === 3 && c.total === 3 && c.ok === 1 && c.bad === 1 && (c.wait + c.miss) === 1, '현황: 소화전 2 + 공기호흡기 1 → 완료 1 · 이상 1 · 전/미입력 1 ' + J(c));
+  ok(st.ok && st.items.length === 3 && c.total === 3 && c.ok === 2 && c.bad === 0 && (c.wait + c.miss) === 1, '현황: 소화전 2 + 공기호흡기 1 → 완료 2 · 전/미입력 1 ' + J(c));
   ok(st.items.every((x, i, a) => !i || a[i - 1].floor <= x.floor) && st.items.find(x => x.id === AIR.id).kind === 'air' && st.items.find(x => x.id === AIR.id).by === '홍길동' && st.items[0].token, '현황: 층 순서 · 종류 · 점검자 · QR 고유번호');
   ok(st.months.length >= 1 && st.window.end === 5, '현황: 월 목록 · 입력 기간 1~5일');
   ok(st.items.find(x => x.id === H3.id).late === (st.day > 5), '기한 후 표시 = 마감일(5일) 지난 날 입력');
   const dt = await auth('ws_eq_detail', [tk, sa.checkId]);
-  ok(dt.ok && dt.kindName === '공기호흡기' && dt.by === '홍길동' && dt.items.length === 3 && dt.items[1].bad === true && dt.items[1].text === '이상' && dt.items[1].memo === '게이지 흔들림' && /^https:.*d2\.jpg$/.test(dt.items[1].photo), '입력 내용: 항목·정상/이상 글·이상 내용·사진 주소');
+  ok(dt.ok && dt.kindName === '공기호흡기' && dt.by === '홍길동' && dt.items.length === 2 && dt.items[0].label === '용기' && dt.items[1].label === '면체' && dt.items[1].bad === false && /^https:.*d2\.jpg$/.test(dt.items[1].photo), '입력 내용: 용기·면체 · 사진 주소');
   ok((await auth('ws_eq_detail', [tk, 'nothing'])).ok === false, '없는 점검번호 → 안내');
   const prev = await auth('ws_eq_status', [tk, '2020-01']);
   ok(prev.ok && prev.items.length === 0 && prev.counts.total === 0, '옛 달: 그때 없던 장비는 안 보임');
@@ -134,9 +135,26 @@ alter default privileges in schema public grant all on sequences to anon, authen
   // ── 로그인 안 한 표 ──
   pub = await anon('ws_eq_pub', [AIR.token]);
   const r0 = pub.rows[0], txt = J(pub);
-  ok(pub.ok && r0.state === 'bad' && r0.by === '홍*동' && r0.items.length === 3 && r0.items[1].bad === true && r0.items[1].memo === '게이지 흔들림' && /^\d\d-\d\d$/.test(r0.day), '로그인 안 함 표: 상태·점검자 이름 가림(홍*동)·이상 내용');
-  ok(!/https?:|photo|홍길동/.test(txt), '로그인 안 함 표: 사진 주소·점검자 실명은 안 내려감');
+  ok(pub.ok && r0.state === 'ok' && r0.by === '홍*동' && r0.items.length === 2 && /^\d\d-\d\d$/.test(r0.day), '로그인 안 함 표: 점검유무·점검자 이름 가림(홍*동)');
+  ok(!/https?:|"photo"|홍길동/.test(txt), '로그인 안 함 표: 사진 주소·점검자 실명은 안 내려감');
   ok(JSON.stringify(['홍길동', '남궁민수', '김수', '박'].map(n => n)) && (await one("select ws_mask_name('홍길동') a, ws_mask_name('남궁민수') b, ws_mask_name('김수') c, ws_mask_name('박') d, ws_mask_name('') e")).b === '남**수', '이름 가리기: 3글자 홍*동 · 4글자 남**수 · 2글자 김*');
+
+  // ── 공기호흡기 장비 정보 (결정 392): 구입일자·제조번호·충전기한 ──
+  ok(pub.eq.info.buy === '' && pub.eq.info.serial === '' && pub.eq.info.fill === '', '장비 정보: 처음엔 빈 값');
+  const is = await auth('ws_eq_info_save', [tk, J([{ id: AIR.id, buy: '2014.08', serial: '564', fill: '2027.06' }, { id: H3.id, buy: 'x' }, { id: 'nothing', buy: 'y' }])]);
+  ok(is.ok && is.count === 1 && is.items.find(x => x.id === AIR.id).buy === '2014.08' && is.items.find(x => x.id === AIR.id).serial === '564' && is.items.find(x => x.id === AIR.id).fill === '2027.06', '장비 정보 저장: 공기호흡기만 (소화전·없는 번호는 건너뜀) · 목록에 옴');
+  pub = await anon('ws_eq_pub', [AIR.token]);
+  ok(pub.eq.info.buy === '2014.08' && pub.eq.info.serial === '564' && pub.eq.info.fill === '2027.06', '장비 정보: 로그인 안 한 QR 표에 보임');
+  ok((await anon('ws_eq_pub', [H3.token])).eq.info.buy === '', '소화전 QR에는 정보 없음');
+  await auth('ws_eq_info_save', [tk, J([{ id: AIR.id, buy: '', serial: '', fill: '' }])]);
+  ok((await anon('ws_eq_pub', [AIR.token])).eq.info.serial === '', '장비 정보: 비워 보내면 지움');
+  await auth('ws_eq_info_save', [tk, J([{ id: AIR.id, buy: '2014.08', serial: '564', fill: '2027.06' }])]);
+  ok((await auth('ws_eq_info_save', [tk, '[]'])).ok === false && /permission denied/.test(await asErr('anon', "select ws_eq_info_save('x','[]')")), '장비 정보: 내용 없음 → 안내 · 비로그인은 못 부름');
+  // 옛 공기호흡기 점검 기록(충전량·압력조절기)은 점검 내용 창에서 이름 그대로
+  await q("insert into fire_equip_checks (check_id, ym, eq_id, kind, floor, eq_name, state, items, checker, entered_at) values ('WS-EC-OLD-001', '2020-01', $1, 'air', '2F', 'x', '이상있음', '[{\"k\":\"charge\",\"bad\":false,\"memo\":\"\"},{\"k\":\"reg\",\"bad\":true,\"memo\":\"m\"}]', '홍길동', now())", [AIR.id]);
+  const oldD = await auth('ws_eq_detail', [tk, 'WS-EC-OLD-001']);
+  ok(oldD.ok && oldD.items[0].label === '충전량' && oldD.items[1].label === '압력조절기' && oldD.items[1].text === '이상', '옛 공기호흡기 기록: 충전량·압력조절기 이름 그대로 보임');
+  await q("delete from fire_equip_checks where check_id = 'WS-EC-OLD-001'");
 
   // ── 점검 기록 삭제 (결정 290) ──
   ok(/permission denied/.test(await asErr('anon', "select ws_eq_check_delete('x', 'c')")), '점검 기록 삭제: 비로그인은 못 부름');
@@ -149,7 +167,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   await q("update staff set role = '소장' where staff_id = 'S001'");
   const st2 = await auth('ws_eq_status', [tk, '']), a2 = st2.items.find(x => x.id === AIR.id);
   ok(ed.ok && a2 && a2.state !== 'bad' && a2.state !== 'ok' && !a2.checkId && (await auth('ws_eq_detail', [tk, sa.checkId])).ok === false && st2.items.length === 3, '점검 기록 삭제 → 공기호흡기는 남고 이번 달 「미입력」');
-  ok(!(await anon('ws_eq_pub', [AIR.token])).rows.some(x => x.state === 'bad' && x.ym === st2.ym), '점검 기록 삭제 → 로그인 안 한 표에서도 빠짐');
+  ok(!(await anon('ws_eq_pub', [AIR.token])).rows.some(x => x.state === 'ok' && x.ym === st2.ym), '점검 기록 삭제 → 로그인 안 한 표에서도 빠짐');
 
   // ── 지운 뒤 ──
   const dl = await auth('ws_eq_delete', [tk, J([H2.id, 'nothing']), 'hyd']);

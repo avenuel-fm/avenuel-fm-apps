@@ -142,28 +142,36 @@ function renderHyd() {
     '<button class="btn" onclick="loadHyd(\'' + st.ym + '\')">새로고침</button></div>';
 }
 function openHydFloor(fl) { S.hdel = false; S.hsel = {}; S.hfloor = fl; go('hydfl'); }
-/* ── ③ 층 화면 점검 기록 삭제 (결정 384): 소장·부소장·파트장만 (서버 ws_eq_check_delete 에서도 막음) ── */
+/* ── ②·③ 층 화면 [점검 삭제] (결정 384 → 386): 점검완료·이상 있음 점검표만 골라 지움, 등록된 장비는 안 지움.
+   소장·부소장·파트장만 (서버 ws_fe_check_delete·ws_eq_check_delete 에서도 막음) ── */
 const eqDelCan = () => !!S.user && ['소장', '부소장', '파트장'].indexOf(S.user.role) !== -1;
+const ckDelBanner = '<div class="banner b-gray">지울 점검을 눌러 고르세요. 점검완료 · 이상 있음만 고를 수 있습니다.</div>';
+function ckDelAsk(pick, ym, what, go) {
+  const m = Number(String(ym).slice(5, 7));
+  dialog('<h2 style="margin:0 0 var(--sp-2);font-size:var(--size-l)">점검 ' + pick.length + '개 삭제</h2>' +
+    '<div style="max-height:200px;overflow:auto;margin-bottom:var(--sp-2)">' + pick.map(i => '<div style="padding:4px 0;border-top:1px solid var(--line)"><b>' + h(i.name) + '</b> · ' + m + '월 점검</div>').join('') + '</div>' +
+    '<div class="banner b-gray">고른 점검표만 지웁니다. ' + m + '월 점검 전(기간이 지났으면 「미입력」)으로 돌아가고, QR을 찍어 다시 입력할 수 있습니다. <b>등록된 ' + what + '와 QR은 그대로</b> 남습니다.</div>' +
+    '<div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-3)"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button id="ckBtn" class="btn big delpri" style="flex:2" onclick="' + go + '()">삭제</button></div>');
+}
+async function ckDelRun(fn, ids) {
+  const b = $('ckBtn'); if (b) b.disabled = true;
+  let n = 0, err = '';
+  for (const id of ids) {
+    try { const r = await call(fn, id); if (r && r.ok) n++; else err = (r && r.error) || err; } catch (e) { err = (e && e.message) || err; }
+  }
+  closeDialog();
+  toast(n ? '점검 ' + n + '개를 삭제했습니다' + (n < ids.length ? ' (' + (ids.length - n) + '개 못 지움)' : '') : (err || '삭제하지 못했습니다'));
+}
 function hdelOn() { S.hdel = true; S.hsel = {}; render(); }
 function hdelOff() { S.hdel = false; S.hsel = {}; render(); }
 function hdelIds() { return Object.keys(S.hsel || {}).filter(k => S.hsel[k]); }
 function hdelPick(id) { S.hsel[id] = !S.hsel[id]; render(); }
 function hdelAsk() {
-  const pick = S.hq.items.filter(i => i.checkId && S.hsel[i.checkId]), m = Number(S.hq.ym.slice(5, 7));
-  if (!pick.length) return;
-  dialog('<h2 style="margin:0 0 var(--sp-2);font-size:var(--size-l)">점검 기록 ' + pick.length + '개 삭제</h2>' +
-    '<div style="max-height:200px;overflow:auto;margin-bottom:var(--sp-2)">' + pick.map(i => '<div style="padding:4px 0;border-top:1px solid var(--line)"><b>' + h(i.name) + '</b> · ' + m + '월 점검</div>').join('') + '</div>' +
-    '<div class="banner b-gray">삭제하면 ' + m + '월 「미입력」으로 돌아가고, QR을 찍어 다시 입력할 수 있습니다. 사진도 목록에서 빠집니다. 장비(QR)는 그대로 남습니다.</div>' +
-    '<div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-3)"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button id="hdBtn" class="btn big delpri" style="flex:2" onclick="hdelGo()">삭제</button></div>');
+  const pick = S.hq.items.filter(i => i.checkId && S.hsel[i.checkId]);
+  if (pick.length) ckDelAsk(pick, S.hq.ym, '소화전·공기호흡기', 'hdelGo');
 }
 async function hdelGo() {
-  const ids = hdelIds(), b = $('hdBtn'); if (b) b.disabled = true;
-  let n = 0, err = '';
-  for (const id of ids) {
-    try { const r = await call('eqCheckDelete', id); if (r && r.ok) n++; else err = (r && r.error) || err; } catch (e) { err = (e && e.message) || err; }
-  }
-  closeDialog(); S.hdel = false; S.hsel = {};
-  toast(n ? '점검 기록 ' + n + '개를 삭제했습니다' + (n < ids.length ? ' (' + (ids.length - n) + '개 못 지움)' : '') : (err || '삭제하지 못했습니다'));
+  await ckDelRun('eqCheckDelete', hdelIds()); S.hdel = false; S.hsel = {};
   if (S.hq) { const s = await call('eqStatus', S.hq.ym); if (s && s.ok) S.hq = s; }
   render();
 }
@@ -186,10 +194,10 @@ function renderHydFloor() {
   };
   return topbar('층별 점검 현황 › ' + ymLabel(st.ym) + ' ›', S.hfloor + ' · 소화전 ' + it.filter(i => i.kind === 'hyd').length + ' · 공기호흡기 ' + it.filter(i => i.kind === 'air').length) + '<div class="wrap list">' +
     '<div style="display:flex;gap:var(--sp-1);overflow-x:auto;padding-bottom:var(--sp-1)">' + chips + '</div>' +
-    (del ? '<div class="banner b-gray">지울 점검 기록을 눌러 고르세요. 점검완료 · 이상 있음만 고를 수 있습니다.</div><div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="hdelOff()">취소</button><button class="btn big delpri" style="flex:2" ' + (n ? '' : 'disabled ') + 'onclick="hdelAsk()">선택 ' + n + '개 삭제</button></div>'
-      : eqDelCan() && it.some(i => i.checkId) ? '<button class="btn del" style="min-height:52px" onclick="hdelOn()">점검 기록 삭제</button>' : '') +
+    (del ? ckDelBanner + '<div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="hdelOff()">취소</button><button class="btn big delpri" style="flex:2" ' + (n ? '' : 'disabled ') + 'onclick="hdelAsk()">선택 ' + n + '개 삭제</button></div>'
+      : eqDelCan() && it.some(i => i.checkId) ? '<button class="btn del" style="min-height:52px" onclick="hdelOn()">점검 삭제</button>' : '') +
     (it.length ? sect('hyd') + sect('air') : '<div class="banner b-gray">' + S.hfloor + '에 등록된 소화전·공기호흡기가 없습니다.</div>') +
-    '<small style="text-align:center;color:var(--muted)">점검완료 · 이상 있음을 누르면 입력한 사진과 내용을 봅니다 (입력은 QR로)' + (eqDelCan() ? '' : '<br>점검 기록 삭제는 소장 · 부소장 · 파트장만 할 수 있습니다') + '</small></div>';
+    '<small style="text-align:center;color:var(--muted)">점검완료 · 이상 있음을 누르면 입력한 사진과 내용을 봅니다 (입력은 QR로)' + (eqDelCan() ? '' : '<br>점검 삭제는 소장 · 부소장 · 파트장만 할 수 있습니다') + '</small></div>';
 }
 async function hydDetail(id) {
   dialog('<div style="display:flex;justify-content:center;padding:var(--sp-8)"><span class="spin" style="color:var(--blue);width:28px;height:28px"></span></div>');
@@ -273,7 +281,8 @@ function renderQr() {
   let body = '<div class="banner b-gray">불러오는 중…</div>', expandBar = '';
   const row = i => '<div class="fe"><input type="checkbox" aria-label="' + h(i.name) + ' 고르기" ' + (S.sel[i.id] ? 'checked' : '') + ' onchange="S.sel[\'' + i.id + '\']=this.checked;render()">' +
     '<button class="qrmini" data-qr="' + h(i.token) + '" onclick="bigQr(\'' + i.id + '\')" aria-label="' + h(i.name) + ' QR 크게 보기"></button>' +
-    '<span class="fname"><b>' + h(i.name) + '</b><small>' + h(i.id) + '</small></span>' + (i.printed === false ? '<span class="chip c-miss">미인쇄</span>' : '') + '</div>';
+    '<span class="fname"><b>' + h(i.name) + '</b><small>' + h(i.id) + '</small>' + (kind === 'air' ? '<small>' + eqInfoText(i) + '</small>' : '') + '</span>' + (i.printed === false ? '<span class="chip c-miss">미인쇄</span>' : '') +
+    (kind === 'air' ? '<button class="btn sm" data-id="' + h(i.id) + '" onclick="eqInfoDlg(this.dataset.id)">정보</button>' : '') + '</div>';
   const head = (key, label, cnt, items, big) => {
     const ids = items.map(i => i.id), n = ids.filter(id => S.sel[id]).length, open = qrIsOpen(key), unp = items.filter(i => i.printed === false).length;
     return '<div class="ac-h' + (open ? ' open' : '') + '"><input type="checkbox" data-k="' + h(key) + '" ' + (n === ids.length ? 'checked' : '') + (n && n < ids.length ? ' data-part="1"' : '') + ' onchange="qrSelKey(this.dataset.k,this.checked)" aria-label="' + h(label) + ' 전체 고르기">' +
@@ -306,6 +315,20 @@ function renderQr() {
     expandBar + body + '</div>';
 }
 function renderKeepFocus(el) { const pos = el.selectionStart; render(); const n = document.querySelector('.tools .inp'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } }
+/* ── 공기호흡기 장비 정보 (결정 392): 구입일자 · 제조번호 · 충전기한 — QR을 로그인 없이 찍은 사람에게 보이는 값 ── */
+function eqInfoText(i) { return i.buy || i.serial || i.fill ? '구입 ' + h(i.buy || '—') + ' · 제조번호 ' + h(i.serial || '—') + ' · 충전기한 ' + h(i.fill || '—') : '장비 정보 없음'; }
+function eqInfoDlg(id) {
+  const i = S.qr.items.find(x => x.id === id); if (!i) return;
+  const f = (k, label, v, ph) => '<label style="display:flex;flex-direction:column;gap:4px"><small style="color:var(--muted)">' + label + '</small><input class="inp" id="ei_' + k + '" maxlength="30" value="' + h(v) + '" placeholder="' + ph + '" inputmode="text"></label>';
+  dialog('<h2 style="margin:0 0 var(--sp-2);font-size:var(--size-l)">' + h(i.name) + ' 장비 정보</h2><div style="display:flex;flex-direction:column;gap:var(--sp-2)">' +
+    f('buy', '구입일자', i.buy, '예: 2014.08') + f('serial', '제조번호', i.serial, '예: 564') + f('fill', '충전기한', i.fill, '예: 2027.06') + '</div>' +
+    '<small style="display:block;margin:var(--sp-2) 0;color:var(--muted)">QR을 로그인 없이 찍어도 이 내용이 보입니다.</small>' +
+    '<div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button class="btn big pri" style="flex:2" data-id="' + h(id) + '" onclick="eqInfoSave(this.dataset.id)">저장</button></div>');
+}
+async function eqInfoSave(id) {
+  const v = k => ($('ei_' + k) || {}).value || '';
+  try { const r = await call('eqInfoSave', [{ id, buy: v('buy').trim(), serial: v('serial').trim(), fill: v('fill').trim() }]); closeDialog(); toast('장비 정보를 저장했습니다'); S.qr = r; render(); } catch (e) { toast(e && e.message ? e.message : '저장하지 못했습니다'); }
+}
 function drawQrs() {
   if (typeof QRCode === 'undefined') return;
   document.querySelectorAll('[data-qr]').forEach(el => {
@@ -659,26 +682,48 @@ function eqXlCount(aoa, kind) {
   }
   return -1;
 }
+/** 엑셀의 「구입일자·제조번호·충전기한」 칸 → 그 층 공기호흡기 순서대로 [{buy, serial, fill}]. 2014.1 처럼 끝 0이 잘린 숫자는 2014.10 으로
+    shortcut: 층의 몇 번째 줄 = 그 층 몇 번째 공기호흡기(번호순). 이름으로 짝짓지 않음 — 엑셀에 이름 칸이 없어서 */
+function eqXlInfo(aoa) {
+  const c = v => String(v == null ? '' : v).trim(), dt = v => /^\d{4}\.\d$/.test(c(v)) ? c(v) + '0' : c(v);
+  for (let r = 0; r < Math.min(aoa.length, 10); r++) {
+    const row = aoa[r] || [], bi = row.findIndex(v => c(v).indexOf('구입일자') !== -1);
+    if (bi < 0) continue;
+    const si = row.findIndex(v => c(v).indexOf('제조번호') !== -1), fi = row.findIndex(v => c(v).indexOf('충전기한') !== -1), out = [];
+    for (let k = r + 1; k < aoa.length; k++) {
+      const x = aoa[k] || [], o = { buy: dt(x[bi]), serial: si < 0 ? '' : c(x[si]), fill: fi < 0 ? '' : dt(x[fi]) };
+      if (o.buy || o.serial || o.fill) out.push(o);
+    }
+    return out;
+  }
+  return [];
+}
 async function eqXlFile(el, kind) {
   const f = el.files && el.files[0]; el.value = ''; if (!f) return;
   dialog('<div style="display:flex;justify-content:center;padding:var(--sp-8)"><span class="spin" style="color:var(--blue);width:28px;height:28px"></span></div>');
   try {
     await loadXlsx();
-    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }), kn = QR_KIND[kind], got = {};
-    wb.SheetNames.forEach(n => { const fl = xlFloor(n); if (!fl) return; const v = eqXlCount(XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' }), kind); if (v >= 0) got[fl] = (got[fl] || 0) + v; });
+    const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }), kn = QR_KIND[kind], got = {}, info = {};
+    wb.SheetNames.forEach(n => {
+      const fl = xlFloor(n); if (!fl) return;
+      const aoa = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' }), v = eqXlCount(aoa, kind);
+      if (v >= 0) got[fl] = (got[fl] || 0) + v;
+      if (kind === 'air') { const x = eqXlInfo(aoa); if (x.length) info[fl] = (info[fl] || []).concat(x); }
+    });
     if (!Object.keys(got).length) { dialog('<h2 style="margin:0 0 var(--sp-2);font-size:var(--size-l)">엑셀 올리기</h2><div class="banner b-red">층 이름(B1F·1F 등) 시트에서 「' + kn + ' 개수」 칸을 찾지 못했습니다.</div><div style="margin-top:var(--sp-3)"><button class="btn big" style="width:100%" onclick="closeDialog()">닫기</button></div>'); return; }
     const cur = await call('eqList', kind);
-    S.eqx = { kind, name: f.name, plan: FLOORS.filter(fl => fl in got).map(fl => ({ floor: fl, xl: got[fl], cur: cur.items.filter(i => i.floor === fl).length })) };
-    const plan = S.eqx.plan, add = plan.reduce((s, p) => s + Math.max(p.xl - p.cur, 0), 0);
+    S.eqx = { kind, name: f.name, info, infoN: Object.keys(info).reduce((s, k) => s + info[k].length, 0), plan: FLOORS.filter(fl => fl in got).map(fl => ({ floor: fl, xl: got[fl], cur: cur.items.filter(i => i.floor === fl).length })) };
+    const plan = S.eqx.plan, add = plan.reduce((s, p) => s + Math.max(p.xl - p.cur, 0), 0), infoN = S.eqx.infoN;
     const tag = p => p.xl > p.cur ? '<span class="chip blue">+' + (p.xl - p.cur) + ' 등록</span>' : p.xl < p.cur ? '<span class="chip c-miss">' + (p.cur - p.xl) + '개 초과</span>' : '<span class="chip green">그대로</span>';
     const ex = plan.find(p => p.xl > p.cur);
     dialog('<h2 style="margin:0 0 var(--sp-1);font-size:var(--size-l)">엑셀 올리기 — ' + kn + '</h2>' +
       '<small style="color:var(--muted)">「' + h(f.name) + '」 · ' + plan.length + '개 층 · ' + kn + ' ' + plan.reduce((s, p) => s + p.xl, 0) + '개</small>' +
       '<div class="banner b-gray" style="margin:var(--sp-2) 0">아직 저장하지 않았습니다. [등록하기]를 누르면 <b>부족한 만큼만</b> 「층+종류+번호」 이름으로 새로 등록됩니다' + (ex ? ' (예: ' + ex.floor + kn + '01)' : '') + '. 지도의 심벌 이름과 같습니다.</div>' +
+      (infoN ? '<div class="banner b-gray" style="margin-bottom:var(--sp-2)">공기호흡기 <b>' + infoN + '대</b>의 구입일자 · 제조번호 · 충전기한도 함께 저장합니다. 층마다 위에서부터 1번, 2번 순서로 넣고, 이미 있던 값은 바뀝니다.</div>' : '') +
       '<table style="width:100%;border-collapse:collapse;font-size:var(--size-m)"><thead><tr style="color:var(--muted);font-size:var(--size-s);text-align:left"><th style="padding:4px">층</th><th style="padding:4px;text-align:right">엑셀</th><th style="padding:4px;text-align:right">지금</th><th></th></tr></thead><tbody>' +
       plan.map(p => '<tr style="border-top:1px solid var(--line)"><td style="padding:6px 4px"><b>' + p.floor + '</b></td><td style="padding:6px 4px;text-align:right">' + p.xl + '개</td><td style="padding:6px 4px;text-align:right">' + p.cur + '개</td><td style="padding:6px 0 6px 6px;text-align:right">' + tag(p) + '</td></tr>').join('') + '</tbody></table>' +
       '<small style="display:block;margin:var(--sp-2) 0;color:var(--muted)">초과한 것은 자동으로 지우지 않습니다. 지울 것을 골라 [삭제]하세요. 엑셀에 없는 층은 그대로 둡니다.</small>' +
-      '<div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button id="eqxGo" class="btn big pri" style="flex:2" ' + (add ? '' : 'disabled ') + 'onclick="eqXlSave()">' + (add ? '등록하기 (+' + add + '개)' : '등록할 것 없음') + '</button></div>');
+      '<div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button id="eqxGo" class="btn big pri" style="flex:2" ' + (add || infoN ? '' : 'disabled ') + 'onclick="eqXlSave()">' + (add ? '등록하기 (+' + add + '개)' + (infoN ? ' · 정보 ' + infoN + '대' : '') : infoN ? '정보 저장 (' + infoN + '대)' : '등록할 것 없음') + '</button></div>');
   } catch (e) { closeDialog(); toast(e && e.message ? e.message : '엑셀을 읽지 못했습니다'); }
 }
 async function eqXlSave() {
@@ -693,7 +738,13 @@ async function eqXlSave() {
         done += Math.min(left, 20);
       }
     }
-    closeDialog(); toast(QR_KIND[x.kind] + ' ' + done + '개를 등록했습니다');
+    let saved = 0;
+    if (x.kind === 'air' && x.infoN) {   // 새로 등록한 것까지 포함해 층별 번호순으로 정보를 넣음
+      const cur = await call('eqList', 'air'), rows = [];
+      Object.keys(x.info).forEach(fl => { const us = cur.items.filter(i => i.floor === fl); x.info[fl].forEach((v, k) => { if (us[k]) rows.push({ id: us[k].id, buy: v.buy, serial: v.serial, fill: v.fill }); }); });
+      if (rows.length) { const r = await call('eqInfoSave', rows); if (!r.ok) throw new Error(r.error || '정보를 저장하지 못했습니다'); saved = rows.length; }
+    }
+    closeDialog(); toast((done ? QR_KIND[x.kind] + ' ' + done + '개를 등록했습니다' : '') + (saved ? (done ? ' · ' : '') + '장비 정보 ' + saved + '대를 저장했습니다' : ''));
   } catch (e) { closeDialog(); toast((done ? done + '개까지 등록했고 ' : '') + (e && e.message ? e.message : '중간에 멈췄습니다') + ' — 같은 파일을 다시 올리면 남은 것만 등록합니다'); }
   S.eqx = null;
   if (S.view === 'qr') await loadQr();
@@ -703,40 +754,36 @@ async function eqXlDown() {
     await loadXlsx();
     const [hy, ai] = [await call('eqList', 'hyd'), await call('eqList', 'air')], wb = XLSX.utils.book_new();
     FLOORS.filter(f => hy.items.some(i => i.floor === f) || ai.items.some(i => i.floor === f)).forEach(f => {
-      const ws = XLSX.utils.aoa_to_sheet([[], ['NO.', '소화전 개수', '공기호흡기 개수'], [1, hy.items.filter(i => i.floor === f).length, ai.items.filter(i => i.floor === f).length]]);
-      ws['!cols'] = [{ wch: 6 }, { wch: 14 }, { wch: 16 }];
+      const air = ai.items.filter(i => i.floor === f), rows = [];
+      for (let k = 0; k < Math.max(air.length, 1); k++) {   // 첫 줄에 개수, 공기호흡기마다 한 줄씩 정보 (번호순)
+        const a = air[k] || {};
+        rows.push([k + 1, k ? '' : hy.items.filter(i => i.floor === f).length, k ? '' : air.length, a.buy || '', a.serial || '', a.fill || '']);
+      }
+      const ws = XLSX.utils.aoa_to_sheet([[], ['NO.', '소화전 개수', '공기호흡기 개수', '공기호흡기 구입일자', '공기호흡기 제조번호', '충전기한']].concat(rows));
+      ws['!cols'] = [{ wch: 6 }, { wch: 14 }, { wch: 16 }, { wch: 20 }, { wch: 20 }, { wch: 12 }];
       XLSX.utils.book_append_sheet(wb, ws, /^B\d$/.test(f) ? f + 'F' : f);   // 올려 주신 양식처럼 지하는 B1F
     });
     if (!wb.SheetNames.length) { toast('등록된 소화전·공기호흡기가 없습니다'); return; }
     XLSX.writeFile(wb, '소화전공기호흡기 현황_전체.xlsx');
   } catch (e) { toast(e && e.message ? e.message : '엑셀을 만들지 못했습니다'); }
 }
-/* ── 층 화면에서 소화기 삭제 (결정 250) — QR 관리와 같은 feDelete. 점검 기록은 남고 지운 달부터 목록에서 빠짐 ── */
+/* ── ② 층 화면 [점검 삭제] (결정 386, 전 결정 250의 소화기 삭제를 바꿈) — 고르는 것은 점검번호(checkId). 등록된 소화기 삭제는 ① QR 관리에서만 ── */
 async function stRefresh() { if (!S.st) return; const r = await call('feStatus', S.st.ym); if (r && r.ok) { S.st = r; render(); } }
 function fdelOn() { S.fdel = true; S.fsel = {}; render(); }
 function fdelOff() { S.fdel = false; S.fsel = {}; render(); }
 function fdelIds() { return Object.keys(S.fsel || {}).filter(k => S.fsel[k]); }
 function fdelPick(id) { S.fsel[id] = !S.fsel[id]; render(); }
 function fdelStore(i) {
-  const list = S.st.items.filter(x => x.floor === S.floor && x.store === S.fdelStores[i]), all = list.every(x => S.fsel[x.id]);
-  list.forEach(x => { S.fsel[x.id] = !all; }); render();
+  const list = S.st.items.filter(x => x.floor === S.floor && x.store === S.fdelStores[i] && x.checkId), all = list.every(x => S.fsel[x.checkId]);
+  list.forEach(x => { S.fsel[x.checkId] = !all; }); render();
 }
 function fdelAsk() {
-  const ids = fdelIds(), pick = S.st.items.filter(i => S.fsel[i.id]), has = pick.filter(i => i.checkId).length;
-  if (!ids.length) return;
-  dialog('<h2 style="margin:0 0 var(--sp-2);font-size:var(--size-l)">소화기 ' + ids.length + '대 삭제</h2>' +
-    '<div style="max-height:200px;overflow:auto;margin-bottom:var(--sp-2)">' + pick.map(i => '<div style="padding:4px 0;border-top:1px solid var(--line)"><b>' + h(i.name) + '</b></div>').join('') + '</div>' +
-    '<div class="banner b-gray">삭제하면 이번 달 점검 목록에서 바로 빠지고, 지난달까지의 점검 기록은 그대로 남습니다.' + (has ? ' 이번 달 점검을 이미 입력한 <b>' + has + '대</b>도 지워집니다.' : '') + ' QR 라벨은 쓸 수 없게 됩니다.</div>' +
-    '<div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-3)"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button id="fdBtn" class="btn big pri" style="flex:2" onclick="fdelGo()">삭제</button></div>');
+  const pick = S.st.items.filter(i => i.checkId && S.fsel[i.checkId]);
+  if (pick.length) ckDelAsk(pick, S.st.ym, '소화기', 'fdelGo');
 }
 async function fdelGo() {
-  const ids = fdelIds(), b = $('fdBtn'); if (b) b.disabled = true;
-  try {
-    const r = await call('feDelete', ids);
-    if (!r || !r.ok) throw new Error((r && r.error) || '삭제하지 못했습니다');
-    closeDialog(); toast('소화기 ' + r.count + '대를 삭제했습니다'); S.fdel = false; S.fsel = {};
-    await stRefresh();
-  } catch (e) { if (b) b.disabled = false; toast(e && e.message ? e.message : '삭제하지 못했습니다'); }
+  await ckDelRun('feCheckDelete', fdelIds()); S.fdel = false; S.fsel = {};
+  if (S.st) await stRefresh(); else render();
 }
 function openFloor(fl) { S.fdel = false; S.fsel = {}; S.floor = fl; go('floor'); }
 function renderFloor() {
@@ -749,25 +796,26 @@ function renderFloor() {
   const body = stores.length ? stores.map((s, si) => {
     const list = it.filter(i => i.store === s);
     const done = list.filter(i => i.state === 'ok' || i.state === 'bad').length;
-    return '<div class="store"><div class="store-h"><b>' + h(s) + '</b>' + (del ? '<button class="btn sm" onclick="fdelStore(' + si + ')">' + (list.every(x => sel[x.id]) ? '전체 해제' : '전체 선택') + '</button>' : '<small style="color:var(--muted)">' + done + ' / ' + list.length + '</small>') + '</div>' +
+    const can = list.filter(x => x.checkId);
+    return '<div class="store"><div class="store-h"><b>' + h(s) + '</b>' + (del && can.length ? '<button class="btn sm" onclick="fdelStore(' + si + ')">' + (can.every(x => sel[x.checkId]) ? '전체 해제' : '전체 선택') + '</button>' : '<small style="color:var(--muted)">' + done + ' / ' + list.length + '</small>') + '</div>' +
       list.map(i => {
         const has = i.state === 'ok' || i.state === 'bad';
         const sub = has ? i.at + ' 입력' + (i.late ? ' · 기한 후' : '') : (i.state === 'miss' ? m + '월 ' + st.window.end + '일까지 입력 없음' : m + '월 ' + st.window.end + '일까지 입력 받는 중');
-        if (del) return '<button class="feb" aria-pressed="' + !!sel[i.id] + '" onclick="fdelPick(\'' + i.id + '\')"><span style="font-size:22px;width:28px">' + (sel[i.id] ? '☑' : '☐') + '</span><span class="fname"><b>' + h(i.name) + '</b><small>' + h(has ? '이번 달 점검 입력 있음' : sub) + '</small></span></button>';
-        return '<button class="feb" ' + (has ? 'onclick="detail(\'' + i.checkId + '\')"' : 'disabled') + '><span class="fname"><b>' + h(i.name) + '</b><small>' + h(sub) + '</small></span>' +
+        if (del && has) return '<button class="feb" aria-pressed="' + !!sel[i.checkId] + '" onclick="fdelPick(\'' + i.checkId + '\')"><span style="font-size:22px;width:28px">' + (sel[i.checkId] ? '☑' : '☐') + '</span><span class="fname"><b>' + h(i.name) + '</b><small>' + h(sub) + '</small></span><span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
+        return '<button class="feb" ' + (has && !del ? 'onclick="detail(\'' + i.checkId + '\')"' : 'disabled') + '><span class="fname"><b>' + h(i.name) + '</b><small>' + h(sub) + '</small></span>' +
           (i.late ? '<span class="chip c-wait">기한 후</span>' : '') + '<span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
       }).join('') + '</div>';
   }).join('') : '<div class="banner b-gray">' + S.floor + '에 등록된 소화기가 없습니다.</div>';
   return topbar('월별 점검 현황 › ' + ymLabel(st.ym) + ' ›', S.floor + ' · 소화기 ' + it.length + '대') + '<div class="wrap list">' +
-    '<div style="display:flex;gap:var(--sp-1);overflow-x:auto;padding-bottom:var(--sp-1)">' + chips + '</div>' + (del ? '<div class="banner b-gray">지울 소화기를 눌러 고르세요 (매장 이름 옆 [전체 선택]으로 한 매장 모두 선택)</div><div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="fdelOff()">취소</button><button class="btn big pri" style="flex:2" ' + (fdelIds().length ? '' : 'disabled ') + 'onclick="fdelAsk()">선택 ' + fdelIds().length + '대 삭제</button></div>' : (it.length ? '<button class="btn" style="min-height:52px" onclick="fdelOn()">소화기 삭제</button>' : '')) + body +
-    '<small style="text-align:center;color:var(--muted)">점검완료 · 이상 있음을 누르면 매장에서 입력한 내용을 봅니다</small></div>';
+    '<div style="display:flex;gap:var(--sp-1);overflow-x:auto;padding-bottom:var(--sp-1)">' + chips + '</div>' + (del ? ckDelBanner + '<div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="fdelOff()">취소</button><button class="btn big delpri" style="flex:2" ' + (fdelIds().length ? '' : 'disabled ') + 'onclick="fdelAsk()">선택 ' + fdelIds().length + '개 삭제</button></div>' : (eqDelCan() && it.some(i => i.checkId) ? '<button class="btn del" style="min-height:52px" onclick="fdelOn()">점검 삭제</button>' : '')) + body +
+    '<small style="text-align:center;color:var(--muted)">점검완료 · 이상 있음을 누르면 매장에서 입력한 내용을 봅니다' + (eqDelCan() ? '' : '<br>점검 삭제는 소장 · 부소장 · 파트장만 할 수 있습니다') + '</small></div>';
 }
-/* 점검 내용 팝업 (②·③ 공통, 결정 290): 제목 줄 · 내용(스크롤) · 아래 [점검 기록 삭제] [닫기]. 앱은 로그인한 직원만 쓰고, 서버도 로그인 표 없으면 거절 */
+/* 점검 내용 팝업 (②·③ 공통, 결정 290): 제목 줄 · 내용(스크롤) · 아래 [점검 기록 삭제] [닫기]. 삭제 버튼은 소장·부소장·파트장만 (결정 386), 서버도 거절 */
 function detSheet(r, body, kind, id) {
   S.det = { kind, id, name: r.name, ym: r.ym, by: r.by || '', at: r.at };
   dialog('<div class="dh"><div class="fname"><b style="font-size:var(--size-l)">' + h(r.name) + '</b><small>' + h(r.floor) + (r.by ? ' · 점검자 ' + h(r.by) : '') + ' · ' + h(r.at) + ' 입력' + (r.late ? ' · 기한 후' : '') + '</small></div><button class="back" onclick="closeDialog()" aria-label="닫기">✕</button></div>' +
     '<div class="db">' + body + '</div>' +
-    '<div class="df">' + (kind === 'fe' || eqDelCan() ? '<button class="btn big del" style="flex:1" onclick="detDelAsk()">점검 기록 삭제</button>' : '') + '<button class="btn big pri" style="flex:1" onclick="closeDialog()">닫기</button></div>');
+    '<div class="df">' + (eqDelCan() ? '<button class="btn big del" style="flex:1" onclick="detDelAsk()">점검 기록 삭제</button>' : '') + '<button class="btn big pri" style="flex:1" onclick="closeDialog()">닫기</button></div>');
   document.querySelector('#layer .dialog').classList.add('dsheet');
 }
 function detDelAsk() {

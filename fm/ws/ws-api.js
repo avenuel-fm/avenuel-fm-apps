@@ -169,6 +169,7 @@
     attFix: (token, date, name, value) => rpc('ws_att_fix', { p_token: token, p_date: date, p_name: name, p_value: value }),
     attHoliday: (token, name, days, date) => rpc('ws_att_holiday', { p_token: token, p_name: name, p_days: days || [], p_date: date || '' }),
     attPart: (token, name, part, date) => rpc('ws_att_part', { p_token: token, p_name: name, p_part: part, p_date: date || '' }),
+    attRole: (token, name, role, date) => rpc('ws_att_role', { p_token: token, p_name: name, p_role: role, p_date: date || '' }),
     attRemove: (token, name, date) => rpc('ws_att_remove', { p_token: token, p_name: name, p_date: date || '' }),
 
     /* ── 3-4 소화기 (supabase/05_fire.sql). QR 점검 입력은 check-sb.html 이 따로 부름 ── */
@@ -183,6 +184,7 @@
     eqList: async (token, kind) => eqPage(await rpc('ws_eq_list', { p_token: token, p_kind: kind || 'hyd' })),
     eqAdd: async (token, d) => eqPage(await rpc('ws_eq_add', { p_token: token, p_d: d || {} })),
     eqDelete: async (token, ids, kind) => eqPage(await rpc('ws_eq_delete', { p_token: token, p_ids: ids || [], p_kind: kind || 'hyd' })),
+    eqInfoSave: async (token, rows) => eqPage(await rpc('ws_eq_info_save', { p_token: token, p_rows: rows || [] })),   // 공기호흡기 구입일자·제조번호·충전기한 (결정 392)
     eqStatus: (token, ym) => rpc('ws_eq_status', { p_token: token, p_ym: ym || '' }),
     eqDetail: (token, id) => rpc('ws_eq_detail', { p_token: token, p_check_id: String(id || '') }),
     eqCheckDelete: (token, id) => rpc('ws_eq_check_delete', { p_token: token, p_check_id: String(id || '') }),   // 점검 기록 삭제 (결정 290)

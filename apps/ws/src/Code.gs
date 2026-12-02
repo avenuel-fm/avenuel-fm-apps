@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.26.77', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.26.80', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -1526,6 +1526,23 @@ function attPart(token, name, part, date) {
   live.forEach(function (s) { updateRow_('직원', s._row, { '파트명': part, '수정일시': now_() }); });
   CacheService.getScriptCache().remove('staff');
   log_(me['이름'], '파트 바꿈', name, part);
+  return attGet(token, date || '');
+}
+
+/** 직책 바꾸기: 이 달부터 근무표 직책을 바꿈 (사용자 12-01). 소장·부소장·총무는 권한이 걸려 엑셀로만 */
+const AT_ROLES = ['파트장', '주임', '교대', '기사', '직원'];
+function attRole(token, name, role, date) {
+  const me = auth_(token);
+  atTabs_();
+  const ym = String(date || workDay_(Date.now())).slice(0, 7), rows = atMonthRows_(ym);
+  if (!atStaffBoss_(me, rows)) return { ok: false, error: '직책은 소장·관리파트만 바꿀 수 있습니다' };
+  if (AT_ROLES.indexOf(role) === -1) return { ok: false, error: '고를 수 없는 직책입니다' };
+  const p = rows.filter(function (x) { return x.name && x.name === name; })[0];
+  if (!p) return { ok: false, error: '그 달 근무표에 없는 이름입니다' };
+  if (/소장|총무/.test(p.role)) return { ok: false, error: '소장·부소장·총무 직책은 엑셀로만 바꿉니다' };   // 「시설부소장」 같은 긴 이름도
+  readTable_('근무표').rows.forEach(function (r) { if (r['이름'] === name && r['월'] >= ym && r['삭제여부'] !== 'Y') updateRow_('근무표', r._row, { '직책': role }); });
+  atChanged_();
+  log_(me['이름'], '직책 바꿈', name, role);
   return attGet(token, date || '');
 }
 

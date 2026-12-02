@@ -26,6 +26,10 @@ create table if not exists public.fire_equip (
 
 -- v2 (결정 228): 번호 + 라벨 인쇄 표시 열. 두 번째 실행부터는 이미 있으면 그대로
 alter table public.fire_equip add column if not exists no int;
+-- v3 (결정 392): 공기호흡기 장비 정보 — 점검할 때 적는 내용이 아니라 장비마다 정해진 값. 글자로 둠 (예: 2014.08)
+alter table public.fire_equip add column if not exists buy_date text;
+alter table public.fire_equip add column if not exists serial_no text;
+alter table public.fire_equip add column if not exists fill_due text;
 do $$
 begin
   if not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'fire_equip' and column_name = 'printed_at') then
@@ -70,11 +74,19 @@ returns jsonb language sql immutable set search_path = public as $$
   select case p_kind
     when 'hyd' then '[{"k":"ext","label":"외관","ok":"정상","bad":"이상","hint":"사진 찍기"},
                       {"k":"leak","label":"누수 여부","ok":"누수 없음","bad":"누수 있음","hint":"사진 찍기"},
-                      {"k":"clean","label":"청소 상태","ok":"양호","bad":"불량","hint":"사진 찍기"}]'::jsonb
-    else '[{"k":"charge","label":"충전량","ok":"정상","bad":"이상","gauge":true,"hint":"압력계 사진 찍기"},
-            {"k":"reg","label":"압력조절기","ok":"정상","bad":"이상","gauge":true,"hint":"압력계 사진 찍기"},
-            {"k":"ext","label":"외관","ok":"정상","bad":"이상","hint":"전체 사진 찍기"}]'::jsonb
+                      {"k":"clean","label":"청소 상태","ok":"양호","bad":"불량","hint":"사진 찍기"},
+                      {"k":"fx","label":"소화기","ok":"정상","bad":"이상","hint":"소화기 사진 찍기"}]'::jsonb
+    else '[{"k":"can","label":"용기","ok":"촬영 완료","bad":"이상","photoOnly":true,"hint":"용기 사진 찍기"},
+            {"k":"mask","label":"면체","ok":"촬영 완료","bad":"이상","photoOnly":true,"hint":"면체 사진 찍기"}]'::jsonb
   end;
+$$;
+
+-- 옛 항목 (결정 392 전에 입력한 점검 기록을 점검 내용 창에서 그대로 보이게)
+create or replace function public.ws_eq_spec_legacy(p_kind text)
+returns jsonb language sql immutable set search_path = public as $$
+  select case p_kind when 'air' then
+    '[{"k":"charge","label":"충전량","ok":"정상","bad":"이상"},{"k":"reg","label":"압력조절기","ok":"정상","bad":"이상"},{"k":"ext","label":"외관","ok":"정상","bad":"이상"}]'::jsonb
+    else '[]'::jsonb end;
 $$;
 
 create or replace function public.ws_eq_by_qr(p_qr text)
@@ -103,7 +115,8 @@ create or replace function public.ws_eq_list_(p_kind text)
 returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object('ok', true, 'kind', p_kind,
     'items', coalesce((select jsonb_agg(jsonb_build_object('id', eq_id, 'floor', floor, 'place', place, 'no', coalesce(no, 0), 'name', name, 'token', qr_token,
-                         'created', public.ws_kst(created_at), 'printed', printed_at is not null)
+                         'created', public.ws_kst(created_at), 'printed', printed_at is not null,
+                         'buy', coalesce(buy_date, ''), 'serial', coalesce(serial_no, ''), 'fill', coalesce(fill_due, ''))
                        order by public.ws_floor_no(floor), place collate "C", coalesce(no, 0), eq_id)
                        from public.fire_equip where active and kind = p_kind), '[]'::jsonb),
     'execUrl', coalesce(regexp_replace(nullif(btrim(public.ws_setting('바로가기주소')), ''), '[?#].*$', ''), ''),
@@ -182,6 +195,25 @@ begin
   return public.ws_eq_list_(v_kind) || jsonb_build_object('count', cardinality(names));
 end $$;
 
+-- 공기호흡기 장비 정보 저장 (결정 392): [{id, buy, serial, fill}] — 한 대 고치기도, 엑셀 올리기(여러 대)도 이 하나. 비워 보내면 지움
+create or replace function public.ws_eq_info_save(p_token text, p_rows jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare
+  me public.staff := public.ws_auth(p_token);
+  r jsonb;
+  names text[] := '{}';
+  v_name text;
+begin
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then return jsonb_build_object('ok', false, 'error', '저장할 내용이 없습니다.'); end if;
+  for r in select value from jsonb_array_elements(p_rows) loop
+    update public.fire_equip set buy_date = public.ws_clean(r->>'buy', 20), serial_no = public.ws_clean(r->>'serial', 30), fill_due = public.ws_clean(r->>'fill', 20)
+      where eq_id = coalesce(r->>'id', '') and active and kind = 'air' returning name into v_name;
+    if v_name is not null then names := names || v_name; v_name := null; end if;
+  end loop;
+  perform public.ws_log(me.name, '공기호흡기 장비 정보 저장', '', array_to_string(names, ', '));
+  return public.ws_eq_list_('air') || jsonb_build_object('count', cardinality(names));
+end $$;
+
 -- ---------------------------------------------------------------------------
 -- ③ 층별 점검 현황 (소화기 ws_fe_status_ 와 같은 규칙, 두 종류를 한 번에)
 -- ---------------------------------------------------------------------------
@@ -238,7 +270,7 @@ begin
                 'text', case when coalesce((t.i->>'bad')::boolean, false) then x.sp->>'bad' else x.sp->>'ok' end,
                 'memo', coalesce(t.i->>'memo', ''), 'photo', public.ws_file_url(nullif(t.i->>'photo', '')::uuid)) order by t.n), '[]'::jsonb)
               from jsonb_array_elements(c.items) with ordinality t(i, n)
-              left join lateral (select s as sp from jsonb_array_elements(public.ws_eq_spec(c.kind)) s where s->>'k' = t.i->>'k' limit 1) x on true));
+              left join lateral (select s as sp from jsonb_array_elements(public.ws_eq_spec(c.kind) || public.ws_eq_spec_legacy(c.kind)) s where s->>'k' = t.i->>'k' limit 1) x on true));
 end $$;
 
 -- 점검 기록 삭제 (결정 290 → 384): 소장·부소장·파트장만. 줄은 남기고 「삭제됨」 표시만 → 그 달 「미입력」으로 돌아가 QR로 다시 입력할 수 있음
@@ -248,7 +280,7 @@ declare
   me public.staff := public.ws_auth(p_token);
   c public.fire_equip_checks;
 begin
-  if me.role not in ('소장', '부소장', '파트장') then return jsonb_build_object('ok', false, 'error', '점검 기록 삭제는 소장·부소장·파트장만 할 수 있습니다.'); end if;
+  if me.role not in ('소장', '부소장', '파트장') then return jsonb_build_object('ok', false, 'error', '점검 삭제는 소장·부소장·파트장만 할 수 있습니다.'); end if;
   update public.fire_equip_checks set deleted = true where check_id = coalesce(p_check_id, '') and not deleted returning * into c;
   if c.check_id is null then return jsonb_build_object('ok', false, 'error', '점검 기록을 찾지 못했습니다. 화면을 새로 고쳐 주세요.'); end if;
   perform public.ws_log(me.name, '소화전·공기호흡기 점검 기록 삭제', '', c.eq_name || ' · ' || c.ym);
@@ -294,7 +326,8 @@ begin
   if e.eq_id is null then return jsonb_build_object('ok', false, 'error', '등록되지 않았거나 삭제된 QR입니다. 시설팀에 알려 주세요.'); end if;
   first_ym := to_char(coalesce(e.created_at, now()) at time zone 'Asia/Seoul', 'YYYY-MM');
   return jsonb_build_object('ok', true,
-    'eq', jsonb_build_object('kind', e.kind, 'kindName', public.ws_eq_kind_name(e.kind), 'name', e.name, 'floor', e.floor),
+    'eq', jsonb_build_object('kind', e.kind, 'kindName', public.ws_eq_kind_name(e.kind), 'name', e.name, 'floor', e.floor,
+                             'info', jsonb_build_object('buy', coalesce(e.buy_date, ''), 'serial', coalesce(e.serial_no, ''), 'fill', coalesce(e.fill_due, ''))),
     'spec', public.ws_eq_spec(e.kind), 'ym', cur_ym,
     'rows', (select coalesce(jsonb_agg(r order by r->>'ym' desc), '[]'::jsonb) from (
       select jsonb_build_object('ym', m.ym,
@@ -440,9 +473,10 @@ end $$;
 revoke all on function public.ws_eq_kind_name(text), public.ws_eq_spec(text), public.ws_eq_by_qr(text), public.ws_mask_name(text), public.ws_eq_list_(text),
   public.ws_eq_list(text, text), public.ws_eq_add(text, jsonb), public.ws_eq_delete(text, jsonb, text), public.ws_eq_status_(text), public.ws_eq_status(text, text),
   public.ws_eq_detail(text, text), public.ws_eq_open(text, text), public.ws_eq_pub(text), public.ws_eq_file(text, jsonb), public.ws_eq_submit(text, text, jsonb, jsonb),
-  public.ws_qr_rename(text, text, text, text, text), public.ws_qr_printed(text, text, jsonb), public.ws_eq_check_delete(text, text)
+  public.ws_qr_rename(text, text, text, text, text), public.ws_qr_printed(text, text, jsonb), public.ws_eq_check_delete(text, text),
+  public.ws_eq_spec_legacy(text), public.ws_eq_info_save(text, jsonb)
   from public, anon, authenticated;
 grant execute on function public.ws_eq_list(text, text), public.ws_eq_add(text, jsonb), public.ws_eq_delete(text, jsonb, text), public.ws_eq_status(text, text),
   public.ws_eq_detail(text, text), public.ws_eq_open(text, text), public.ws_eq_submit(text, text, jsonb, jsonb),
-  public.ws_qr_rename(text, text, text, text, text), public.ws_qr_printed(text, text, jsonb), public.ws_eq_check_delete(text, text) to authenticated;
+  public.ws_qr_rename(text, text, text, text, text), public.ws_qr_printed(text, text, jsonb), public.ws_eq_check_delete(text, text), public.ws_eq_info_save(text, jsonb) to authenticated;
 grant execute on function public.ws_eq_pub(text) to anon, authenticated;

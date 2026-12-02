@@ -19,8 +19,8 @@ const FE = [{ id: 'WS-FE-1', floor: '1F', store: '카페', no: 1, name: '카페-
 const FLS = ['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', '7F', '8F', '9F', '10F'];
 const KN = { hyd: '소화전', air: '공기호흡기' };
 const norm = s => String(s || '').replace(/\s+/g, ' ').trim();   // DB 함수 ws_clean 처럼 빈칸 정리
-const SPEC = { hyd: [{ k: 'ext', label: '외관', ok: '정상', bad: '이상', hint: '사진 찍기' }, { k: 'leak', label: '누수 여부', ok: '누수 없음', bad: '누수 있음', hint: '사진 찍기' }, { k: 'clean', label: '청소 상태', ok: '양호', bad: '불량', hint: '사진 찍기' }],
-  air: [{ k: 'charge', label: '충전량', ok: '정상', bad: '이상', gauge: true, hint: '압력계 사진 찍기' }, { k: 'reg', label: '압력조절기', ok: '정상', bad: '이상', gauge: true, hint: '압력계 사진 찍기' }, { k: 'ext', label: '외관', ok: '정상', bad: '이상', hint: '전체 사진 찍기' }] };
+const SPEC = { hyd: [{ k: 'ext', label: '외관', ok: '정상', bad: '이상', hint: '사진 찍기' }, { k: 'leak', label: '누수 여부', ok: '누수 없음', bad: '누수 있음', hint: '사진 찍기' }, { k: 'clean', label: '청소 상태', ok: '양호', bad: '불량', hint: '사진 찍기' }, { k: 'fx', label: '소화기', ok: '정상', bad: '이상', hint: '소화기 사진 찍기' }],
+  air: [{ k: 'can', label: '용기', ok: '촬영 완료', bad: '이상', photoOnly: true, hint: '용기 사진 찍기' }, { k: 'mask', label: '면체', ok: '촬영 완료', bad: '이상', photoOnly: true, hint: '면체 사진 찍기' }] };
 const CALLS = [], UPLOADS = [];
 const FE_CK = { '카페-소화기1': 'CK1', '카페-소화기2': 'CK2' };   // 소화기 이번 달 점검 기록 (이름 → 점검번호)
 const DONE = {};   // 토큰 → 이번 달 점검 {checkId, state}
@@ -58,6 +58,11 @@ const RPC = {
     for (let i = 1; i <= n; i++) { const name = place + '-' + KN[d.kind] + (m + i); EQ.push({ id: 'WS-EQ-' + (EQ.length + 1), kind: d.kind, floor: d.floor, place, no: m + i, name, token: 'q' + String(EQ.length + 1).padStart(11, 'z'), printed: false }); names.push(name); }
     return Object.assign(list(d.kind), { added: names });
   },
+  ws_eq_info_save: a => {
+    let n = 0;
+    for (const r of a.p_rows) { const e = EQ.find(x => x.id === r.id && x.kind === 'air'); if (e) { e.buy = norm(r.buy); e.serial = norm(r.serial); e.fill = norm(r.fill); n++; } }
+    return Object.assign(list('air'), { count: n });
+  },
   ws_eq_delete: a => { const n = EQ.length; for (const id of a.p_ids) { const i = EQ.findIndex(e => e.id === id); if (i >= 0) EQ.splice(i, 1); } return Object.assign(list(a.p_kind), { count: n - EQ.length }); },
   ws_qr_rename: a => {
     const nv = norm(a.p_new), fe = a.p_kind === 'fe';
@@ -84,7 +89,7 @@ const RPC = {
     const e = EQ.find(x => x.token === a.p_qr);
     if (!e) return { ok: false, error: '등록되지 않았거나 삭제된 QR입니다. 시설팀에 알려 주세요.' };
     const s = SPEC[e.kind];
-    return { ok: true, eq: { kind: e.kind, kindName: e.kind === 'hyd' ? '소화전' : '공기호흡기', name: e.name, floor: e.floor }, spec: s, ym: YM, rows: [
+    return { ok: true, eq: { kind: e.kind, kindName: e.kind === 'hyd' ? '소화전' : '공기호흡기', name: e.name, floor: e.floor, info: { buy: e.buy || '2014.08', serial: e.serial || '564', fill: e.fill || '2027.06' } }, spec: s, ym: YM, rows: [
       { ym: YM, state: 'miss', day: '', late: false, by: '', items: [] },
       { ym: '2026-10', state: 'bad', day: '10-02', late: false, by: '홍*동', items: s.map((x, i) => ({ k: x.k, bad: i === 1, memo: i === 1 ? '배관 이음부 물방울' : '' })) },
       { ym: '2026-09', state: 'ok', day: '09-03', late: true, by: '김*수', items: s.map(x => ({ k: x.k, bad: false, memo: '' })) }] };
@@ -309,23 +314,23 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   DONE[T1] = { checkId: 'WS-EC-1', state: '정상' };
   await p.evaluate(() => loadHyd(S.hq.ym)); await p.evaluate(() => { S.view = 'hydfl'; S.hfloor = '3F'; S.hdel = false; render(); });
   await p.locator('.feb:has-text("동측 계단 앞") .chip:has-text("점검완료")').waitFor();
-  ok(await p.locator('button.btn.del:text-is("점검 기록 삭제")').count() === 1, '14-6) 소장: 층 화면 위 [점검 기록 삭제]');
-  await p.click('button.btn.del:text-is("점검 기록 삭제")');
+  ok(await p.locator('button.btn.del:text-is("점검 삭제")').count() === 1, '14-6) 소장: 층 화면 위 [점검 삭제]');
+  await p.click('button.btn.del:text-is("점검 삭제")');
   ok(await p.locator('button:has-text("선택 0개 삭제")').isDisabled(), '14-7) 고르기 모드: 고르기 전에는 [선택 0개 삭제] 못 누름');
   await p.click('.feb:has-text("동측 계단 앞")');
   ok(await p.locator('.feb[aria-pressed="true"]').count() === 1 && await p.locator('.dialog').count() === 0, '14-8) 점검완료 항목을 누르면 골라짐 (내용 창 안 열림)');
-  await p.click('button:has-text("선택 1개 삭제")'); await p.locator('#hdBtn').waitFor();
-  ok(/점검 기록 1개 삭제/.test(await p.locator('.dialog').innerText()) && /장비\(QR\)는 그대로/.test(await p.locator('.dialog').innerText()), '14-9) 확인 창: 개수 · 장비는 남는다는 안내');
+  await p.click('button:has-text("선택 1개 삭제")'); await p.locator('#ckBtn').waitFor();
+  ok(/점검 1개 삭제/.test(await p.locator('.dialog').innerText()) && /등록된 소화전·공기호흡기와 QR은 그대로/.test(await p.locator('.dialog').innerText()), '14-9) 확인 창: 개수 · 등록된 장비는 남는다는 안내');
   await shot(p, 'e_hdel');
   n0 = count('ws_eq_check_delete');
-  await p.click('#hdBtn'); await called('ws_eq_check_delete', n0); await p.locator('.dialog').waitFor({ state: 'detached' });
+  await p.click('#ckBtn'); await called('ws_eq_check_delete', n0); await p.locator('.dialog').waitFor({ state: 'detached' });
   await p.locator('.feb:has-text("동측 계단 앞") .chip:has-text("미입력")').waitFor();
   ok(last('ws_eq_check_delete').a.p_check_id === 'WS-EC-1' && !DONE[T1] && await p.locator('button:has-text("선택")').count() === 0, '14-10) 삭제 → 「미입력」으로 · 고르기 모드 끝');
   // 그 밖의 직원: 층 화면 버튼 없음 · 점검 내용 창은 [닫기]만
   DONE[T1] = { checkId: 'WS-EC-1', state: '정상' };
   await p.evaluate(() => loadHyd(S.hq.ym)); await p.evaluate(() => { S.user.role = '직원'; S.view = 'hydfl'; S.hfloor = '3F'; render(); });
   await p.locator('.feb:has-text("동측 계단 앞") .chip:has-text("점검완료")').waitFor();
-  ok(await p.locator('button:text-is("점검 기록 삭제")').count() === 0 && /소장 · 부소장 · 파트장만/.test(await p.locator('.wrap.list').innerText()), '14-11) 직원: 층 화면에 삭제 버튼 없음 · 안내 한 줄');
+  ok(await p.locator('button:text-is("점검 삭제")').count() === 0 && /소장 · 부소장 · 파트장만/.test(await p.locator('.wrap.list').innerText()), '14-11) 직원: 층 화면에 삭제 버튼 없음 · 안내 한 줄');
   await p.click('.feb:has-text("동측 계단 앞")'); await p.locator('.dialog .df').waitFor();
   ok(await p.locator('.dialog .df button').allInnerTexts().then(x => x.join() === '닫기'), '14-12) 직원: 점검 내용 창은 [닫기]만');
   await p.evaluate(() => { closeDialog(); S.user.role = '소장'; }); delete DONE[T1];
@@ -341,8 +346,8 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   await p.setViewportSize({ width: 390, height: 844 });
   await p.locator('#send').waitFor();
   const hd = await p.locator('.fp').innerText();
-  ok(/동측 계단 앞-소화전1/.test(hd) && /3F · 이번 달/.test(hd) && /점검자 홍길동/.test(hd) && /로그인한 직원 홍길동 님으로 열렸습니다/.test(hd) && /기한 후 입력/.test(hd) && await p.locator('.seg').count() === 3 && await p.locator('.shot').count() === 3, '17) 로그인 상태: PIN 없이 열림 · 점검자 = 내 이름 · 기한 후 안내 · 항목 3개');
-  ok(await p.locator('#send').isDisabled() && /외관, 누수 여부, 청소 상태 사진을 찍어 주세요/.test(await p.locator('#miss').innerText()), '18) 사진 3장이 없으면 [저장하기] 꺼짐 + 빠진 항목 안내');
+  ok(/동측 계단 앞-소화전1/.test(hd) && /3F · 이번 달/.test(hd) && /점검자 홍길동/.test(hd) && /로그인한 직원 홍길동 님으로 열렸습니다/.test(hd) && /기한 후 입력/.test(hd) && await p.locator('.seg').count() === 4 && await p.locator('.shot').count() === 4 && /4\. 소화기/.test(hd), '17) 로그인 상태: PIN 없이 열림 · 점검자 = 내 이름 · 기한 후 안내 · 항목 4개(소화기 추가, 결정 392)');
+  ok(await p.locator('#send').isDisabled() && /외관, 누수 여부, 청소 상태, 소화기 사진을 찍어 주세요/.test(await p.locator('#miss').innerText()), '18) 사진 4장이 없으면 [저장하기] 꺼짐 + 빠진 항목 안내');
   const shoot = async k => {
     await p.evaluate(kk => openCamera(kk), k); await p.locator('#shutter').waitFor();
     await p.setInputFiles('#file', GAUGE);
@@ -352,15 +357,15 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   ok(await p.locator('#memo_ext').isHidden(), '19) 「이상」을 고르면 이상 내용 칸이 나옴 (다른 항목엔 없음)');
   await p.fill('#memo_leak', '배관 이음부 물방울');
   for (const k of ['ext', 'leak']) await shoot(k);
-  ok(await p.locator('#send').isDisabled() && /청소 상태 사진/.test(await p.locator('#miss').innerText()), '20) 2장만 찍으면 아직 꺼짐 (청소 상태만 남음)');
-  await shoot('clean');
+  ok(await p.locator('#send').isDisabled() && /청소 상태, 소화기 사진/.test(await p.locator('#miss').innerText()), '20) 2장만 찍으면 아직 꺼짐 (청소 상태·소화기 남음)');
+  await shoot('clean'); await shoot('fx');
   await shot(p, 'g_form');
-  ok(await p.locator('#send').isEnabled(), '21) 3장 다 찍으면 [저장하기] 켜짐');
+  ok(await p.locator('#send').isEnabled(), '21) 4장 다 찍으면 [저장하기] 켜짐');
   const u0 = UPLOADS.length;
   await p.click('#send'); await p.locator('text=저장했습니다').waitFor();
   const sub = last('ws_eq_submit').a, ups = UPLOADS.slice(u0);
-  ok(ups.length === 3 && ups.every(x => new RegExp('^equip/' + T1 + '/' + YM + '/[a-z0-9]+\\.jpg$').test(x.p) && x.type === 'image/jpeg'), '22) 사진 3장을 버킷 equip/{QR}/연월/ 아래 JPEG로 올림 ' + (ups[0] && ups[0].p));
-  ok(sub.p_token === TK && sub.p_qr === T1 && sub.p_d.items.leak.bad === true && sub.p_d.items.leak.memo === '배관 이음부 물방울' && sub.p_d.items.ext.bad === false && sub.p_d.items.ext.memo === '' && Object.keys(sub.p_files).sort().join() === 'clean,ext,leak' && sub.p_files.ext.path.startsWith('equip/' + T1), '23) DB 함수에 내 표·QR·항목별 정상/이상·이상 내용·사진 주소를 넘김 (사진 내용은 안 보냄)');
+  ok(ups.length === 4 && ups.every(x => new RegExp('^equip/' + T1 + '/' + YM + '/[a-z0-9]+\\.jpg$').test(x.p) && x.type === 'image/jpeg'), '22) 사진 4장을 버킷 equip/{QR}/연월/ 아래 JPEG로 올림 ' + (ups[0] && ups[0].p));
+  ok(sub.p_token === TK && sub.p_qr === T1 && sub.p_d.items.leak.bad === true && sub.p_d.items.leak.memo === '배관 이음부 물방울' && sub.p_d.items.ext.bad === false && sub.p_d.items.ext.memo === '' && Object.keys(sub.p_files).sort().join() === 'clean,ext,fx,leak' && sub.p_files.ext.path.startsWith('equip/' + T1), '23) DB 함수에 내 표·QR·항목별 정상/이상·이상 내용·사진 주소를 넘김 (사진 내용은 안 보냄)');
   const dn = await p.locator('.fp').innerText();
   await shot(p, 'h_done');
   ok(/이상 있음으로 기록/.test(dn) && /점검자 홍길동/.test(dn) && /WS-EC-1/.test(dn) && await p.locator('a.btn:has-text("업무지원 앱으로")').getAttribute('href') === 'app.html', '24) 끝 화면: 이상 있음으로 기록 · 점검자 · 저장 번호 · [업무지원 앱으로]');
@@ -368,21 +373,22 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   // ── 같은 달 다시 입력(덮어쓰기) ──
   await p.reload(); await p.locator('#send').waitFor();
   ok(/이미 있습니다/.test(await p.locator('.main').innerText()), '25) 이번 달 이미 있으면 안내가 뜸');
-  for (const k of ['ext', 'leak', 'clean']) await shoot(k);
+  for (const k of ['ext', 'leak', 'clean', 'fx']) await shoot(k);
   const u1 = UPLOADS.length; await p.click('#send'); await p.locator('.dialog:has-text("이번 달 입력이 이미 있습니다")').waitFor();
   ok(UPLOADS.length === u1, '26) 덮어쓰기 확인창이 먼저 — 사진은 아직 안 올림');
   await p.click('.dialog button:has-text("바꾸기")'); await p.locator('text=저장했습니다').waitFor();
   ok(last('ws_eq_submit').a.p_d.overwrite === true, '27) 「바꾸기」 → overwrite: true 로 저장');
 
-  // ── 공기호흡기 입력: 압력계 항목만 동그라미 ──
+  // ── 공기호흡기 입력: 용기·면체 사진만 (결정 392) ──
   await p.goto(BASE + 'eq.html?eq=' + T2); await p.locator('#send').waitFor();
-  ok(/충전량[\s\S]*압력조절기[\s\S]*외관/.test(await p.locator('.main').innerText()) && await p.locator('.shot svg[viewBox="0 0 230 230"]').count() === 2, '28) 공기호흡기: 충전량·압력조절기·외관 · 압력계 그림은 앞 2개만');
-  await p.evaluate(() => openCamera('charge')); await p.locator('#shutter').waitFor();
-  ok(await p.locator('.view svg').count() === 1 && /동그라미에 압력계/.test(await p.locator('#camMsg').innerText()), '29) 충전량 촬영: 동그라미 안내선 + 「압력계를 맞춰 주세요」');
+  const am = await p.locator('.main').innerText();
+  ok(/1\. 용기[\s\S]*2\. 면체/.test(am) && !/충전량|압력조절기|외관/.test(am) && await p.locator('.seg').count() === 0 && await p.locator('.shot').count() === 2 && await p.locator('.shot svg[viewBox="0 0 230 230"]').count() === 0, '28) 공기호흡기: 용기·면체 사진 칸 2개만 · 정상/이상 버튼·압력계 그림 없음');
+  ok(await p.locator('#send').isDisabled() && /용기, 면체 사진을 찍어 주세요/.test(await p.locator('#miss').innerText()), '29) 사진 2장 전에는 [저장하기] 꺼짐 + 빠진 항목 안내');
+  await p.evaluate(() => openCamera('can')); await p.locator('#shutter').waitFor();
+  ok(await p.locator('.view svg').count() === 0 && /용기 사진을 찍어/.test(await p.locator('#camMsg').innerText()), '30) 용기 촬영: 안내선 없이 「사진을 찍어 주세요」');
   await p.click('.cam-top button[aria-label="닫기"]');
-  await p.evaluate(() => openCamera('ext')); await p.locator('#shutter').waitFor();
-  ok(await p.locator('.view svg').count() === 0 && /외관 사진을 찍어/.test(await p.locator('#camMsg').innerText()), '30) 외관 촬영: 안내선 없이 「사진을 찍어 주세요」');
-  await p.click('.cam-top button[aria-label="닫기"]');
+  await shoot('can'); await shoot('mask');
+  ok(await p.locator('#send').isEnabled(), '30-2) 용기·면체 2장을 찍으면 [저장하기] 켜짐 (정상/이상 고르기 없이)');
 
   // ── QR 오류 ──
   await p.goto(BASE + 'eq.html?eq=zzzzzzzzzzzz'); await p.locator('.note').waitFor();
@@ -414,6 +420,10 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
     await gp.evaluate(a => sessionStorage.setItem('ws_after', a), bad);
     ok(await gp.evaluate(() => afterLogin()) === false && /\/ws\/app\.html$/.test(gp.url()), '38) 엉뚱한 돌아올 주소는 무시: ' + bad.slice(0, 40));
   }
+  await gp.goto(BASE + 'eq.html?eq=' + T2); await gp.locator('.t').waitFor();
+  const ga = await gp.locator('.fp').innerText();
+  ok(/장비 정보[\s\S]*구입일자[\s\S]*2014\.08[\s\S]*제조번호[\s\S]*564[\s\S]*충전기한[\s\S]*2027\.06/.test(ga) && /점검월[\s\S]*점검유무[\s\S]*점검자/.test(ga) && /점검 완료/.test(ga) && /미점검/.test(ga) && /홍\*동/.test(ga) && !/홍길동|충전량|압력조절기/.test(ga) && !(await gp.locator('#send').count()), '39-2) 공기호흡기 QR(로그인 안 함): 구입일자·제조번호·충전기한 + 점검월·점검유무·점검자(이름 가림)');
+  await shot(gp, 'i_guest_air');
   // 표는 있는데 로그인이 풀린 경우(서버가 LOGIN) → 로그인 안 한 화면
   const s = await mk('S001.' + (Date.now() + 3600e3) + '.old'); const sp = await s.newPage();
   await sp.goto(BASE + 'eq.html?eq=' + T1); await sp.locator('.t').waitFor();
@@ -454,7 +464,7 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   const xs = (await xp2.evaluate(() => window.__xl)).sheets.join(); ok(/^(B3,)?1F,5F(,10F)?$/.test(xs), '50) 소화기 탭에서 내려받으면 등록된 층 모두, 층 순서대로 ' + xs);
 
   // ── QR 관리 › 소화전·공기호흡기 탭 엑셀 (결정 296): 개수만, 「층+종류+두 자리 번호」 이름 ──
-  await xp2.evaluate(() => { window.__XLS = { B1F: [[], ['NO.', '소화전 개수', '공기호흡기 개수'], ['1', '2', '1']], '3F': [[], ['NO.', '소화전 개수', '공기호흡기 개수'], ['1', '2', '0'], ['', '.', '']], 메모: [['x']] }; });
+  await xp2.evaluate(() => { window.__XLS = { B1F: [[], ['NO.', '소화전 개수', '공기호흡기 개수', '공기호흡기 구입일자', '공기호흡기 제조번호', '충전기한'], ['1', '2', '1', '2014.1', '564', '2027.06']], '3F': [[], ['NO.', '소화전 개수', '공기호흡기 개수'], ['1', '2', '0'], ['', '.', '']], 메모: [['x']] }; });
   await xp2.click('.seg button:text-is("소화전")'); await xp2.locator('.wrap.list label:has-text("엑셀 올리기")').waitFor();
   await xp2.setInputFiles('.wrap.list input[type=file]', { name: '소화전공기호흡기 현황_전체.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
   await xp2.locator('.dialog h2:has-text("엑셀 올리기 — 소화전")').waitFor();
@@ -466,27 +476,42 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   await xp2.click('.seg button:text-is("공기호흡기")'); await xp2.locator('.wrap.list label:has-text("엑셀 올리기")').waitFor();
   await xp2.setInputFiles('.wrap.list input[type=file]', { name: '소화전공기호흡기 현황_전체.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('x') });
   await xp2.locator('.dialog h2:has-text("엑셀 올리기 — 공기호흡기")').waitFor();
-  ok(/등록하기 \(\+1개\)/.test(await xp2.locator('.dialog').innerText()), '61) 공기호흡기 탭: 같은 파일에서 공기호흡기 칸만 (+1)');
+  const av = await xp2.locator('.dialog').innerText();
+  ok(/등록하기 \(\+1개\) · 정보 1대/.test(av) && /구입일자 · 제조번호 · 충전기한도 함께 저장/.test(av), '61) 공기호흡기 탭: 같은 파일에서 공기호흡기 칸만 (+1) · 구입일자·제조번호·충전기한 1대분도 함께');
   n0 = count('ws_eq_add'); await xp2.click('#eqxGo'); await called('ws_eq_add', n0); await xp2.locator('.dialog').waitFor({ state: 'detached' });
   ok(EQ.some(e => e.name === 'B1공기호흡기01'), '62) B1공기호흡기01 등록');
+  const infoCall = last('ws_eq_info_save');
+  ok(infoCall && infoCall.a.p_rows.length === 1 && infoCall.a.p_rows[0].buy === '2014.10' && infoCall.a.p_rows[0].serial === '564' && infoCall.a.p_rows[0].fill === '2027.06' && EQ.find(e => e.name === 'B1공기호흡기01').buy === '2014.10', '62-2) 엑셀의 정보가 새로 등록한 공기호흡기에 저장 (끝 0이 잘린 2014.1 → 2014.10)');
+  // [정보] 창: 한 대씩 고치기
+  await xp2.evaluate(() => eqInfoDlg(S.qr.items.find(i => i.name === 'B1공기호흡기01').id)); await xp2.locator('#ei_serial').waitFor();
+  ok(await xp2.locator('#ei_buy').inputValue() === '2014.10' && await xp2.locator('#ei_serial').inputValue() === '564' && await xp2.locator('#ei_fill').inputValue() === '2027.06', '62-3) [정보] 창: 지금 값이 채워져 있음');
+  await xp2.fill('#ei_serial', '777'); n0 = count('ws_eq_info_save'); await xp2.click('.dialog button:text-is("저장")'); await xp2.locator('.dialog').waitFor({ state: 'detached' });
+  ok(count('ws_eq_info_save') === n0 + 1 && last('ws_eq_info_save').a.p_rows[0].serial === '777' && /제조번호 777/.test(await xp2.evaluate(() => eqInfoText(S.qr.items.find(i => i.name === 'B1공기호흡기01')))), '62-4) 제조번호를 고쳐 저장 → 목록 줄에 바뀐 정보');
+  await xp2.evaluate(() => { eqInfoDlg(S.qr.items.find(i => i.name === 'B1공기호흡기01').id); }); await xp2.fill('#ei_serial', '564'); await xp2.click('.dialog button:text-is("저장")'); await xp2.locator('.dialog').waitFor({ state: 'detached' });
   await xp2.evaluate(() => { window.__xl = null; }); await xp2.click('button:has-text("엑셀 내려받기")'); await xp2.waitForFunction(() => window.__xl);
   const ed2 = await xp2.evaluate(() => window.__xl);
-  ok(ed2.name === '소화전공기호흡기 현황_전체.xlsx' && ed2.sheets[0] === 'B1F' && JSON.stringify(ed2.rows.B1F.slice(1)) === JSON.stringify([['NO.', '소화전 개수', '공기호흡기 개수'], [1, 2, 1]]), '63) 내려받기: 올린 양식 그대로 (B1F 시트, 소화전·공기호흡기 개수) ' + JSON.stringify(ed2.sheets));
+  ok(ed2.name === '소화전공기호흡기 현황_전체.xlsx' && ed2.sheets[0] === 'B1F' && JSON.stringify(ed2.rows.B1F.slice(1)) === JSON.stringify([['NO.', '소화전 개수', '공기호흡기 개수', '공기호흡기 구입일자', '공기호흡기 제조번호', '충전기한'], [1, 2, 1, '2014.10', '564', '2027.06']]), '63) 내려받기: 올린 양식 그대로 (B1F 시트, 소화전·공기호흡기 개수) ' + JSON.stringify(ed2.sheets));
   await xp2.evaluate(() => openStatus()); await xp2.locator('.tree').waitFor();
 
-  // ── 층 화면에서 소화기 삭제 (결정 250) ──
+  // ── ② 층 화면 [점검 삭제] (결정 386): 점검표만 골라 지움, 등록된 소화기는 안 지움 ──
   await xp2.evaluate(() => { S.floor = '1F'; go('floor'); }); await xp2.locator('.store').first().waitFor();
-  ok(await xp2.locator('button:text-is("소화기 삭제")').count() === 1, '51) 층 화면에 [소화기 삭제] 버튼');
-  await xp2.click('button:text-is("소화기 삭제")');
-  ok(/지울 소화기를 눌러 고르세요/.test(await xp2.locator('.wrap.list').innerText()) && await xp2.locator('button:has-text("선택 0대 삭제")').isDisabled(), '52) 삭제 모드: 안내 + 고르기 전에는 [선택 0대 삭제]가 꺼져 있음');
-  await xp2.click('.feb:has-text("카페-소화기1")');   // 점검 입력이 있는 것
-  await xp2.click('.store:has-text("신규 매장") button:text-is("전체 선택")');
-  ok(await xp2.locator('button:text-is("선택 3대 삭제")').count() === 1 && /이번 달 점검 입력 있음/.test(await xp2.locator('.feb:has-text("카페-소화기1")').innerText()), '53) 소화기 1대 + 매장 전체 선택 → 「선택 3대 삭제」, 점검 입력 있는 것은 표시');
-  await xp2.click('button:text-is("선택 3대 삭제")');
+  ok(await xp2.locator('button:text-is("점검 삭제")').count() === 1 && await xp2.locator('button:text-is("소화기 삭제")').count() === 0, '51) 층 화면에 [점검 삭제] 버튼 ([소화기 삭제]는 없음)');
+  await xp2.click('button:text-is("점검 삭제")');
+  ok(/지울 점검을 눌러 고르세요/.test(await xp2.locator('.wrap.list').innerText()) && await xp2.locator('button:has-text("선택 0개 삭제")').isDisabled() && await xp2.locator('.feb:has-text("신규 매장-소화기1")').isDisabled() && await xp2.locator('.store:has-text("신규 매장") button:text-is("전체 선택")').count() === 0, '52) 고르기 모드: 안내 · [선택 0개 삭제] 꺼짐 · 점검 전 소화기는 못 고름');
+  await xp2.click('.feb:has-text("카페-소화기1")');
+  ok(await xp2.locator('button:text-is("선택 1개 삭제")').count() === 1, '53) 점검완료 소화기를 누르면 골라짐 → 「선택 1개 삭제」');
+  await xp2.click('button:text-is("선택 1개 삭제")');
   const ask = await xp2.locator('.dialog').innerText();
-  ok(/소화기 3대 삭제/.test(ask) && /카페-소화기1/.test(ask) && /신규 매장-소화기1/.test(ask) && /점검을 이미 입력한 1대도 지워집니다/.test(ask), '54) 확인 창: 지울 이름 목록 + 점검 입력 있는 1대도 지워진다는 안내');
-  n0 = count('ws_fe_delete'); await xp2.click('#fdBtn'); await called('ws_fe_delete', n0); await xp2.locator('.dialog').waitFor({ state: 'detached' });
-  ok(last('ws_fe_delete').a.p_ids.length === 3 && !(await xp2.locator('text=신규 매장').count()) && !/지울 소화기를 눌러/.test(await xp2.locator('.wrap.list').innerText()) && await xp2.locator('button:text-is("소화기 삭제")').count() === 1, '55) 삭제 → 3대 지움, 목록 새로 읽고 삭제 모드 끝, 층 화면 그대로');
+  ok(/점검 1개 삭제/.test(ask) && /카페-소화기1/.test(ask) && /등록된 소화기와 QR은 그대로/.test(ask), '54) 확인 창: 지울 점검 목록 + 등록된 소화기는 남는다는 안내');
+  const fd0 = count('ws_fe_delete'); n0 = count('ws_fe_check_delete'); await xp2.click('#ckBtn'); await called('ws_fe_check_delete', n0); await xp2.locator('.dialog').waitFor({ state: 'detached' });
+  await xp2.locator('.feb:has-text("카페-소화기1") .chip:has-text("미입력")').waitFor();
+  ok(last('ws_fe_check_delete').a.p_check_id === 'CK1' && count('ws_fe_delete') === fd0 && await xp2.locator('text=신규 매장').count() > 0 && !/지울 점검을 눌러/.test(await xp2.locator('.wrap.list').innerText()), '55) 삭제 → 점검표만 지움(소화기 삭제 안 부름) · 소화기 그대로 · 고르기 모드 끝');
+  // 그 밖의 직원: 층 화면 버튼 없음 · 점검 내용 창은 [닫기]만
+  await xp2.evaluate(() => { S.user.role = '직원'; render(); });
+  ok(await xp2.locator('button:text-is("점검 삭제")').count() === 0 && /소장 · 부소장 · 파트장만/.test(await xp2.locator('.wrap.list').innerText()), '55-1) 직원: ② 층 화면에 [점검 삭제] 없음 · 안내 한 줄');
+  await xp2.click('.feb:has-text("카페-소화기2")'); await xp2.locator('.dialog .df').waitFor();
+  ok(await xp2.locator('.dialog .df button').allInnerTexts().then(x => x.join() === '닫기'), '55-2) 직원: ② 점검 내용 창은 [닫기]만');
+  await xp2.evaluate(() => { closeDialog(); S.user.role = '소장'; render(); });
 
   // ── ② 소화기 점검 내용 팝업에서 점검 기록 삭제 (결정 290) ──
   await xp2.click('.feb:has-text("카페-소화기2")'); await xp2.locator('.dialog .df').waitFor();

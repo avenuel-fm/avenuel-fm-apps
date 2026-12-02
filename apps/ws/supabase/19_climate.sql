@@ -332,7 +332,7 @@ returns jsonb language sql stable security definer set search_path = public as $
         from public.equip_usage e join u on u.u = e.unit
         where e.kind = p_kind and public.ws_run_min(e.off, e.start_min, e.end_min) is not null
           and ((e.log_date between date_trunc('year', d)::date and d) or (e.log_date between date_trunc('year', pd)::date and pd))),
-  s as (select x, (select round(sum(hr), 1) from h where log_date between a and x) v, a
+  s as (select distinct x, (select round(sum(hr), 1) from h where log_date between a and x) v, a   -- 1일엔 (d,d)와 (d,그달 1일)이 같은 줄 → distinct 로 하나만 (결정 388)
         from (values (d, d), (d, date_trunc('month', d)::date), (d, date_trunc('year', d)::date),
                      (pd, pd), (pd, date_trunc('month', pd)::date), (pd, date_trunc('year', pd)::date)) q(x, a)),
   dh as (select unit, hr from h where log_date = d),
