@@ -1,0 +1,167 @@
+// 지도 11-28 고침 시험: 바닥 점선이 매장 위로 안 지나감 · 기능실 옮기면 바닥색 · 기능실 이름 바꾸기 · 연결선 이름표 누르면 고름
+// 실행: node test/sb_map_fix_test.js
+const { chromium } = require('playwright');
+const http = require('http'), fs = require('fs'), path = require('path');
+let fail = 0;
+const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
+const FM = path.join(__dirname, '..', '..', '..', 'fm');
+const PORT = 8164;
+const exp = Date.now() + 3600e3, TOK = 'S001.' + exp + '.boss';
+const room = (id, name, x, y) => `<path id="${id}" d="M${x - 150} ${y - 100}h300v200h-300z" fill="#dfe7f0" ds-x="${x}" ds-y="${y}" ds-width="300" ds-height="200"/><text x="${x}" y="${y}"><tspan>${name}</tspan></text>`;
+// 후방 구역(업체 Staff area): sa1 가로 띠(매장 b 가 가로지름) · sa2 세로 띠(외벽 왼쪽 밖까지) · 작은 것 · 지도 밖 것
+const STAFF = `<g id="sg" name="Staff area"></g>`
+  + `<path id="sa1" data-parent-id="sg" d="M9500 4500 L10000 4500 L10000 4600 L9500 4600 Z" fill="#c7c0b7" stroke="#bdb4a8"/>`
+  + `<path id="sa2" data-parent-id="sg" d="M9250 5000 L9450 5000 L9450 5500 L9250 5500 Z" fill="#c7c0b7" stroke="#bdb4a8"/>`
+  + `<path id="sa3" data-parent-id="sg" d="M9600 5700 L9620 5700 L9620 5720 L9600 5720 Z" fill="#c7c0b7"/>`
+  + `<path id="sa5" data-parent-id="sg" d="M9500 5900 L9700 5900 L9700 6200 L9500 6200 Z" fill="#c7c0b7"/>`
+  + `<g name="Staff area" id="sg2"><path id="sa4" d="M12000 4500 L12300 4500 L12300 4600 L12000 4600 Z" fill="#c7c0b7"/></g>`;
+const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="9280 3880 1950 2080" width="1950" height="2080"><g>${STAFF}${room('a', '아그라', 9600, 4200)}${room('b', '비매장', 9800, 4550)}</g></svg>`;
+const RPC = {
+  ws_bootstrap() { return { ok: true, user: { staff_id: 'S001', name: '홍길동', part: '전방파트', role: '소장' }, toastSec: 2.6, needSign: false, docs: { signs: 0 }, fire: { counts: { ok: 0, bad: 0, wait: 0, miss: 0, total: 0 } } }; },
+  ws_map_load() { return { ok: true, kv: {}, vers: {}, bases: {}, canEdit: true, isBoss: true, canRestore: true, urls: { avenuel: Object.fromEntries(['6F', '5F', '4F', '3F', '2F', '1F', 'B1'].map(f => [f, 'http://localhost:' + PORT + '/floor.svg'])), dept: {}, castle: {} } }; },
+  ws_map_save() { return { ok: true, ver: 'v' + Date.now() }; },
+  ws_map_base() { return { ok: true, sha: 'x' }; }
+};
+const FAKE = `window.supabase = { createClient() {
+  const post = (u, b) => fetch(u, { method: 'POST', body: JSON.stringify(b) }).then(r => r.json());
+  return { auth: { async getSession() { return { data: { session: { user: { email: 'team@avenuel-fm.app' } } } }; } },
+    async rpc(fn, args) { const r = await post('/rpc/' + fn, args); return { data: r.data, error: null }; },
+    storage: { from() { return { getPublicUrl(p) { return { data: { publicUrl: p } }; } }; } } };
+} };`;
+const srv = http.createServer((req, res) => {
+  let body = ''; req.on('data', d => body += d); req.on('end', () => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname.startsWith('/rpc/')) { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ data: (RPC[u.pathname.slice(5)] || (() => ({ ok: true })))(JSON.parse(body || '{}')) })); }
+    if (u.pathname === '/floor.svg') { res.setHeader('content-type', 'image/svg+xml'); return res.end(SVG); }
+    const f = path.join(FM, decodeURIComponent(u.pathname));
+    if (!f.startsWith(FM) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; return res.end(); }
+    res.setHeader('content-type', /\.html$/.test(f) ? 'text/html; charset=utf-8' : /\.js$/.test(f) ? 'application/javascript' : /\.css$/.test(f) ? 'text/css' : 'application/octet-stream');
+    res.end(fs.readFileSync(f));
+  });
+}).listen(PORT);
+const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR || path.join(__dirname, '..'), name) });
+
+async function open(b, opts) {
+  const c = await b.newContext(opts);
+  await c.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ contentType: 'application/javascript', body: FAKE }));
+  await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
+  await c.addInitScript(t => { if (location.pathname === '/ws/app.html') localStorage.setItem('ws_token', t); }, TOK);
+  const p = await c.newPage(); p.errs = [];
+  p.on('pageerror', e => p.errs.push(e.message));
+  p.on('dialog', d => d.accept());
+  await p.goto('http://localhost:' + PORT + '/ws/app.html');
+  await p.locator('.grid6').waitFor();
+  await p.click('.grid6 .tile:has-text("지도")');
+  await p.frameLocator('iframe.mapframe').locator('#map-container svg').waitFor({ timeout: 15000 });
+  await p.frameLocator('iframe.mapframe').locator('#btn-hist').waitFor({ state: 'attached' });
+  await p.waitForTimeout(600);
+  const f = p.frames().find(x => /\/map\/index\.html(\?.*)?$/.test(x.url()));
+  await f.evaluate(() => { if (!document.getElementById('floor-panel').classList.contains('hidden')) toggleFloorPanel(); });
+  return [p, f, p.frameLocator('iframe.mapframe')];
+}
+// 구역 그리기: 종류를 고르고 점을 넣어 완료 (그리기 상태는 그대로 둠)
+const zone = (f, cat, pts) => f.evaluate(([cat, pts]) => {
+  if (!isZoneDrawingMode) toggleAddZoneMode();
+  setZoneCategory(cat); if (typeof floorCenterlineOn !== 'undefined' && floorCenterlineOn) toggleCenterlineFloor();
+  drawingZonePoints = pts; finishDrawingZone();
+  const z = getFloorZones(FLOORS[currentFloorIdx].code); return z[z.length - 1];
+}, [cat, pts]);
+// 매장 그리기 → 수정 창이 열린 채로 그 도형
+const drawStore = (f, pts) => f.evaluate(pts => { if (isZoneDrawingMode) exitAddZoneMode(); toggleAddStoreMode(); drawingPoints = pts; finishDrawingPolygon(); return currentStores[currentStores.length - 1].id; }, pts);
+const bboxOf = (f, id) => f.evaluate(id => { const pts = parseSvgPathPoints(currentStores.find(s => s.id === id).polygonElement.getAttribute('d')); const xs = pts.map(q => q.x), ys = pts.map(q => q.y); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; }, id);
+
+const bbox = (f, id) => f.evaluate(id => { const el = currentStores.find(s => s.id === id).polygonElement; const r = el.getBoundingClientRect(); return { x: r.x + 6, y: r.y + 6 }; }, id);   // 글자(가운데)를 피해 모서리 가까이를 잡음
+(async () => {
+  const b = await chromium.launch();
+  const [p, f, fl] = await open(b, { viewport: { width: 1400, height: 900 } });
+  const box = await p.locator('iframe.mapframe').boundingBox();
+  // 1) 바닥 점선 마스크에 매장 모양이 구멍으로 들어감 · 매장이 바뀌면 새로
+  const m1 = await f.evaluate(() => {
+    const code = FLOORS[currentFloorIdx].code, zs = getFloorZones(code);
+    zs.push({ id: 'zone_fl1', category: 'floor', geometry: 'polygon', points: [{ x: 9300, y: 3950 }, { x: 11200, y: 3950 }, { x: 11200, y: 5900 }, { x: 9300, y: 5900 }] });
+    saveFloorZones(code, zs); renderFloorZones(code);
+    const n0 = document.querySelectorAll('#floor-mask-stores > *').length, st = document.querySelectorAll('.store-polygon:not([data-corridor-src])').length;
+    return { n0, st };
+  });
+  const id = await drawStore(f, [{ x: 10000, y: 5000 }, { x: 10100, y: 5000 }, { x: 10100, y: 5080 }, { x: 10000, y: 5080 }]);
+  await f.evaluate(() => { currentEditType = 'store'; editNameInput.value = '새매장'; saveStoreEdit(); });
+  const n1 = await f.evaluate(() => document.querySelectorAll('#floor-mask-stores > *').length);
+  ok(m1.n0 > 0 && n1 === m1.n0 + 1, '1) 바닥 점선 마스크에 매장 모양이 들어감 · 매장을 더하면 새로 (' + m1.n0 + ' → ' + n1 + ')');
+  // 그림으로: 점선이 매장(새매장) 가운데를 지나는 바닥을 그려 보고, 점선 점(검정)이 매장 안에 안 보이는지
+  await f.evaluate(() => {
+    const code = FLOORS[currentFloorIdx].code, zs = getFloorZones(code);
+    zs.push({ id: 'zone_fl2', category: 'floor', geometry: 'polygon', points: [{ x: 10050, y: 4900 }, { x: 10300, y: 4900 }, { x: 10300, y: 5200 }, { x: 10050, y: 5200 }] });
+    saveFloorZones(code, zs); renderFloorZones(code);
+  });
+  const lineInStore = await f.evaluate(() => {   // 점선 위 한 점이 매장 안(10050,5040)에 있어도 마스크가 가림 → 마스크 안에서 그 점은 검정(구멍)
+    const mask = document.querySelector('#floor-union-mask'), pts = Array.from(mask.querySelectorAll('#floor-mask-stores path')).map(q => q.getAttribute('d'));
+    return pts.length;
+  });
+  ok(lineInStore >= 1, '1-1) 마스크에 매장 도형 ' + lineInStore + '개');
+  await shot(p, 'shot_sb_map_fix_floorline.png');
+
+  // 2) 기능실 옮기면 옮긴 자리의 바닥색
+  const uid = await drawStore(f, [{ x: 9600, y: 4750 }, { x: 9700, y: 4750 }, { x: 9700, y: 4830 }, { x: 9600, y: 4830 }]);
+  await f.evaluate(() => { currentEditType = 'utility'; editNameInput.value = 'EPS'; });
+  const c0 = await bbox(f, uid), cor = await f.evaluate(() => { const m = document.querySelector('#map-container svg').getScreenCTM(); return { x: m.a * 9530 + m.e, y: m.d * 4515 + m.f }; });   // 후방복도 왼쪽 조각(매장 b 에 안 걸린 곳)
+  const fillOf = () => f.evaluate(id => currentStores.find(s => s.id === id).polygonElement.getAttribute('fill'), uid);
+  await p.mouse.move(box.x + c0.x, box.y + c0.y); await p.mouse.down(); await p.mouse.move(box.x + cor.x, box.y + cor.y, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(300);
+  const f1 = await fillOf();
+  ok(f1.toLowerCase() === '#b4bfcc', '2) 기능실을 후방복도 위로 옮기면 후방복도 색 ' + f1);
+  const c1 = await bbox(f, uid);
+  await p.mouse.move(box.x + c1.x, box.y + c1.y); await p.mouse.down(); await p.mouse.move(box.x + c1.x + 40, box.y + c1.y - 260, { steps: 8 }); await p.mouse.up(); await p.waitForTimeout(300);
+  const f2 = await fillOf();
+  ok(f2.toLowerCase() === '#ffffff' && await f.evaluate(() => currentEditColor.toLowerCase()) === '#ffffff', '3) 바닥만 있는 곳으로 옮기면 흰색 바닥 · 수정 창 색도 같이 ' + f2);
+  await f.evaluate(() => { saveStoreEdit(); });
+  ok((await f.evaluate(id => currentStores.find(s => s.id === id).fillColor, uid)).toLowerCase() === '#ffffff', '3-1) 저장해도 바닥색 그대로');
+
+  // 4) 기능실 이름 바꾸기: 「24번EPS」 → 층 붙은 이름으로 바뀜
+  await f.evaluate(id => selectAndHighlightStore(currentStores.find(s => s.id === id)), uid); await p.waitForTimeout(200);
+  await fl.locator('#btn-status-edit').click(); await p.waitForTimeout(300);
+  await fl.locator('#edit-name').fill('24번EPS');
+  await fl.locator('.btn-sm-primary:has-text("저장")').first().click(); await p.waitForTimeout(400);
+  const nm = await f.evaluate(id => { const s = currentStores.find(x => x.id === id); return [s.name, s.textElement.textContent]; }, uid);
+  ok(/24번EPS/.test(nm[0]) && /24번EPS/.test(nm[1]), '4) 기능실 이름 바꾸기 → 지도 글자도 바뀜 ' + JSON.stringify(nm));
+  // 6) 연결선 이름표를 누르면 그 연결선이 골라짐 (삭제 확인 창 없이)
+  const t6 = await f.evaluate(() => {
+    const code = FLOORS[currentFloorIdx].code, LINE = { id: 'L6', subType: 'elec', subTypeLabel: '전기', className: 'util-line-eps', sourceName: '기능실A', targetName: '매장B', specText: '30A', points: [{ x: 9500, y: 4100 }, { x: 9900, y: 4300 }] };
+    saveFloorUtilityLines(code, [LINE]);
+    activeSelectedUtilLineId = 'L6'; renderFloorUtilityLines();
+    const lab = document.querySelector('#utility-lines-layer .util-spec-badge-group');
+    activeSelectedUtilLineId = null;   // 아직 안 고른 상태에서
+    window.__confirms = 0; window.confirm = () => { window.__confirms++; return false; };
+    lab.style.display = 'block';
+    lab.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    return { sel: activeSelectedUtilLineId, confirms: window.__confirms, hasLab: !!lab };
+  });
+  ok(t6.hasLab && t6.sel === 'L6' && t6.confirms === 0, '6) 연결선 이름표를 누르면 그 연결선이 골라짐 (확인 창 없음) ' + JSON.stringify(t6));
+
+  // 7) 꼭짓점 하나씩 끌기 + 다른 도형 꼭짓점에 자석
+  const aId = await drawStore(f, [{ x: 10400, y: 4100 }, { x: 10500, y: 4100 }, { x: 10500, y: 4180 }, { x: 10400, y: 4180 }]);
+  await f.evaluate(() => { currentEditType = 'store'; editNameInput.value = '자석A'; saveStoreEdit(); });
+  const bId = await drawStore(f, [{ x: 10600, y: 4300 }, { x: 10700, y: 4300 }, { x: 10700, y: 4380 }, { x: 10600, y: 4380 }]);
+  await f.evaluate(() => { currentEditType = 'store'; editNameInput.value = '자석B'; saveStoreEdit(); });
+  await f.evaluate(id => selectAndHighlightStore(currentStores.find(s => s.id === id)), bId); await p.waitForTimeout(200);
+  await fl.locator('#btn-status-edit').click(); await p.waitForTimeout(400);
+  const nV = await f.evaluate(() => document.querySelectorAll('#shape-edit-handles circle[data-vertex]').length);
+  const nR = await f.evaluate(() => document.querySelectorAll('#shape-edit-handles rect.shape-handle').length);
+  ok(nV === 4 && nR === 0, '7) 꼭짓점마다 동그란 점 4개 (네모 손잡이 없음) ' + nV + '/' + nR);
+  const scrOf = (sel, id) => f.evaluate(([sel, id]) => { const el = sel === 'v' ? document.querySelector('#shape-edit-handles circle[data-vertex="0"]') : currentStores.find(s => s.id === id).polygonElement; const r = el.getBoundingClientRect(); return sel === 'v' ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : { x: r.x + r.width, y: r.y + r.height }; }, [sel, id]);   // A 오른쪽 아래 모서리 = (10500,4180)
+  const v0 = await scrOf('v'), aBR = await scrOf('a', aId);
+  await p.mouse.move(box.x + v0.x, box.y + v0.y); await p.mouse.down();
+  await p.mouse.move(box.x + aBR.x + 4, box.y + aBR.y + 3, { steps: 8 });
+  const midGuide = await f.evaluate(() => ({ lines: document.querySelectorAll('#shape-edit-handles line').length, ring: document.querySelectorAll('#shape-edit-handles circle:not(.shape-handle)').length }));
+  await p.mouse.up(); await p.waitForTimeout(300);
+  const pts = await f.evaluate(id => shapePts(currentStores.find(s => s.id === id).polygonElement), bId);
+  const near = pts.filter(q => Math.abs(q.x - 10500) < 2.5 && Math.abs(q.y - 4180) < 2.5);   // 놓을 때 옆 도형과 1px 띄우는 기존 규칙(결정 380)으로 점이 하나 더 생길 수 있음
+  ok(near.length >= 1, '7-1) 옆 도형 꼭짓점 가까이 가져가면 그 꼭짓점에 붙음 ' + JSON.stringify(pts));
+  ok(pts.some(q => Math.abs(q.x - 10700) < 0.6 && Math.abs(q.y - 4300) < 0.6) && pts.some(q => Math.abs(q.x - 10700) < 0.6 && Math.abs(q.y - 4380) < 0.6) && pts.some(q => Math.abs(q.x - 10600) < 0.6 && Math.abs(q.y - 4380) < 0.6), '7-2) 나머지 꼭짓점은 그대로');
+  ok(midGuide.lines === 2 && midGuide.ring === 1, '7-3) 끄는 동안 안내선 2줄 + 붙음 동그라미 ' + JSON.stringify(midGuide));
+  const gone = await f.evaluate(() => document.querySelectorAll('#shape-edit-handles line').length);
+  ok(gone === 0, '7-4) 놓으면 안내선 사라짐');
+
+  ok(!p.errs.length, '5)화면 오류 없음 ' + p.errs.join(' | '));
+  await b.close(); srv.close();
+  console.log(fail ? `\n${fail}개 실패` : '\n지도 고침 시험 모두 통과');
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

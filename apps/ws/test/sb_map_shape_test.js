@@ -128,7 +128,7 @@ const draw = (f, pts) => f.evaluate(pts => { drawingZonePoints = pts; finishDraw
   ok(ui.side && ui.pe === 'none' && ui.right, '4) 수정 창이 오른쪽 · 뒤 지도는 가리지 않음 ' + JSON.stringify(ui));
   ok(ui.handles === 4 && !ui.sel && ui.cur === 'move', '4-1) 모서리 손잡이 4개 · 원래 색 · 가운데는 십자(이동) 커서 ' + JSON.stringify(ui));
   const hcur = await f.evaluate(() => Array.from(document.querySelectorAll('#shape-edit-handles .shape-handle')).map(h => h.style.cursor).join(','));
-  ok(hcur === 'nwse-resize,nesw-resize,nwse-resize,nesw-resize', '4-2) 모서리는 크기 조절 커서 (' + hcur + ')');
+  ok(hcur === 'crosshair,crosshair,crosshair,crosshair', '4-2) 꼭짓점 점은 십자 커서 (' + hcur + ')');
   const k = await f.evaluate(() => scale);
   await drag(await scr(9400, 4460), 0, 60);
   const b1 = await bbox(await dOf(S));
@@ -137,8 +137,7 @@ const draw = (f, pts) => f.evaluate(pts => { drawingZonePoints = pts; finishDraw
   ok(ty > 4490 + 60 / k - 10, '5-1) 이름도 같이 옮겨짐 (' + ty + ')');
   await drag(await scr(b1.x1, b1.y1), 50 * k, 40 * k);
   const b2 = await bbox(await dOf(S));
-  const ratio = (b2.x1 - b2.x0) / (b2.y1 - b2.y0);
-  ok(Math.abs(b2.x0 - b1.x0) < 0.5 && Math.abs(b2.y0 - b1.y0) < 0.5 && b2.x1 - b2.x0 > 130 && Math.abs(ratio - 100 / 80) < 0.02, '6) 모서리를 끌면 맞은편 모서리 기준 · 그린 모양(비율) 그대로 커짐 ' + JSON.stringify(b2));
+  ok(Math.abs(b2.x0 - b1.x0) < 0.5 && Math.abs(b2.y0 - b1.y0) < 0.5 && b2.x1 - b2.x0 > 130 && b2.y1 - b2.y0 > 100, '6) 모서리 꼭짓점 하나만 끌면 그 점만 옮겨져 모양이 바뀜 (맞은편 모서리 그대로) ' + JSON.stringify(b2));
   await f.evaluate(() => cancelStoreEdit());
   const sD1 = await dOf(S);
   ok(sD1 === sD0 && !(await f.evaluate(() => !!document.getElementById('shape-edit-handles'))), '7) 「취소」 하면 모양·자리 원래대로 · 손잡이 없어짐');

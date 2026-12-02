@@ -135,7 +135,7 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
   // 7) 크기 늘리기: 외벽 밖으로 안 늘어남 (모서리 손잡이를 외벽 밖까지 끌기)
   await f.evaluate(() => focusStoreAt(9420, 4000)); await p.waitForTimeout(400);
   const s7 = await drawStore(f, [{ x: 9400, y: 3970 }, { x: 9450, y: 3970 }, { x: 9450, y: 4020 }, { x: 9400, y: 4020 }]);
-  const h = await f.evaluate(() => { const r = document.querySelector('#shape-edit-handles .shape-handle[data-corner="0"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const h = await f.evaluate(() => { const r = document.querySelector('#shape-edit-handles .shape-handle[data-vertex="0"]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   const to = await scr(9300 - 60, 3970 - 60);
   await p.mouse.move(box.x + h.x, box.y + h.y); await p.mouse.down();
   await p.mouse.move((box.x + h.x + to.x) / 2, (box.y + h.y + to.y) / 2, { steps: 4 }); await p.mouse.move(to.x, to.y, { steps: 6 }); await p.mouse.up();
