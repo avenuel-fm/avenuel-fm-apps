@@ -353,7 +353,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(/row-level security/.test(await asErr('anon', "insert into storage.objects (bucket_id, name) values ('ws-files', $1)", ['tbm_meet/' + ym + '/a3.jpg'])), 'QR 점검: 다른 경로 → 올리기 막음');
   const FQ = (n, ext) => { const p = 'fire/' + qr + '/' + ym + '/' + n + '.' + ext; return { url: PUB + p, path: p }; };
   let cs = await anonCall('ws_check_submit', [qr, J({ state: '이상없음' }), '{}']);
-  ok(cs.ok === false && cs.error === '압력계 사진, 외관·압력 이상무 칸, 이름 칸이(가) 비어 있습니다.', 'QR 점검: 파일 없음 → 빈 칸 안내');
+  ok(cs.ok === false && cs.error === '압력계 사진, 상태입력, 서명이(가) 비어 있습니다.', 'QR 점검: 파일 없음 → 빈 칸 안내');
   ok((await anonCall('ws_check_submit', [qr, J({}), J({ photo: FQ('p', 'png'), memo: FQ('m', 'png'), name: FQ('n', 'png') })])).ok === false, 'QR 점검: 사진이 jpg 아니면 거부');
   const files3 = J({ photo: FQ('p1', 'jpg'), memo: FQ('m1', 'png'), name: FQ('n1', 'png') });
   cs = await anonCall('ws_check_submit', [qr, J({ state: '이상있음' }), files3]);
@@ -379,6 +379,11 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const dt = await call('ws_fe_detail', [tk, cs.checkId]);
   ok(dt.ok && /p2\.jpg$/.test(dt.photo) && /m2\.png$/.test(dt.signA) && /n2\.png$/.test(dt.signB) && dt.state === '이상없음', '점검 내용 보기: 새 사진·손글씨 주소');
   ok((await call('ws_fe_detail', [tk, 'nope'])).ok === false, '점검 내용: 없는 번호 → 안내');
+  // 결정 398: 상태입력 글자 + 서명 (문구 손글씨 그림 없음)
+  const tx = await anonCall('ws_check_submit', [qr, J({ state: '이상없음', text: '  외관.압력 이상없음 ', overwrite: true }), J({ photo: FQ('p3', 'jpg'), name: FQ('n3', 'png') })]);
+  const dt2 = await call('ws_fe_detail', [tk, tx.checkId]);
+  ok(tx.ok && dt2.text === '외관.압력 이상없음' && !dt2.signA && /n3\.png$/.test(dt2.signB), '상태입력 글자 + 서명으로 저장 · 점검 내용에 글자와 서명');
+  ok((await anonCall('ws_check_submit', [qr, J({ state: '이상없음', text: '   ', overwrite: true }), J({ photo: FQ('p3', 'jpg'), name: FQ('n3', 'png') })])).error === '상태입력이(가) 비어 있습니다.', '상태입력이 빈칸뿐이면 거부');
   // 점검 기록 삭제 (결정 290)
   ok(/permission denied/.test(await asErr('anon', "select ws_fe_check_delete('x', 'C1')")), '점검 기록 삭제: 비로그인은 못 부름');
   ok(/LOGIN/.test(await asErr('authenticated', "select ws_fe_check_delete('틀린표', 'C1')")), '점검 기록 삭제: 틀린 표 → LOGIN');

@@ -20,8 +20,9 @@ const { chromium } = require('playwright');
   await p.waitForSelector('text=이 사진 쓰기');
   await p.screenshot({ path: 'shot_gh_confirm.png' });
   await p.click('button:has-text("이 사진 쓰기")');
-  // 손글씨
-  for (const id of ['#padA', '#padB']) {
+  // 상태 · 상태입력 · 서명
+  await p.click('#sOk'); await p.fill('#stText', '외관.압력 이상없음');
+  for (const id of ['#padS']) {
     await p.locator(id).evaluate(e => e.scrollIntoView({ block: 'center' })); await p.waitForTimeout(150);
     const bx = await p.locator(id + ' canvas.i').boundingBox();
     await p.mouse.move(bx.x + 30, bx.y + 60); await p.mouse.down();

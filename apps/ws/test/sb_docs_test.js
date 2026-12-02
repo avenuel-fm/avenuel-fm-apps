@@ -431,6 +431,28 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   const r2 = await q.evaluate(([png, jpg]) => FM_CHECK.submit('abcdefghjkmn', { photo: jpg, signA: png, signB: png, state: '이상없음', overwrite: false }), [png, jpg]);
   ok(r2.ok === false && r2.exists === true && UPLOADS.length === n1, '33) 이번 달 이미 있으면 올리기 전에 물음 (버킷에 안 남김)');
   await q.screenshot({ path: path.join(__dirname, 'shot_sb_check.png') });
+  // 결정 398: 상태 → 상태입력 → 서명, 빠진 것이 있으면 [전송하기] 꺼짐
+  const miss = () => q.locator('#miss').innerText();
+  ok(await q.locator('#send').isDisabled() && (await miss()) === '비어 있는 항목: 사진, 상태, 상태입력, 서명' && await q.locator('.seg button.on').count() === 0 && await q.locator('#stText').getAttribute('placeholder') === '외관.압력 이상없음' && /3\. 상태입력[\s\S]*「외관\.압력 이상없음」[\s\S]*서명/.test(await q.locator('.main').innerText()), '33-2) 처음: 상태 안 골라짐 · 회색 미리 문구 · 안내 · 빠진 4가지 표시');
+  await q.evaluate(j => { S.photo = j; renderShot(); update(); }, jpg);
+  await q.click('#sBad');
+  ok(await q.locator('#stText').getAttribute('placeholder') === '이상 내용을 적어 주세요', '33-3) 이상 있음 → 안내·미리 문구가 「이상 내용」');
+  await q.click('#sOk'); await q.fill('#stText', '   ');
+  ok((await miss()) === '비어 있는 항목: 상태입력, 서명', '33-4) 빈칸만 적으면 상태입력은 아직 빈 것');
+  await q.fill('#stText', '외관.압력 이상없음');
+  ok((await miss()) === '비어 있는 항목: 서명' && await q.locator('#send').isDisabled(), '33-5) 서명만 빠지면 서명만 표시');
+  await q.locator('#padS').scrollIntoViewIfNeeded();
+  await q.locator('#padS').evaluate(e => e.scrollIntoView({ block: 'center' }));
+  const bx = await q.locator('#padS canvas.i').boundingBox();
+  await q.mouse.move(bx.x + 30, bx.y + 60); await q.mouse.down();
+  for (let k = 0; k < 20; k++) await q.mouse.move(bx.x + 30 + k * 10, bx.y + 50 + (k % 2) * 25);
+  await q.mouse.up();
+  ok(await q.locator('#send').isEnabled() && (await miss()) === '', '33-6) 서명까지 하면 [전송하기] 켜짐');
+  CHK.exists = false; await q.evaluate(() => { S.init.exists = false; });
+  const n2 = UPLOADS.length, c2 = CALLS.filter(x => x.fn === 'ws_check_submit').length;
+  await q.click('#send'); await q.waitForSelector('text=보냈습니다');
+  const sent = last('ws_check_submit').a;
+  ok(CALLS.filter(x => x.fn === 'ws_check_submit').length === c2 + 1 && sent.p_d.text === '외관.압력 이상없음' && UPLOADS.length === n2 + 2 && Object.keys(sent.p_files).sort().join() === 'name,photo', '33-7) 전송: 상태입력 글자 + 사진·서명 2개만 올림');
 
   // ── 전열필증 (3-5) ──
   await p.setViewportSize({ width: 1280, height: 900 });

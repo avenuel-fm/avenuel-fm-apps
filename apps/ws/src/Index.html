@@ -3330,8 +3330,10 @@ async function detail(id) {
     const bad = r.state === '이상있음';
     detSheet(r, '<div class="ph43" style="margin-top:var(--sp-3)">' + (r.photo ? '<img src="' + r.photo + '" alt="압력계 사진">' : '<small>사진 없음</small>') + '</div>' +
       '<div style="margin:var(--sp-2) 0"><span class="chip ' + (bad ? 'c-bad' : 'c-ok') + '">' + (bad ? '이상 있음' : '이상 없음') + '</span></div>' +
-      '<div style="display:flex;flex-direction:column;gap:var(--sp-2)"><small style="color:var(--muted)">' + (bad ? '이상 내용' : '외관·압력 이상무') + ' (손글씨)</small><div class="sig">' + (r.signA ? '<img src="' + r.signA + '" alt="문구 손글씨">' : '') + '</div>' +
-      '<small style="color:var(--muted)">이름 (손글씨)</small><div class="sig">' + (r.signB ? '<img src="' + r.signB + '" alt="이름 손글씨">' : '') + '</div></div>', 'fe', id);
+      '<div style="display:flex;flex-direction:column;gap:var(--sp-2)">' +
+      (r.text ? '<small style="color:var(--muted)">상태입력</small><div>' + h(r.text) + '</div>'   // 결정 398. 옛 기록은 문구 손글씨 그림
+        : '<small style="color:var(--muted)">' + (bad ? '이상 내용' : '외관·압력 이상무') + ' (손글씨)</small><div class="sig">' + (r.signA ? '<img src="' + r.signA + '" alt="문구 손글씨">' : '') + '</div>') +
+      '<small style="color:var(--muted)">' + (r.text ? '서명' : '이름 (손글씨)') + '</small><div class="sig">' + (r.signB ? '<img src="' + r.signB + '" alt="서명">' : '') + '</div></div>', 'fe', id);
   } catch (e) { closeDialog(); }
 }
 

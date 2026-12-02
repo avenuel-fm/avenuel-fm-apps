@@ -148,7 +148,7 @@ BOOT_SB = r"""<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.
       var first = d.overwrite ? Promise.resolve(null) : rpc('ws_check_init', { p_qr: q }).catch(function (e) { if (OFF.isNet(e)) return null; throw e; });
       return first.then(function (i) {
         if (i && i.ok && i.exists) return { ok: false, exists: true, error: '이번 달 입력이 이미 있습니다.' };
-        return OFF.send({ kind: 'fire_check', label: '소화기 점검', args: { qr: q, state: d.state, overwrite: !!d.overwrite }, files: files }).then(function (res) {
+        return OFF.send({ kind: 'fire_check', label: '소화기 점검', args: { qr: q, state: d.state, text: d.text, overwrite: !!d.overwrite }, files: files }).then(function (res) {
           if (res.status === 'queued') return { ok: true, queued: true, state: d.state };
           return res.r;
         });
