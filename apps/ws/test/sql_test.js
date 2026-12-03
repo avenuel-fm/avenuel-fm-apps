@@ -974,6 +974,27 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const xc2 = await call('ws_dr_save', [tk, J({ id: xc.item.id, day: xc.item.day, pics: [{ file: XP('c2') }] })]);
   ok(xc.ok && xc.item.cold.length === 1 && xc.item.pics.length === 0 && xc2.item.cold.length === 1 && xc2.item.pics.length === 1 && /30장/.test((await call('ws_dr_save', [tk, J({ pics: [], cold: Array.from({ length: 31 }, (_, i) => ({ file: XP('q' + i) })) })])).error), '냉동창고 판넬: 판넬만 저장 · 안 보내면 그대로 · 30장까지');
   await call('ws_dr_delete', [tk, xc.item.id]);
+  // ══ 계량기 검침 (29_meter.sql, 결정 414) ══
+  {
+    await db.exec(SQL('29_meter.sql')); await db.exec(SQL('29_meter.sql'));
+    const MP = (n, e) => { const p = 'dw_photo/' + ym + '/' + n + '.' + e; return { url: PUB + p, path: p }; };
+    const now = (await one("select to_char(ws_work_day(), 'YYYY-MM') m")).m, prevYm = (await one("select to_char(ws_work_day() - interval '1 month', 'YYYY-MM') m")).m;
+    const st = (k, name, v, more) => Object.assign({ k, name, meters: [{ k: k + 'm', t: '냉수', prev: '10', v, photo: null }] }, more);
+    ok(/permission denied/.test(await asErr('anon', "select ws_mt_get('x','elec','2026-01')")) && /permission denied/.test(await asErr('authenticated', "select ws_mt_base_('elec','2026-01')")), '검침: 비로그인·내부 함수 못 부름');
+    const w1 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: prevYm, stores: [st('a', 'A매장', '1,234', { signer: '김', sign: { file: MP('s1', 'png') } }), st('b', 'B매장', '50')] })]);
+    ok(w1.ok && w1.stores.length === 2 && w1.stores[0].meters[0].v === '1234' && w1.stores[0].signer === '김' && w1.stores[0].sign.src.endsWith('s1.png'), '검침: 수도 저장 · 서명');
+    const w2 = await call('ws_mt_get', [tk, 'water', now]);
+    ok(w2.ok && !w2.saved && w2.stores[0].meters[0].prev === '1234' && w2.stores[0].meters[0].v === '' && w2.stores[0].sign === null && w2.stores[0].meters[0].t === '냉수', '검침: 새 달 = 직전 달 매장 · 전월 = 직전 금월 · 서명 비움');
+    const w3 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('b', 'B매장', '60')] })]);
+    const w4 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('c', 'C매장', '1')], removed: ['a'] })]);
+    ok(w3.stores.length === 2 && w3.stores[0].name === 'A매장' && w4.stores.map(s => s.k).join() === 'b,c' && w4.stores[0].meters[0].v === '60', '검침: 고친 매장만 보내도 합쳐짐 · 지운 매장 빠짐');
+    ok(/숫자만/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', 'D', 'abc')] })])) && /매장명/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', ' ', '1')] })])) && (await call('ws_mt_save', [tk, J({ kind: 'water', ym: '2099-01', stores: [] })])).ok === false, '검침: 숫자 아님·매장명 없음·미래 달 거부');
+    const e1 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', sign: { file: MP('s2', 'png') }, meters: [{ k: 'em', v: '7', photo: { file: MP('p1', 'jpg') } }] }] })]);
+    const e2 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', meters: e1.stores[0].meters }] })]);
+    ok(e1.stores[0].sign === null && e2.stores[0].meters[0].photo.id === e1.stores[0].meters[0].photo.id && e2.stores[0].meters[0].photo.src.endsWith('p1.jpg'), '검침: 전기 사진 유지 · 전기는 서명 안 받음');
+    ok((await call('ws_admin_set_menu', [tk, ['inspect.meter']])).ok && /사용 중지/.test(await callErr('ws_mt_get', ['emp', 'elec', now])), '검침: 메뉴를 끄면 직원은 서버에서도 막힘');
+    await call('ws_admin_set_menu', [tk, []]);
+  }
   // ══ 하자점검 (27_defect.sql, 결정 266) ══
   await db.exec(SQL('27_defect.sql')); await db.exec(SQL('27_defect.sql'));
   const HP = n => { const p = 'dw_photo/' + ym + '/' + n + '.jpg'; return { url: PUB + p, path: p }; }, HS = n => { const p = 'dw_photo/' + ym + '/' + n + '.png'; return { url: PUB + p, path: p }; };

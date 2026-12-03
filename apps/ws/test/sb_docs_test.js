@@ -40,7 +40,7 @@ const ehData = () => ({ ok: true, floor: '1F', floors: EH_F.map(f => ({ code: f,
 const STAFF = [{ staff_id: 'S001', name: '홍길동', part: '전방파트', role: '소장' }, { staff_id: 'S002', name: '김철수', part: '기건파트', role: '직원' }];
 const RISK = [{ words: '(기본)', risk: '손 다침', kind: '베임', p: 1, s: 2, fixes: [{ t: '보호장갑', on: true }] },
   { words: '분전반, 배선', risk: '감전', kind: '감전', p: 2, s: 3, fixes: [{ t: '전원 차단', on: true }] }];
-const RW = [], WD = [], WN = [], WR = [], HJ = []; let WF = 0;
+const RW = [], WD = [], WN = [], WR = [], HJ = [], MT = {}; let WF = 0;
 const CSITE = { id: 'WS-CS-1', name: '5F 리모와', work: '인테리어', co: 'A사' }, CS = {};
 const feData = () => ({ ok: true, items: FE, execUrl: '', label: { w: 50, h: 50, dpi: 203 } });
 const RPC = {
@@ -155,6 +155,12 @@ const RPC = {
     const item = { id: d.id || 'WS-HJ-' + (HJ.length + 1), day: d.day, due: new Date(Date.parse(d.day) + 10 * 864e5).toISOString().slice(0, 10), items: d.items.map((x, i) => ({ k: x.k, n: x.n, t: x.t, photo: one(x.photo, old && old.items.find(y => y.k === x.k) && old.items.find(y => y.k === x.k).photo) })),
       signSite: one(d.signSite, old && old.signSite), signFm: one(d.signFm, old && old.signFm), by: ME.name, at: '11/25 10:00' };
     if (old) HJ[HJ.indexOf(old)] = item; else HJ.push(item); return { ok: true, item };
+  },
+  ws_mt_get: a => ({ ok: true, ym: a.p_ym, saved: !!MT[a.p_kind + a.p_ym], stores: JSON.parse(JSON.stringify(MT[a.p_kind + a.p_ym] || [])) }),
+  ws_mt_save: a => {
+    const d = a.p_d, f = p => p && p.file ? { id: 'f' + p.file.path, src: p.file.url } : p;
+    MT[d.kind + d.ym] = d.stores.map(s => Object.assign({}, s, { sign: f(s.sign), meters: s.meters.map(m => Object.assign({}, m, { photo: f(m.photo) })) }));
+    return RPC.ws_mt_get({ p_kind: d.kind, p_ym: d.ym });
   },
   ws_hj_delete: a => { HJ.splice(HJ.findIndex(x => x.id === a.p_id), 1); return { ok: true }; },
   /* 3-6 환경설정 */
@@ -700,6 +706,39 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   const xrr = await p.evaluate(() => window.XR);
   ok(xrr.f === "2026-11-22" && xrr.t === "2026-11-28" && xrr.n.join() === "X2" && xrr.ps.length === 2, 'W18) 주간보고: 기준일 주(일~토)·고른 파트의 작업만 엑셀 만들기에 넘김');
   WD.length = 0;
+  // ── 계량기 검침 (결정 414) ──
+  await p.evaluate(() => go('inspect'));
+  const mrows = await p.locator('.wrap.list .row').allInnerTexts(), mi = mrows.findIndex(x => /열화상/.test(x));
+  ok(/계량기 검침/.test(mrows[mi + 1]), 'M1) 점검: 「계량기 검침」이 열화상 바로 아래');
+  await p.evaluate(() => openMeter()); await p.locator('.wrap.list .row').first().click(); await p.waitForFunction(() => S.view === 'mt' && S.mt.stores);
+  await p.fill('.mtn input', '예시매장'); await p.click('.mts .mtadd');
+  ok(await p.locator('.mtc').count() === 2 && await p.locator('.mtf').count() === 0, 'M2) 전기: 계량기 추가 · 서명 칸 없음');
+  await p.locator('.mtc').first().locator('input[type=file]').first().setInputFiles([xjf('h1')]);
+  await p.locator('#mtv').fill('12512'); await p.click('.dialog .btn.pri');
+  const mu = UPLOADS.length;
+  await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => S.mt.saved && !S.mt.dirty);
+  const ms = last('ws_mt_save').a.p_d;
+  ok(UPLOADS.length === mu + 1 && ms.stores[0].meters[0].v === '12512' && ms.stores[0].meters[0].photo.file, 'M3) 전기: 사진 올리고 저장');
+  const xw = await p.evaluate(async () => { let out; window.XLSX = { utils: { book_new: () => ({}), aoa_to_sheet: a => ({ a }), book_append_sheet: (w, s) => { w.a = s.a; } }, writeFile: (w, n) => { out = { a: w.a, n }; } }; await mtExcel(); delete window.XLSX; return out; });
+  ok(/^전기검침_\d{4}-\d\d\.xlsx$/.test(xw.n) && JSON.stringify(xw.a) === JSON.stringify([['매장명', '검침값'], ['예시매장', 12512], ['예시매장', '']]), 'M4) 전기 엑셀 = 매장명·검침값');
+  await p.evaluate(() => openMt('water')); await p.waitForFunction(() => S.mt.kind === 'water' && S.mt.stores);
+  await p.fill('.mtn input', '예시매장');
+  for (let i = 0; i < 3; i++) await p.locator('.mtc').nth(i).locator('input.mtv[data-f=v]').fill(String(100 + i));
+  const wu = UPLOADS.length;
+  await p.locator('.mtc').first().locator('input[type=file]').first().setInputFiles([xjf('h2')]); await p.click('.dialog .btn.pri');
+  await p.click('.mtf .btn');
+  const mbx = await p.locator('#mtsp canvas.i').boundingBox();
+  await p.mouse.move(mbx.x + 10, mbx.y + 20); await p.mouse.down(); for (let i = 0; i < 14; i++) await p.mouse.move(mbx.x + 10 + i * 15, mbx.y + (i % 2 ? 90 : 20)); await p.mouse.up();
+  await p.fill('#mtsn', '김매장'); await p.click('.dialog .btn.pri');
+  await p.screenshot({ path: path.join(__dirname, 'shot_sb_meter.png'), fullPage: true });
+  await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => S.mt.saved && !S.mt.dirty);
+  const mw = last('ws_mt_save').a.p_d.stores[0];
+  ok(UPLOADS.length === wu + 1 && mw.signer === '김매장' && mw.sign.file && mw.meters.map(m => m.t).join() === '냉수,온수,환수' && mw.meters.every(m => m.photo === null), 'M5) 수도: 서명만 올리고 사진은 안 보냄');
+  const mpg = await p.evaluate(() => mtPages());
+  ok(/수도계량기 검침표/.test(mpg) && /김매장/.test(mpg), 'M6) 수도 검침표에 서명');
+  await p.locator('.mtc').first().locator('input.mtv[data-f=v]').fill('999');
+  ok(await p.evaluate(() => !S.mt.stores[0].sign && S.mt.dirty), 'M7) 값을 고치면 서명을 다시 받음');
+  await p.evaluate(() => { S.mt.dirty = false; go('inspect'); });
   // ── 하자점검 (결정 266) ──
   await p.evaluate(() => go('inspect'));
   ok(/매장 하자 점검/.test(await p.locator('.wrap.list .row').last().innerText()), 'H0) 점검 그룹 맨 아래에 「매장 하자 점검」');
