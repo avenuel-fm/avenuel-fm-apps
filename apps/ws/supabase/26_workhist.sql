@@ -112,12 +112,12 @@ begin
   perform public.ws_menu_guard(me.role, 'docs.work');
   if q = '' and f is null and t is null then f := public.ws_work_day() - 60; end if;
   return jsonb_build_object('ok', true, 'floors', to_jsonb(public.ws_rw_floors()),
-    'list', coalesce((select jsonb_agg(public.ws_dw_out(x) order by x.work_day desc, x.saved_at) from (
+    'list', coalesce((select jsonb_agg(public.ws_dw_out(x) order by x.work_day desc, x.saved_at desc) from (
         select * from public.dw_day p
         where not p.deleted and (f is null or p.work_day >= f) and (t is null or p.work_day <= t)
           and (q = '' or p.work_day::text like '%' || q || '%' or to_char(p.work_day, 'MM-DD') like '%' || q || '%' or lower(p.floor) like '%' || q || '%'
                or lower(p.content) like '%' || q || '%' or lower(p.workers) like '%' || q || '%')
-        order by p.work_day desc, p.saved_at limit 200) x), '[]'::jsonb));
+        order by p.work_day desc, p.saved_at desc limit 200) x), '[]'::jsonb));
 end $$;
 
 -- 저장 (새로 / 고치기). p_d = { id(고칠 때), day, parts[], workers, floor, content, mats[{n,q,u}], note, before[], after[] }
@@ -200,12 +200,12 @@ begin
   perform public.ws_menu_guard(me.role, 'docs.work');
   if q = '' and f is null and t is null then f := public.ws_work_day() - 60; end if;
   return jsonb_build_object('ok', true, 'floors', to_jsonb(public.ws_rw_floors()),
-    'list', coalesce((select jsonb_agg(public.ws_dn_out(x) order by x.work_day desc, x.saved_at) from (
+    'list', coalesce((select jsonb_agg(public.ws_dn_out(x) order by x.work_day desc, x.saved_at desc) from (
         select * from public.dw_night p
         where not p.deleted and (f is null or p.work_day >= f) and (t is null or p.work_day <= t)
           and (q = '' or p.work_day::text like '%' || q || '%' or to_char(p.work_day, 'MM-DD') like '%' || q || '%' or lower(p.floor) like '%' || q || '%'
                or lower(p.company) like '%' || q || '%' or lower(p.content) like '%' || q || '%')
-        order by p.work_day desc, p.saved_at limit 200) x), '[]'::jsonb));
+        order by p.work_day desc, p.saved_at desc limit 200) x), '[]'::jsonb));
 end $$;
 
 -- 저장 (새로 / 고치기). p_d = { id, day, co, floor, content, note, photos[], fire[], pledge[], rest[{name, pics[]}] } — 사진 칸마다 40장까지 · 식당가 매장 20곳 × 10장
@@ -322,11 +322,11 @@ begin
   perform public.ws_menu_guard(me.role, 'docs.work');
   if q = '' and f is null and t is null then f := public.ws_work_day() - 60; end if;
   return jsonb_build_object('ok', true,
-    'list', coalesce((select jsonb_agg(public.ws_dr_out(x) order by x.work_day desc, x.saved_at) from (
+    'list', coalesce((select jsonb_agg(public.ws_dr_out(x) order by x.work_day desc, x.saved_at desc) from (
         select * from public.dw_rest p
         where not p.deleted and (f is null or p.work_day >= f) and (t is null or p.work_day <= t)
           and (q = '' or p.work_day::text like '%' || q || '%' or to_char(p.work_day, 'MM-DD') like '%' || q || '%' or lower(p.note) like '%' || q || '%')
-        order by p.work_day desc, p.saved_at limit 200) x), '[]'::jsonb));
+        order by p.work_day desc, p.saved_at desc limit 200) x), '[]'::jsonb));
 end $$;
 
 -- 저장 (새로 / 고치기). p_d = { id, day, note, pics[], cold[] } — 칸마다 30장까지, 합쳐 1장 이상

@@ -4868,7 +4868,7 @@ async function whRepGo() {
   const w = whWeek(rp.day); rp.busy = true; render();
   try {
     const r = await call('dwList', '', w[0], w[1]); if (!r.ok) throw new Error(r.error || '불러오지 못했습니다');
-    const L = r.list.filter(x => x.day >= w[0] && x.day <= w[1] && x.parts.some(p => rp.parts.indexOf(p) !== -1)).sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
+    const L = r.list.filter(x => x.day >= w[0] && x.day <= w[1] && x.parts.some(p => rp.parts.indexOf(p) !== -1)).reverse().sort((a, b) => a.day < b.day ? -1 : a.day > b.day ? 1 : 0);
     if (!L.length) { rp.busy = false; render(); return toast('그 주에 고른 파트의 작업이 없습니다'); }
     await loadExcelJs(); await whExcel(L, w[0], w[1], rp.parts);
     rp.busy = false; render(); toast('엑셀을 저장했습니다 (' + L.length + '건)');

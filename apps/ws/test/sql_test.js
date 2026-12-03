@@ -965,6 +965,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(/한 장 이상/.test((await call('ws_dr_save', [tk, J({ pics: [] })])).error) && /30장/.test((await call('ws_dr_save', [tk, J({ pics: Array.from({ length: 31 }, (_, i) => ({ file: XP('y' + i) })) })])).error) &&
     (await call('ws_dr_save', [tk, J({ pics: Array.from({ length: 30 }, (_, i) => ({ file: XP('v' + i) })) })])).item.pics.length === 30, '식당가 점검: 사진 1~30장');
   ok((await call('ws_dr_list', [tk, '', '', ''])).list.length === 2 && (await call('ws_dr_list', [tk, '경보기', '', ''])).list.length === 0 && (await call('ws_dr_list', ['emp', '', '', ''])).ok, '식당가 점검: 목록 · 기타사항 검색 · 직원도 봄');
+  ok((await call('ws_dr_list', [tk, '', '', ''])).list[1].id === xw.item.id, '작업내역: 같은 날짜는 나중에 작성한 것이 위');
   ok((await call('ws_dr_delete', [tk, xw.item.id])).ok && (await call('ws_dr_list', [tk, '', '', ''])).list.length === 1 && (await call('ws_dr_delete', [tk, xw.item.id])).ok === false, '식당가 점검: 지움 (숨김) · 또 지우면 안내');
   // 결정 402: 작업위치 여러 층 · 5층 냉동창고 판넬
   const xmf = await call('ws_dw_save', [tk, J({ parts: ['전기방재'], content: '여러 층', floor: '4F, 99F, 3F' })]);
