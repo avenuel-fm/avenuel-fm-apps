@@ -139,6 +139,8 @@ const called = async (fn, n0) => { for (let i = 0; i < 80; i++) { if (count(fn) 
   ok(/70\.8 · 쾌적/.test(await p.locator('#di-6F-1구역').innerText()), 'C16) 넣는 동안 불쾌지수 70.8 · 쾌적');
   await p.fill('input[aria-label="6층 2구역 실내온도"]', '28'); await p.fill('input[aria-label="6층 2구역 실내습도"]', '70');
   ok(/불쾌/.test(await p.locator('#di-6F-2구역').innerText()) && /온도가 높습니다/.test(await p.locator('#climAdv').innerText()), 'C17) 높으면 「불쾌」 · 조치 권고');
+  const nb = async () => [await p.locator('.flnav button').first().innerText(), await p.locator('.flnav button').first().getAttribute('class')];
+  let b6 = await nb(); ok(/2\/3/.test(b6[0]) && !/done/.test(b6[1]), 'C17b) 손으로 넣는 동안 층 버튼 숫자 바로 바뀜 (2/3) · 덜 차면 음영 없음 ' + b6[0]);
   await p.fill('input[aria-label="6층 3구역 실내온도"]', '25');
   await p.click('#climSave');
   ok(await toastOf(p, '6층 3구역: 온도와 습도를 둘 다'), 'C18) 한 칸만 넣으면 안내');
@@ -167,10 +169,12 @@ const called = async (fn, n0) => { for (let i = 0; i < 80; i++) { if (count(fn) 
   await p.fill('#ocT', '25'); await p.fill('#ocH', '50'); await p.click('#ocOk'); await p.locator('#ocT').waitFor({ state: 'detached' });
   const t2 = p.locator('input[aria-label="6층 2구역 실내온도"]');
   ok(await t2.inputValue() === '24.5' && await p.locator('input[aria-label="6층 2구역 실내습도"]').inputValue() === '37.2' && /ocr/.test(await t2.getAttribute('class')) && await p.locator('input[aria-label="6층 3구역 실내온도"]').inputValue() === '25' && await p.locator('.ocrc img').count() === 2 && /넣음 24\.5℃ · 37\.2%/.test(await p.locator('.ocrc').nth(1).innerText()), 'C20h) [넣기] → 구역 칸 파랑으로 채움 · 사진 칸에 넣은 값');
+  b6 = await nb(); ok(/3\/3/.test(b6[0]) && /done/.test(b6[1]) && await p.locator('.ocrc').count() === 3, 'C20h2) 세 구역 다 차면 6층 버튼 음영 · 저장 전이라 사진 칸은 그대로 (결정 410) ' + b6[0]);
   ok(CALLS.slice(up0).every(x => !/upload|photo|file/.test(x.fn)), 'C20i) 사진은 서버로 안 보냄');
   await p.screenshot({ path: path.join(__dirname, 'shot_cl_ocr_filled.png'), fullPage: true });
   n0 = count('ws_climate_add'); await p.click('#climSave'); await called('ws_climate_add', n0);
   ok(JSON.stringify(last('ws_climate_add').a.p_rows) === '[{"floor":"6F","zone":"2구역","t":"24.5","h":"37.2"},{"floor":"6F","zone":"3구역","t":"25","h":"50"}]' && await p.locator('.ocrc img').count() === 0 && await p.locator('input.ocr').count() === 0, 'C20j) 저장하면 숫자만 저장 · 사진과 파랑 표시 사라짐');
+  b6 = await nb(); ok(await p.locator('.ocrc').count() === 0 && await p.locator('.ochid').count() === 1 && /done/.test(b6[1]) && !/done/.test(await p.locator('.flnav button').nth(1).getAttribute('class')), 'C20k) 오늘 모든 구역 저장한 층은 사진 칸 숨김 · 버튼 음영 유지 · 다른 층은 그대로 (결정 410)');
   await p.screenshot({ path: path.join(__dirname, 'shot_cl_clim.png'), fullPage: true });
   // AHU 탭: 11:00
   await p.click('.cltabs button:has-text("AHU")'); await p.locator('.hvtime').waitFor();

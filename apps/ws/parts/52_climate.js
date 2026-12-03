@@ -17,8 +17,8 @@ function clCur() { return S.view === 'use' ? S.use && S.use.kind : S.view; }
 function clLeaveOk() { return S.view === 'ahu' ? ahuLeaveOk() : S.view === 'clim' ? climLeaveOk() : S.view === 'use' ? useLeaveOk() : true; }
 function clTab(k) { if (k === clCur() || !clLeaveOk()) return; if (k === 'ahu') openAhu(); else if (k === 'clim') openClim(); else openUse(k); }
 function clName(txt, tone, sub) { return '<span class="flname">' + h(txt) + (sub ? '<small>' + h(sub) + '</small>' : '') + '</span>'; }   // 층·묶음 색은 뺌 (사용자 11-21) — tone 은 안 씀
-function clNav(items, on, fn) {   // items = [[이름, 색, 입력 수 글]]
-  return '<div class="flnav">' + items.map((f, i) => '<button type="button" class="' + (i === on ? 'on' : '') + '" aria-pressed="' + (i === on) + '" onclick="' + fn + '(' + i + ')"><b>' + h(f[0]) + '</b><small>' + f[2] + '</small></button>').join('') + '</div>';
+function clNav(items, on, fn) {   // items = [[이름, 색, 입력 수 글, 다 참]]
+  return '<div class="flnav">' + items.map((f, i) => '<button type="button" class="' + (i === on ? 'on' : '') + (f[3] ? ' done' : '') + '" aria-pressed="' + (i === on) + '" onclick="' + fn + '(' + i + ')"><b>' + h(f[0]) + '</b><small>' + f[2] + '</small></button>').join('') + '</div>';
 }
 function clPager(i, items, fn, word) {
   return '<div class="nextfl"><button class="btn" onclick="' + fn + '(' + (i - 1) + ')"' + (i ? '' : ' disabled') + '>' + ICON.back + '이전 ' + word + '</button>' +
@@ -83,9 +83,11 @@ function climIn(el) {
   else { g.out[f] = val; g.out.auto = false; }
   el.classList.toggle('bad', f === 't' ? clBad(val, k ? -10 : -30, 50) : clBad(val, 0, 100));
   el.classList.toggle('empty', !val);
-  if (k) { const v = g.v[k], e = $('di-' + k.replace('|', '-')); if (e) e.innerHTML = clDiTag(v.t, v.h); const a = $('climAdv'); if (a) a.outerHTML = climAdvBox(); }
+  if (k) { const v = g.v[k], e = $('di-' + k.replace('|', '-')); if (e) e.innerHTML = clDiTag(v.t, v.h); const a = $('climAdv'); if (a) a.outerHTML = climAdvBox(); const n = document.querySelector('.flnav'); if (n) n.outerHTML = climNav(); }
   const st = $('climState'); if (st) st.innerHTML = climState();
 }
+// 층 버튼: 온도·습도가 다 찬 구역 수(저장값·지금 넣은 값 모두), 다 차면 음영 (결정 410)
+function climNav() { const nIn = f => f.zs.filter(z => { const v = climVal(f.f + '|' + z); return v.t !== '' && v.h !== ''; }).length; return clNav(climFloors().map(f => [CL_FL[f.f][0], CL_FL[f.f][1], nIn(f) + '/' + f.zs.length, nIn(f) === f.zs.length]), S.clim.fi, 'climGo'); }
 function climBox(attrs, val, unit, cls) { return '<label class="hvin"><input class="inp' + (val === '' ? ' empty' : '') + (cls || '') + '" inputmode="decimal" maxlength="6" value="' + h(val) + '" ' + attrs + ' oninput="climIn(this)" onchange="this.value=clNum(this.value)"><span>' + unit + '</span></label>'; }
 function climAdvBox() {
   const g = S.clim, f = climFloors()[g.fi], out = [];
@@ -100,7 +102,7 @@ function climState() {
 function renderClim() {
   const g = S.clim;
   if (!g || !g.srv) return clTop() + '<div class="wrap list">' + clTabs('clim') + '<div class="banner b-gray">불러오는 중…</div></div>';
-  const fl = climFloors(), pc = lgPc(), done = f => f.zs.filter(z => climLast(f.f, z)).length + '/' + f.zs.length;
+  const fl = climFloors(), pc = lgPc();
   const zoneRow = (f, z) => {
     const k = f.f + '|' + z, v = climVal(k), sv = !g.v[k] && climLast(f.f, z) ? ' saved' : g.oc[k] ? ' ocr' : '';   // 저장값 그대로면 회색 (결정 226) · 사진에서 넣은 값 파랑 (결정 408)
     return '<div class="zr"><b>' + z + '</b>' + climBox('data-z="' + k + '" data-f="t" aria-label="' + CL_FL[f.f][0] + ' ' + z + ' 실내온도"', v.t, '℃', (clBad(v.t, -10, 50) ? ' bad' : '') + sv) +
@@ -111,7 +113,7 @@ function renderClim() {
     '<div class="hvmeta">측정 시각은 저장한 때 (지금 ' + clKst() + ') · 하루 여러 번 넣어도 모두 남음</div>' +
     '<div class="hvw">' + [['t', '실외온도', '℃'], ['h', '실외습도', '%']].map(x => '<label>' + x[1] + climBox('data-f="' + x[0] + '" aria-label="' + x[1] + '"', g.out[x[0]], x[2], (x[0] === 't' ? clBad(g.out.t, -30, 50) : clBad(g.out.h, 0, 100)) ? ' bad' : '') + '</label>').join('') + '</div>' +
     '<div class="hvmeta">실외는 날씨에서 자동 (10분마다, 고칠 수 있음)' + (g.out.auto ? '' : '') + '</div>' +
-    (pc ? '' : clNav(fl.map(f => [CL_FL[f.f][0], CL_FL[f.f][1], done(f)]), g.fi, 'climGo')) + '</div>';
+    (pc ? '' : climNav()) + '</div>';
   const bar = '<div class="nwbar"><span id="climState">' + climState() + '</span><div class="dslot"><button class="btn pri" id="climSave" onclick="climSave()"' + (g.busy ? ' disabled' : '') + '>' + (g.busy ? '<span class="spin"></span> 저장 중…' : '저장') + '</button></div></div>';
   if (pc) return clTop() + '<div class="lgwrap">' + clTabs('clim') + head +
     '<p class="ocrn ocpc">구역 칸의 <b>[사진]</b> → 측정기 사진 파일을 고르면 앱이 숫자를 읽어 확인 창에 보여 줍니다. 고친 뒤 [넣기]. 파란 칸 = 사진에서 넣은 값. 사진은 보내거나 남기지 않습니다.</p>' +
@@ -158,6 +160,7 @@ function climPhCell(f, z) {
     '<span class="rd">넣음 ' + h(v.t) + '℃ · ' + h(v.h) + '%</span></div>' : '<div class="whim dfph">' + pick(true) + '</div>') + '<div class="whbs">' + pick(false) + '</div></div>';
 }
 function climPhBox(f) {
+  if (f.zs.every(z => climLast(f.f, z)) && !f.zs.some(z => S.clim.ph[f.f + '|' + z])) return '<p class="ocrn ochid">이 층은 오늘 모든 구역을 저장해서 측정기 사진 칸을 숨겼습니다. 다시 재면 아래 칸에 직접 고쳐 넣으세요.</p>';   // 결정 410
   return '<div class="ocrw"><div class="secl"><span>측정기 사진으로 넣기</span><span>구역마다 1장</span></div><div class="ocrg">' + f.zs.map(z => climPhCell(f, z)).join('') + '</div>' +
     '<p class="ocrn">측정기 화면이 보이게 찍으면 앱이 온도·습도를 읽어 확인 창에 보여 줍니다. 맞게 고친 뒤 [넣기]. 사진은 이 폰 안에서 숫자만 읽고 어디에도 보내거나 남기지 않습니다 ([저장]하면 사진은 사라짐).</p></div>';
 }
