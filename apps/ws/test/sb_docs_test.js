@@ -229,7 +229,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
       const good = /^DRIVE/.test(u.searchParams.get('id'));
       return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(good ? { ok: true, name: 'a.pdf', b64: Buffer.from('%PDF-1.4 drive').toString('base64') } : { ok: false, error: '볼 수 없는 파일입니다' }) });
     }
-    if (u.searchParams.get('api') === 'air') return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, station: '송파구', at: '13:00', pm10: { now: '31', grade: '보통', am: '보통', pm: '좋음' }, pm25: { now: '23', grade: '보통', am: '한때나쁨', pm: '보통' }, o3: { now: '0.001', grade: '좋음', am: '보통', pm: '보통' } }) });
+    if (u.searchParams.get('api') === 'air') return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, station: '송파구', at: '13:00', pm10: { now: '31', grade: '보통', am: '보통', pm: '좋음' }, pm25: { now: '23', grade: '보통', am: '한때나쁨', pm: '좋음' }, o3: { now: '0.001', grade: '좋음', am: '보통', pm: '보통' } }) });
     WX_ASKED = u.searchParams.get('api') + ' ' + u.searchParams.get('day');   // ?api=logac = 날씨 빠진 날 채우기만 (기다리지 않음)
     r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, day: u.searchParams.get('day') }) });
   });
@@ -331,7 +331,9 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(aq[0] === '31' && aq[1] === '보통' && /송파구 31 보통 좋음/.test(aq[2]), 'AQ1) 대기환경정보 상자 + 빈 미세먼지 칸에 값·등급 넣음 ' + JSON.stringify(aq));
   await p.locator('#lgSheet .lghead').screenshot({ path: path.join(__dirname, 'shot_sb_log_air.png') });
   await p.click('.lgairt button:has-text("초미세먼지")');
-  ok(/23 한때나쁨 보통/.test(await p.locator('.lgair table').innerText().then(t => t.replace(/\s+/g, ' '))), 'AQ2) 초미세먼지 탭');
+  ok(/23 한때나쁨 좋음/.test(await p.locator('.lgair table').innerText().then(t => t.replace(/\s+/g, ' '))), 'AQ2) 초미세먼지 탭');
+  const cl = await p.locator('.lgair .lgt td').evaluateAll(a => a.map(x => getComputedStyle(x).color));
+  ok(cl[2] === 'rgb(192, 38, 26)' && cl[3] === 'rgb(31, 95, 168)' && cl[1] !== cl[2] && cl[1] !== cl[3], 'AQ2b) 글자색: 나쁨 빨강 · 좋음 파랑 · 보통 검정 ' + cl.join(' / '));
   await p.click('.lgairt button:has-text("황사")');
   ok(/황사 값은 네이버 날씨에 없습니다/.test(await p.locator('.lgair').innerText()), 'AQ3) 황사 탭은 값 없음 안내');
   await p.click('.lgairt button >> text="미세먼지"');
