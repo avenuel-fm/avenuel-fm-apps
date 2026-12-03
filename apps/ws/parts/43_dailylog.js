@@ -29,8 +29,30 @@ function lgSet(r) {
   });
   S.lg = { srv: r, day: r.day, f, works, ver: r.ver, by: r.by, pdf: r.pdf, dirty: auto, busy: false };
   if (S.view === 'log') render();
+  if (r.day === r.workDay) lgAirLoad(r);
   // Supabase 판: 공조기·에어커튼은 구글을 거쳐 늦게 옴(6~9초) → 일지를 먼저 보여 주고 그 칸만 나중에 채움
   if (r.acLater) r.acLater.then(ac => { r.ac = ac; delete r.acLater; const el = S.lg && S.lg.srv === r && document.querySelector('#app .lgac'); if (el) el.outerHTML = lgAc(ac); });
+}
+/* ── 대기환경정보 상자 (결정 404·406): 오늘 일지만. 미세먼지 칸이 비었으면 지금 값을 넣어 둠 (저장은 직원이 [저장]) ── */
+const LG_AIR = [['pm10', '미세먼지'], ['pm25', '초미세먼지'], ['o3', '오존'], ['dust', '황사']];
+let lgAirTab = 'pm10';
+function lgAir(a) {
+  if (!a) return '<div class="lgair" hidden></div>';
+  const r = a[lgAirTab], td = (v, g) => '<td class="ctr c ' + (/나쁨/.test(g) ? 'up' : g === '좋음' ? 'g1' : '') + '">' + h(v || '—') + '</td>';
+  return '<div class="lgair"><div class="lgsec">대기환경정보 <small>' + (lgAirTab === 'dust' ? '황사 값은 네이버 날씨에 없습니다' : '네이버 날씨 ' + h(a.at) + ' 기준') + '</small><div class="seg lgairt">' + LG_AIR.map(([k, n]) => '<button type="button" class="' + (k === lgAirTab ? 'on' : '') + '" aria-pressed="' + (k === lgAirTab) + '" onclick="lgAirPick(\'' + k + '\')">' + n + '</button>').join('') + '</div></div>' +
+    '<table class="lgt"><thead><tr><th>관측지점</th><th>현재</th><th>오전</th><th>오후</th></tr></thead><tr><td class="ctr">' + h(a.station) + '</td>' + (r ? td(r.now, r.grade) + td(r.am, r.am) + td(r.pm, r.pm) : td() + td() + td()) + '</tr></table></div>';
+}
+function lgAirShow() { const el = S.view === 'log' && document.querySelector('#app .lgair'); if (el) el.outerHTML = lgAir(S.lg.srv.air); }
+function lgAirPick(k) { lgAirTab = k; lgAirShow(); }
+async function lgAirLoad(srv) {
+  let a; try { a = await run('logAir', S.token); } catch (e) { return; }
+  if (!a || !a.ok || !S.lg || S.lg.srv !== srv) return;
+  srv.air = a; lgAirShow();
+  [['미세먼지', a.pm10.now], ['미세먼지등급', LG_GRADES.indexOf(a.pm10.grade) > 0 ? a.pm10.grade : '']].forEach(([k, v]) => {
+    if (!v || S.lg.f[k] || (k === '미세먼지등급' && S.lg.f['미세먼지'] !== a.pm10.now)) return;
+    const el = document.querySelector('#app .lgin[data-k="' + k + '"]');
+    if (el) { el.value = v; lgIn(el); } else { S.lg.f[k] = v; S.lg.dirty = true; }
+  });
 }
 function lgLeaveOk() { return !(S.lg && S.lg.dirty) || confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?'); }
 function lgCal() {
@@ -78,7 +100,7 @@ function lgSheet(edit) {
     (edit ? '<input class="lgin" maxlength="100" data-d="' + d + '" data-i="' + i + '" value="' + h(t) + '" placeholder=" " oninput="lgWork(this)" aria-label="' + d + ' ' + (i + 1) + '번">' : '<span>' + h(t) + '</span>') + '</li>').join('') + '</ol>' +
     (edit && g.works[d].length < LG_MAX ? '<button class="btn sm lgadd" onclick="lgAddLine(\'' + d + '\')">+ 줄 추가</button>' : '') + '</div>';
   return '<div class="lgs">' +
-    '<div class="lghead"><div><h1>에비뉴엘 종합업무일지</h1><div class="d">' + ko(dd) + ' (' + wd + ') · 잠실점 에비뉴엘 시설관리</div></div>' +
+    '<div class="lghead"><div><h1>에비뉴엘 종합업무일지</h1><div class="d">' + ko(dd) + ' (' + wd + ') · 잠실점 에비뉴엘 시설관리</div></div>' + lgAir(s.air) +
     '<table class="lgsign"><tr><th>전방책임자</th><th>기건책임자</th><th>시설부소장</th><th>시설소장</th></tr><tr>' +
     ['front', 'mech', 'vice', 'boss'].map(k => { const x = (s.signs || {})[k]; return '<td>' + (x && x.img ? '<img src="' + h(x.img) + '" alt="' + h(x.name) + ' 서명">' : '') + '</td>'; }).join('') + '</tr></table></div>' +
     '<div class="lgtop"><div><div class="lgsec">영업 · 날씨 <small>전년 = ' + ko(s.prevDay) + ' (' + pwd + ')</small></div>' +

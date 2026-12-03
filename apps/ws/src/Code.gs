@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.26.86', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.26.90', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -476,6 +476,8 @@ function api_(p) {
       const day = logDay_(p.day);
       if (sbLive_()) logWeatherMaybe_(day, p.wx === '1');   // 예약이 빠진 날: Supabase 화면이 일지를 열 때 날씨 채움 (구글 판 logGet 과 같음). wx=1 = 공조기 화면: 오후 1시 전에도, 날씨만
       out = { ok: true, day: day };   // 가동시간은 Supabase ws_log_ac 로 옮김 (결정 192) — 이 통로는 날씨 채우기만
+    } else if (p.api === 'air') {
+      out = air_();   // 종합업무일지 대기환경정보 상자 — 공개 날씨 값뿐이라 키 없이
     } else if (p.api === 'caddrive') {
       // CAD 변환 도면(DXF) 드라이브 사본: ws-files 의 cad/YYYY-MM/<32자>.dxf 만 → 시설팀 통합업무/20_업무지원/CAD변환파일/YYYY-MM
       out = cadDrive_(p.path, p.name);
@@ -1138,6 +1140,29 @@ function logData_(day) {
     night: cur ? fileB64_(cur['야간그림_id']) : '', tbm: logTbm_(day), ac: logAc_(day)
   };
 }
+
+/* 대기환경정보 상자 (결정 404): 네이버 날씨 대기 화면 안 JSON(airNow · airWeeklyFcast)을 글자로 찾음. 황사 값은 그 화면에 없음. 30분 기억, 못 읽으면 ok:false */
+function airParse_(html, ymd) {
+  const now = /"airNow":(\{[^{}]*\})/.exec(html);
+  if (!now) return { ok: false, error: '네이버 대기 자료를 읽지 못했습니다' };
+  const n = JSON.parse(now[1]), at = String(n.fcastYmdt || ''), wk = html.slice(Math.max(0, html.indexOf('airWeeklyFcast~~')));
+  const day = function (key) {
+    const m = new RegExp('"' + key + '":\\{"am":(\\[[^\\]]*\\]),"pm":(\\[[^\\]]*\\])').exec(wk);
+    return [1, 2].map(function (i) { const x = m && JSON.parse(m[i]).filter(function (r) { return r.aplYmd === ymd; })[0]; return x ? String(x.legend || '') : ''; });
+  };
+  const row = function (val, legend, key) { const d = day(key); return { now: val == null ? '' : String(val), grade: String(legend || ''), am: d[0], pm: d[1] }; };
+  return { ok: true, station: String(n.stationName || ''), at: at.length >= 12 ? at.slice(8, 10) + ':' + at.slice(10, 12) : '',
+    pm10: row(n.stationPm10, n.stationPm10Legend, 'pm10'), pm25: row(n.stationPm25, n.stationPm25Legend, 'pm25'), o3: row(n.stationO3, n.stationO3Legend, 'o3') };
+}
+function air_() {
+  const ymd = Utilities.formatDate(new Date(), TZ, 'yyyyMMdd'), cache = CacheService.getScriptCache(), key = 'air_' + ymd, hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  const r = UrlFetchApp.fetch('https://weather.naver.com/air/' + LOG_WX_REGION, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+  const o = airParse_(r.getResponseCode() === 200 ? r.getContentText() : '', ymd);
+  if (o.ok) cache.put(key, JSON.stringify(o), 1800);
+  return o;
+}
+function logAir(token) { auth_(token); return air_(); }
 
 /** 불러오기 — 로그인한 직원 모두 (사용자 11-13) */
 function logGet(token, day) {
