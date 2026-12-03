@@ -153,6 +153,24 @@ const called = async (fn, n0) => { for (let i = 0; i < 80; i++) { if (count(fn) 
   await t1.fill('25'); await t1.dispatchEvent('input');
   ok(!/saved/.test(await t1.getAttribute('class')) && /저장 안 함/.test(await p.locator('#climState').innerText()), 'C20c) 고치면 회색 풀림 · 저장 안 함');
   await t1.fill('24.1'); await t1.dispatchEvent('input');
+  // 측정기 사진으로 넣기 (결정 408): 폰 안에서 읽고 확인 창에서 고친 뒤 넣기, 사진은 보내지 않음
+  ok(await p.locator('.ocrc').count() === 3 && await p.locator('.ocrc input[capture="environment"]').count() === 3, 'C20d) 층 화면에 구역마다 사진 칸 (카메라·파일)');
+  const fx = f => path.join(__dirname, f), up0 = CALLS.length;
+  await p.setInputFiles('.ocrc input[data-z="6F|2구역"]:not([capture])', [fx('fix_lcd.jpg'), fx('fix_blank.jpg')]);
+  await p.locator('#ocT').waitFor();
+  ok(await p.locator('#ocT').inputValue() === '24.5' && await p.locator('#ocH').inputValue() === '37.2' && /6층 2구역/.test(await p.locator('.dialog .dh').innerText()) && /37\.2 RH%/.test(await p.locator('#ocMsg').innerText()), 'C20e) 사진에서 습도 37.2 · 온도 24.5 읽어 확인 창에');
+  await p.screenshot({ path: path.join(__dirname, 'shot_cl_ocr_sheet.png') });
+  await p.click('#ocOk'); await p.waitForFunction(() => /6층 3구역/.test(document.querySelector('.dialog .dh') ? document.querySelector('.dialog .dh').innerText : ''));
+  ok(/읽지 못했습니다/.test(await p.locator('#ocMsg').innerText()) && await p.locator('#ocT').inputValue() === '', 'C20f) 여러 장이면 다음 구역 차례로 · 못 읽으면 빈 칸과 안내');
+  await p.click('#ocOk');
+  ok(/둘 다 넣어/.test(await p.locator('#ocMsg').innerText()) && await p.locator('#ocT').count() === 1, 'C20g) 빈 칸으로 [넣기] → 안 넣고 안내');
+  await p.fill('#ocT', '25'); await p.fill('#ocH', '50'); await p.click('#ocOk'); await p.locator('#ocT').waitFor({ state: 'detached' });
+  const t2 = p.locator('input[aria-label="6층 2구역 실내온도"]');
+  ok(await t2.inputValue() === '24.5' && await p.locator('input[aria-label="6층 2구역 실내습도"]').inputValue() === '37.2' && /ocr/.test(await t2.getAttribute('class')) && await p.locator('input[aria-label="6층 3구역 실내온도"]').inputValue() === '25' && await p.locator('.ocrc img').count() === 2 && /넣음 24\.5℃ · 37\.2%/.test(await p.locator('.ocrc').nth(1).innerText()), 'C20h) [넣기] → 구역 칸 파랑으로 채움 · 사진 칸에 넣은 값');
+  ok(CALLS.slice(up0).every(x => !/upload|photo|file/.test(x.fn)), 'C20i) 사진은 서버로 안 보냄');
+  await p.screenshot({ path: path.join(__dirname, 'shot_cl_ocr_filled.png'), fullPage: true });
+  n0 = count('ws_climate_add'); await p.click('#climSave'); await called('ws_climate_add', n0);
+  ok(JSON.stringify(last('ws_climate_add').a.p_rows) === '[{"floor":"6F","zone":"2구역","t":"24.5","h":"37.2"},{"floor":"6F","zone":"3구역","t":"25","h":"50"}]' && await p.locator('.ocrc img').count() === 0 && await p.locator('input.ocr').count() === 0, 'C20j) 저장하면 숫자만 저장 · 사진과 파랑 표시 사라짐');
   await p.screenshot({ path: path.join(__dirname, 'shot_cl_clim.png'), fullPage: true });
   // AHU 탭: 11:00
   await p.click('.cltabs button:has-text("AHU")'); await p.locator('.hvtime').waitFor();
@@ -209,6 +227,7 @@ const called = async (fn, n0) => { for (let i = 0; i < 80; i++) { if (count(fn) 
   await q.evaluate(() => openClim()); await q.locator('.cltbl').waitFor();
   const zb = await q.evaluate(() => { const r = document.querySelector('.cltbl input[aria-label="6층 1구역 실내온도"]').getBoundingClientRect(), c = document.querySelector('.cltbl tbody td.ctr').getBoundingClientRect(); return r.left > c.right && r.width > 60; });
   ok(zb, 'C28b) PC 온습도 표: 입력 칸이 층 칸을 침범하지 않음');
+  ok(await q.locator('.cltbl .ocrpc input[type="file"]').count() === 4 && await q.locator('.ocrc').count() === 0 && await q.locator('.cltbl .ocrpc input[capture]').count() === 0, 'C28c) PC: 구역 칸마다 [사진] (파일 고르기) · 폰용 사진 칸 없음 (결정 408)');
   await q.screenshot({ path: path.join(__dirname, 'shot_cl_clim_pc.png'), fullPage: true });
   await q.click('button:has-text("리포트")'); await q.locator('.kpis').waitFor();
   const ct = await q.locator('#repBody').innerText();
