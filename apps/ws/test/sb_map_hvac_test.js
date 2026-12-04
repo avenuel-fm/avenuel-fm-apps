@@ -173,6 +173,14 @@ async function open(b, opts) {
   const zp2 = (await hv())[0].points;
   ok(Math.abs(zp2[0].x - (v0p.x - 80)) < 3 && zp2.length === zp.length && await f.evaluate(() => drawingZonePoints.length === 0), '12) 꼭짓점을 끌어 모양 고침 ' + JSON.stringify([zp[0], zp2[0]]));
   await shot(p, 'shot_map_hvac_edit.png');
+
+  // 12-1) 모양 고치는 중에도 「완료」 버튼으로 끝남 (결정 436)
+  await f.locator('.btn-guide-finish').click({ timeout: 3000 }).catch(() => {});
+  ok(await f.evaluate(() => !hvacEditId && !document.getElementById('hvac-edit-handles') && isZoneDrawingMode), '12-1) 완료 버튼으로 모양 고치기 끝');
+  // 12-2) 휴대폰(손가락 화면)에서는 연결선 흐름·그림자 끔
+  const css = fs.readFileSync(path.join(FM, 'map/css/cad-tools.css'), 'utf8');
+  ok(/pointer: coarse\)[^}]*util-feeder-line[^}]*animation: none/.test(css), '12-2) 손가락 화면용 흐름 끄기 규칙');
+  await f.evaluate(id => hvacEditStart(id), zid);
   await f.evaluate(() => handleZoneCancelOrEsc());
   ok(await f.evaluate(() => !hvacEditId && !document.getElementById('hvac-edit-handles') && isZoneDrawingMode), '12-1) ESC → 고치기만 끝');
   // 13) 공조실 수정: 통째로 옮기면 외벽에 붙음
