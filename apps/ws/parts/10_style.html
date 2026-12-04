@@ -491,6 +491,15 @@ button.attag{cursor:pointer;-webkit-tap-highlight-color:transparent;box-shadow:n
 .lghead{display:flex;align-items:flex-start;gap:24px}
 .lghead h1{margin:0;font-size:30px;font-weight:700}
 .lghead .d{margin-top:6px;font-size:17px;color:#3F4855}
+.lgair{flex:1;min-width:0}
+.lgair[hidden]{display:none}
+.lgair .lgsec{height:28px;min-height:0}
+.lgair .lgsec small{white-space:nowrap;overflow:hidden;min-width:0}
+.lgairt{margin-left:auto;flex:none;min-height:0;height:26px}
+.lgairt button{font-size:13px;padding:0 10px;min-height:0;white-space:nowrap;flex:none}
+.lgair .lgt th{height:28px}
+.lgair .lgt td{height:36px}
+.lgair .lgt td.g1{color:#1F5FA8}
 .lgsign{margin-left:auto;border-collapse:collapse}
 .lgsign th,.lgsign td{border:1px solid #18202B;width:104px;text-align:center;font-size:13px}
 .lgsign th{height:28px;font-weight:500;background:#EDF0F3}
@@ -687,4 +696,27 @@ select.lgin{text-align:center;padding:0}
 .todo-b{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2);margin-top:var(--sp-2)}
 .todo-b .btn{justify-content:space-between}.todo-b .btn b{font-weight:600;margin-left:auto;margin-right:4px}
 .clprint{font-size:11px;color:#000}.clprint h2{font-size:16px;margin:0 0 8px}.clprint .kpi{border:1px solid #999}
+/* 온습도 측정기 사진으로 넣기 (결정 408) */
+.ocrw{margin-top:var(--sp-3)}.ocrg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2);margin-top:var(--sp-1)}@media (min-width:768px){.ocrg{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ocrc{min-width:0}.ocrc b{display:block;font-size:var(--size-s);margin-bottom:2px}.ocrc .whim{position:relative;border-radius:var(--radius)}.ocrc .whim img{object-fit:cover}
+.ocrc .rd{position:absolute;left:0;right:0;bottom:0;padding:4px 6px;font-size:var(--size-s);font-weight:700;color:var(--white);background:var(--overlay);text-align:center}
+.ocrn{margin:var(--sp-1) 0 0;font-size:var(--size-s);color:var(--muted)}.ocpc{margin-bottom:var(--sp-2)}
+.hvin .inp.ocr{border:2px solid var(--navy);background:var(--tint)}
+.ocrpc{min-height:32px;height:32px;padding:0 var(--sp-2);gap:2px;font-size:var(--size-s)}
+.ocim{border-radius:var(--radius);background:var(--ink)}.ocim img{object-fit:contain}
+.ochid{margin-top:var(--sp-3)}
+.flnav button.done{background:color-mix(in srgb,var(--navy) 22%,var(--white));border-color:color-mix(in srgb,var(--navy) 40%,var(--white))}.flnav button.done.on{border-color:var(--navy)}.flnav button.done b,.flnav button.done small{color:var(--navy)}.flnav button.done small::after{content:' ✓'}   /* 모든 구역 값이 찬 층 (결정 410) */
+.ocbxs{display:flex;gap:var(--sp-2);margin-top:var(--sp-2)}.ocbx{flex:1;min-width:0}.ocbx>span:first-child{display:block;font-size:var(--size-s);color:var(--sub);margin-bottom:2px}
+/* 계량기 검침 (결정 414) */
+.mtm{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--sp-2)}.mts{padding:var(--sp-2);margin-bottom:var(--sp-3)}
+.mtn{display:flex;gap:var(--sp-1);margin-bottom:var(--sp-2)}.mtn .inp{flex:1;min-width:0}
+.mtg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}@media (min-width:768px){.mtg{grid-template-columns:repeat(4,minmax(0,1fr))}}.mtg.w{grid-template-columns:repeat(3,minmax(0,1fr))}
+.mtc{min-width:0}.mtc small{display:block;color:var(--text-sub);margin-top:var(--sp-1)}.mtc .whim img{width:100%;height:100%;object-fit:cover;cursor:pointer}.mtg.w .dfph .dfcam{width:94%;padding:0}
+.mth{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-1);margin-bottom:var(--sp-1)}.mth select{min-width:0;flex:1}
+.mtc .mtv{width:100%;min-width:0;text-align:right;margin-top:var(--sp-1)}.mtadd{width:100%;margin-top:var(--sp-2)}
+.mtf{display:flex;justify-content:space-between;align-items:center;margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px solid var(--line)}
+.whim.mtbig{aspect-ratio:auto;height:34vh;cursor:default}.mtbig img{width:100%;height:100%;object-fit:contain}.mtt{width:100%;text-align:right;margin-bottom:var(--sp-2)}.mtn>b{align-self:center;min-width:2.5em}.mtz{display:flex;gap:var(--sp-2);margin-bottom:var(--sp-2)}.mtz .btn{flex:1;min-width:0;padding:0 var(--sp-1)}.mtdel{display:block;margin:var(--sp-3) 0 0 auto}
+.mtl{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px}.mtl td,.mtl th{border-bottom:1px solid var(--line);padding:9px 4px;text-align:right;overflow-wrap:anywhere}
+.mtl .n{text-align:left}.mtl.w th.n{width:36%}.mtl.w th:last-child{width:44px}.mtl small{display:block;color:var(--muted);font-size:11px;font-weight:400}
+.mtl button{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;width:100%;min-height:34px;cursor:pointer}.mtl .mtno{color:var(--red);font-size:12px}
 </style>

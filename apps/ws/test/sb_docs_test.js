@@ -29,7 +29,7 @@ const AT = {}, WK = { 전기방재: ['1층 등 교체'], 기계건축: [] };   /
 const AHU = {}, AHU_UNITS = [{ no: '7F-39', room: '공조실-4', place: '6층 더페어링,와인 라콘차' }, { no: '6F-36', room: '공조실-1', place: '6층 뮤지엄' }, { no: 'B3F-HVU1', room: '공조실-1', place: 'B3층 직원식당 주방 (외조기)' }];
 var SIGN_IMG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Cpath d='M8 40 C20 10 30 50 42 25 S60 45 70 20 S95 50 112 18' fill='none' stroke='%23123' stroke-width='4'/%3E%3C/svg%3E";
 const ahuData = d => ({ ok: true, day: d, workDay: D, units: AHU_UNITS, rec: AHU[d] || null, wx: { weather: '맑음', tmin: 4, tmax: 13.5, humidity: 45 }, signs: { boss: { name: '홍길동', img: SIGN_IMG }, part: null } });
-const attData = d => ({ ok: true, date: d, today: D, months: [D.slice(0, 7)], ju: Array(30).fill(1), upBy: ME.name, upAt: D + ' 08:00:00', canFix: true, canBoss: true,
+const attData = d => ({ ok: true, date: d, today: D, months: [D.slice(0, 7)], ju: Array(30).fill(1), upBy: ME.name, upAt: D + ' 08:00:00', canFix: true, canBoss: true, canHol: true,
   people: [{ sec: '전기', role: '소장', name: ME.name, v: '', raw: '', fix: null, hol: '' },
     { sec: '기계', role: '기사', name: '김철수', v: AT.fix ? AT.fix.v : '', raw: '', fix: AT.fix ? { by: ME.name, at: D + ' 09:00:00' } : null, hol: AT.hol || '' }] });
 const FE = [], CHK = { exists: false };
@@ -40,7 +40,7 @@ const ehData = () => ({ ok: true, floor: '1F', floors: EH_F.map(f => ({ code: f,
 const STAFF = [{ staff_id: 'S001', name: '홍길동', part: '전방파트', role: '소장' }, { staff_id: 'S002', name: '김철수', part: '기건파트', role: '직원' }];
 const RISK = [{ words: '(기본)', risk: '손 다침', kind: '베임', p: 1, s: 2, fixes: [{ t: '보호장갑', on: true }] },
   { words: '분전반, 배선', risk: '감전', kind: '감전', p: 2, s: 3, fixes: [{ t: '전원 차단', on: true }] }];
-const RW = [], WD = [], WN = [], WR = [], HJ = []; let WF = 0;
+const RW = [], WD = [], WN = [], WR = [], HJ = [], MT = {}; let WF = 0;
 const CSITE = { id: 'WS-CS-1', name: '5F 리모와', work: '인테리어', co: 'A사' }, CS = {};
 const feData = () => ({ ok: true, items: FE, execUrl: '', label: { w: 50, h: 50, dpi: 203 } });
 const RPC = {
@@ -145,7 +145,7 @@ const RPC = {
   ws_dr_list: () => ({ ok: true, list: WR.slice() }),
   ws_dr_save: a => {
     const d = a.p_d, old = WR.find(x => x.id === d.id), item = { id: d.id || 'WS-WR-' + (WR.length + 1), day: d.day, note: d.note,
-      pics: d.pics.map(x => x.file ? { id: 'F' + (++WF), src: x.file.url } : old.pics.find(y => y.id === x.id)).filter(Boolean), by: ME.name, at: '11/28 22:00' };
+      pics: d.pics.map(x => x.file ? { id: 'F' + (++WF), src: x.file.url } : old.pics.find(y => y.id === x.id)).filter(Boolean), cold: (d.cold || []).map(x => x.file ? { id: 'F' + (++WF), src: x.file.url } : old.cold.find(y => y.id === x.id)).filter(Boolean), by: ME.name, at: '11/28 22:00' };
     if (old) WR[WR.indexOf(old)] = item; else WR.push(item); return { ok: true, item };
   },
   ws_dr_delete: a => { WR.splice(WR.findIndex(x => x.id === a.p_id), 1); return { ok: true }; },
@@ -155,6 +155,12 @@ const RPC = {
     const item = { id: d.id || 'WS-HJ-' + (HJ.length + 1), day: d.day, due: new Date(Date.parse(d.day) + 10 * 864e5).toISOString().slice(0, 10), items: d.items.map((x, i) => ({ k: x.k, n: x.n, t: x.t, photo: one(x.photo, old && old.items.find(y => y.k === x.k) && old.items.find(y => y.k === x.k).photo) })),
       signSite: one(d.signSite, old && old.signSite), signFm: one(d.signFm, old && old.signFm), by: ME.name, at: '11/25 10:00' };
     if (old) HJ[HJ.indexOf(old)] = item; else HJ.push(item); return { ok: true, item };
+  },
+  ws_mt_get: a => ({ ok: true, ym: a.p_ym, saved: !!MT[a.p_kind + a.p_ym], stores: JSON.parse(JSON.stringify(MT[a.p_kind + a.p_ym] || [])) }),
+  ws_mt_save: a => {
+    const d = a.p_d, f = p => p && p.file ? { id: 'f' + p.file.path, src: p.file.url } : p;
+    MT[d.kind + d.ym] = d.stores.map(s => Object.assign({}, s, { sign: f(s.sign), meters: s.meters.map(m => Object.assign({}, m, { photo: f(m.photo) })) }));
+    return RPC.ws_mt_get({ p_kind: d.kind, p_ym: d.ym });
   },
   ws_hj_delete: a => { HJ.splice(HJ.findIndex(x => x.id === a.p_id), 1); return { ok: true }; },
   /* 3-6 환경설정 */
@@ -229,6 +235,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
       const good = /^DRIVE/.test(u.searchParams.get('id'));
       return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(good ? { ok: true, name: 'a.pdf', b64: Buffer.from('%PDF-1.4 drive').toString('base64') } : { ok: false, error: '볼 수 없는 파일입니다' }) });
     }
+    if (u.searchParams.get('api') === 'air') return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, station: '송파구', at: '13:00', pm10: { now: '31', grade: '보통', am: '보통', pm: '좋음' }, pm25: { now: '23', grade: '보통', am: '한때나쁨', pm: '좋음' }, o3: { now: '0.001', grade: '좋음', am: '보통', pm: '보통' } }) });
     WX_ASKED = u.searchParams.get('api') + ' ' + u.searchParams.get('day');   // ?api=logac = 날씨 빠진 날 채우기만 (기다리지 않음)
     r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, day: u.searchParams.get('day') }) });
   });
@@ -325,6 +332,17 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   const lsg = await p.locator('#lgSheet .lgsign td').evaluateAll(t => t.map(x => { const i = x.querySelector('img'); return i ? i.alt : ''; }).join(','));
   ok(lsg === ',,홍길동 서명,홍길동 서명', '14-3) 일지 서명란: 서버가 고른 서명 그림 (부소장·소장 칸) ' + lsg);
   await p.locator('#lgSheet .lghead').screenshot({ path: path.join(__dirname, 'shot_sb_log_sign.png') });
+  await p.locator('.lgair table').waitFor();
+  const aq = await p.evaluate(() => [S.lg.f['미세먼지'], S.lg.f['미세먼지등급'], document.querySelector('.lgair table').innerText.replace(/\s+/g, ' ')]);
+  ok(aq[0] === '31' && aq[1] === '보통' && /송파구 31 보통 좋음/.test(aq[2]), 'AQ1) 대기환경정보 상자 + 빈 미세먼지 칸에 값·등급 넣음 ' + JSON.stringify(aq));
+  await p.locator('#lgSheet .lghead').screenshot({ path: path.join(__dirname, 'shot_sb_log_air.png') });
+  await p.click('.lgairt button:has-text("초미세먼지")');
+  ok(/23 한때나쁨 좋음/.test(await p.locator('.lgair table').innerText().then(t => t.replace(/\s+/g, ' '))), 'AQ2) 초미세먼지 탭');
+  const cl = await p.locator('.lgair .lgt td').evaluateAll(a => a.map(x => getComputedStyle(x).color));
+  ok(cl[2] === 'rgb(192, 38, 26)' && cl[3] === 'rgb(31, 95, 168)' && cl[1] !== cl[2] && cl[1] !== cl[3], 'AQ2b) 글자색: 나쁨 빨강 · 좋음 파랑 · 보통 검정 ' + cl.join(' / '));
+  await p.click('.lgairt button:has-text("황사")');
+  ok(/황사 값은 네이버 날씨에 없습니다/.test(await p.locator('.lgair').innerText()), 'AQ3) 황사 탭은 값 없음 안내');
+  await p.click('.lgairt button >> text="미세먼지"');
   await p.fill('input.lgin[data-k="전기"]', '1234');
   const n15 = count('ws_log_save_pdf'); await p.click('#lgSave');
   ok(await called('ws_log_save_pdf', n15) && await toast('저장하고 PDF도 만들었습니다'), '15) 일지 저장 = 저장 + PDF 한 번에 (결정 176)');
@@ -431,6 +449,28 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   const r2 = await q.evaluate(([png, jpg]) => FM_CHECK.submit('abcdefghjkmn', { photo: jpg, signA: png, signB: png, state: '이상없음', overwrite: false }), [png, jpg]);
   ok(r2.ok === false && r2.exists === true && UPLOADS.length === n1, '33) 이번 달 이미 있으면 올리기 전에 물음 (버킷에 안 남김)');
   await q.screenshot({ path: path.join(__dirname, 'shot_sb_check.png') });
+  // 결정 398: 상태 → 상태입력 → 서명, 빠진 것이 있으면 [전송하기] 꺼짐
+  const miss = () => q.locator('#miss').innerText();
+  ok(await q.locator('#send').isDisabled() && (await miss()) === '비어 있는 항목: 사진, 상태, 상태입력, 서명' && await q.locator('.seg button.on').count() === 0 && await q.locator('#stText').getAttribute('placeholder') === '외관.압력 이상없음' && /3\. 상태입력[\s\S]*「외관\.압력 이상없음」[\s\S]*서명/.test(await q.locator('.main').innerText()), '33-2) 처음: 상태 안 골라짐 · 회색 미리 문구 · 안내 · 빠진 4가지 표시');
+  await q.evaluate(j => { S.photo = j; renderShot(); update(); }, jpg);
+  await q.click('#sBad');
+  ok(await q.locator('#stText').getAttribute('placeholder') === '이상 내용을 적어 주세요', '33-3) 이상 있음 → 안내·미리 문구가 「이상 내용」');
+  await q.click('#sOk'); await q.fill('#stText', '   ');
+  ok((await miss()) === '비어 있는 항목: 상태입력, 서명', '33-4) 빈칸만 적으면 상태입력은 아직 빈 것');
+  await q.fill('#stText', '외관.압력 이상없음');
+  ok((await miss()) === '비어 있는 항목: 서명' && await q.locator('#send').isDisabled(), '33-5) 서명만 빠지면 서명만 표시');
+  await q.locator('#padS').scrollIntoViewIfNeeded();
+  await q.locator('#padS').evaluate(e => e.scrollIntoView({ block: 'center' }));
+  const bx = await q.locator('#padS canvas.i').boundingBox();
+  await q.mouse.move(bx.x + 30, bx.y + 60); await q.mouse.down();
+  for (let k = 0; k < 20; k++) await q.mouse.move(bx.x + 30 + k * 10, bx.y + 50 + (k % 2) * 25);
+  await q.mouse.up();
+  ok(await q.locator('#send').isEnabled() && (await miss()) === '', '33-6) 서명까지 하면 [전송하기] 켜짐');
+  CHK.exists = false; await q.evaluate(() => { S.init.exists = false; });
+  const n2 = UPLOADS.length, c2 = CALLS.filter(x => x.fn === 'ws_check_submit').length;
+  await q.click('#send'); await q.waitForSelector('text=보냈습니다');
+  const sent = last('ws_check_submit').a;
+  ok(CALLS.filter(x => x.fn === 'ws_check_submit').length === c2 + 1 && sent.p_d.text === '외관.압력 이상없음' && UPLOADS.length === n2 + 2 && Object.keys(sent.p_files).sort().join() === 'name,photo', '33-7) 전송: 상태입력 글자 + 사진·서명 2개만 올림');
 
   // ── 전열필증 (3-5) ──
   await p.setViewportSize({ width: 1280, height: 900 });
@@ -610,7 +650,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(WN.length === 0 && count('ws_dn_delete') === 1, 'W13) 이 작업 삭제 (되묻기 뒤) · 사진 크게 보기 열고 닫기');
   // ── 야간 식당가 점검 탭 (결정 358) ──
   await p.click('.seg >> text="야간 식당가 점검"'); await p.waitForFunction(() => S.wh.tab === 'r' && S.wh.r.list);
-  const xrs = p.locator('.whf .whsec');
+  const xrs = p.locator('.whf .whsec').first();
   ok(await xrs.locator('.whpc').count() === 2 && (await xrs.locator('.whpc h4').allInnerTexts()).join() === '사진 1,사진 2' && /2 \/ 30/.test(await xrs.locator('.whadd').innerText()) &&
     await p.locator('.whf input[placeholder="매장명 입력"]').count() === 0 && !/가스누설경보기|주방전경|매장 추가/.test(await p.locator('.whf').innerText()), 'WR1) 식당가 탭: 사진 1·2 두 칸 + ＋(2 / 30) · 매장명·가스누설경보기·주방전경·매장 추가 없음');
   ok(await xrs.locator('.whbs input[multiple]').count() === 2 && await xrs.locator('.dfph input[multiple]').count() === 0, 'WR2) [파일]은 여러 장 고르기 · [카메라]는 한 장');
@@ -630,9 +670,21 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.screenshot({ path: path.join(__dirname, 'shot_sb_wh_rest.png'), fullPage: true });
   const xru = UPLOADS.length; await p.click('#whBar .btn.pri'); await p.waitForFunction(() => !S.wh.r.busy && S.wh.r.list.length === 1);
   const xra = last('ws_dr_save').a.p_d;
+  ok(Array.isArray(xra.cold) && xra.cold.length === 0, 'WR9a) 냉동창고 판넬 칸이 비어도 저장됨');
   ok(xra.pics.length === 8 && UPLOADS.length - xru === 8 && xra.note === '3층 경보기 점검등 꺼짐' && /사진 8장/.test(await p.locator('.whrow').first().innerText()), 'WR9) 저장: 빈 칸 빼고 8장 올림 · 목록 「사진 8장」');
   await p.locator('.whrow').click(); await p.waitForFunction(() => S.wh.r.f.id); await p.click('.whdel'); await p.waitForFunction(() => !S.wh.r.f.id);
   ok(WR.length === 0, 'WR10) 식당가 점검 삭제');
+  ok(await p.locator('.whf .whsec').count() === 2 && /5층 냉동창고 판넬/.test(await p.locator('.whf .whsec').nth(1).innerText()) && await p.locator('.whf .whsec').nth(1).locator('input[multiple]').count() === 2, 'WR12) 식당가 사진 아래 5층 냉동창고 판넬 칸 (2칸 · 파일 여러 장)');
+  await p.locator('.whf .whsec').nth(1).locator('.whbs input').first().setInputFiles(['c1', 'c2', 'c3'].map(n => xjf('r' + n)));
+  await p.waitForFunction(() => S.wh.r.f.cold.length === 3);
+  ok(await p.evaluate(() => { const t = whPages('r'); return t.split('class="pg"').length === 2 && t.includes('5층 냉동창고 판넬'); }), 'WR13) 인쇄: 판넬 사진 제목으로 따로');
+  await p.screenshot({ path: path.join(__dirname, 'shot_sb_wh_rest.png'), fullPage: true });
+  await p.evaluate(() => whSave()); await p.waitForFunction(() => !S.wh.r.busy && !S.wh.r.dirty);
+  ok(last('ws_dr_save').a.p_d.cold.length === 3 && last('ws_dr_save').a.p_d.cold.every(x => x.file) && last('ws_dr_save').a.p_d.pics.length === 0, 'WR14) 판넬 사진만으로 저장 · 올림');
+  await p.evaluate(() => whTab('d')); await p.evaluate(() => { S.wh.d.f = whNew('d'); S.wh.d.dirty = false; render(); });
+  for (const x of ['4F', '3F', '5F', '5F']) await p.click('.whf .rwfl >> text="' + x + '"');
+  ok(await p.evaluate(() => S.wh.d.f.floor) === '3F, 4F' && await p.locator('.whf .rwfl.on').count() === 2, 'WR15) 작업위치 여러 개 · 층 순서 · 다시 누르면 빠짐');
+  await p.evaluate(() => { S.wh.d.f = whNew('d'); S.wh.d.dirty = false; whTab('r'); });
   const xrv = p.viewportSize(); await p.setViewportSize({ width: 375, height: 800 });
   ok(await p.evaluate(() => { const t = [...document.querySelectorAll('.cltabs [role=tab]')]; return t.every(b => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().height < 60); }), 'WR11) 휴대폰: 탭 3개 글자가 넘치지 않음');
   await p.locator('.cltabs').screenshot({ path: path.join(__dirname, 'shot_sb_wh_tabs_m.png') });
@@ -654,6 +706,54 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   const xrr = await p.evaluate(() => window.XR);
   ok(xrr.f === "2026-11-22" && xrr.t === "2026-11-28" && xrr.n.join() === "X2" && xrr.ps.length === 2, 'W18) 주간보고: 기준일 주(일~토)·고른 파트의 작업만 엑셀 만들기에 넘김');
   WD.length = 0;
+  // ── 계량기 검침 (결정 414) ──
+  await p.evaluate(() => go('inspect'));
+  const mrows = await p.locator('.wrap.list .row').allInnerTexts(), mi = mrows.findIndex(x => /열화상/.test(x));
+  ok(/계량기 검침/.test(mrows[mi + 1]), 'M1) 점검: 「계량기 검침」이 열화상 바로 아래');
+  await p.evaluate(() => openMeter()); await p.locator('.wrap.list .row').first().click(); await p.waitForFunction(() => S.view === 'mt' && S.mt.stores);
+  await p.fill('.mtn input', '예시매장'); await p.click('.mts .mtadd');
+  ok(await p.locator('.mtc').count() === 2 && await p.locator('.mtf').count() === 0, 'M2) 전기: 계량기 추가 · 서명 칸 없음');
+  await p.locator('.mtc').first().locator('input[type=file]').first().setInputFiles([xjf('h1')]);
+  await p.locator('#mtv').fill('12512'); await p.click('.dialog .btn.pri');
+  const mu = UPLOADS.length;
+  await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => S.mt.saved && !S.mt.dirty);
+  const ms = last('ws_mt_save').a.p_d;
+  ok(UPLOADS.length === mu + 1 && ms.stores[0].meters[0].v === '12512' && ms.stores[0].meters[0].photo.file, 'M3) 전기: 사진 올리고 저장');
+  const xw = await p.evaluate(async () => { let out; window.XLSX = { utils: { book_new: () => ({}), aoa_to_sheet: a => ({ a }), book_append_sheet: (w, s) => { w.a = s.a; } }, writeFile: (w, n) => { out = { a: w.a, n }; } }; await mtExcel(); delete window.XLSX; return out; });
+  ok(/^전기검침_\d{4}-\d\d\.xlsx$/.test(xw.n) && JSON.stringify(xw.a) === JSON.stringify([['매장명', '검침값'], ['예시매장', 12512], ['예시매장', '']]), 'M4) 전기 엑셀 = 매장명·검침값');
+  await p.evaluate(() => openMt('water')); await p.waitForFunction(() => S.mt.kind === 'water' && S.mt.stores);
+  await p.fill('.mtn input', '예시매장');
+  for (let i = 0; i < 3; i++) await p.locator('.mtc').nth(i).locator('input.mtv[data-f=v]').fill(String(100 + i));
+  const wu = UPLOADS.length;
+  await p.locator('.mtc').first().locator('input[type=file]').first().setInputFiles([xjf('h2')]); await p.click('.dialog .btn.pri');
+  await p.click('.mtf .btn');
+  const mbx = await p.locator('#mtsp canvas.i').boundingBox();
+  await p.mouse.move(mbx.x + 10, mbx.y + 20); await p.mouse.down(); for (let i = 0; i < 14; i++) await p.mouse.move(mbx.x + 10 + i * 15, mbx.y + (i % 2 ? 90 : 20)); await p.mouse.up();
+  await p.click('.dialog .btn.pri');
+  await p.screenshot({ path: path.join(__dirname, 'shot_sb_meter.png'), fullPage: true });
+  await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => S.mt.saved && !S.mt.dirty);
+  const mw = last('ws_mt_save').a.p_d.stores[0];
+  ok(UPLOADS.length === wu + 1 && await p.locator('#mtsn').count() === 0 && !mw.signer && mw.sign.file && mw.meters.map(m => m.t).join() === '냉수,온수,환수' && mw.meters.every(m => m.photo === null), 'M5) 수도: 서명만 올리고 사진은 안 보냄');
+  const mpg = await p.evaluate(() => mtPages());
+  ok(/수도계량기 검침표/.test(mpg) && /<img src=/.test(mpg), 'M6) 수도 검침표에 서명 그림');
+  ok(await p.locator('.mtl tr').count() === 2 && await p.locator('.mtc').count() === 0 && await p.locator('.mtl .mtno').count() === 0, 'M10) 저장하면 목록으로 보임');
+  await p.click('.mtl button'); ok(await p.locator('.mtc').count() === 3, 'M11) 목록에서 매장을 누르면 수정 화면');
+  await p.locator('.mtc').first().locator('input.mtv[data-f=v]').fill('999');
+  ok(await p.evaluate(() => !S.mt.stores[0].sign && S.mt.dirty), 'M7) 값을 고치면 서명을 다시 받음');
+  await p.click('.mts .mtadd'); await p.click('text=+ 매장 추가'); await p.locator('.mtn input').nth(1).fill('남길매장');
+  await p.locator('.mtdel').first().click(); await p.waitForFunction(() => !S.mt.busy && S.mt.stores.length === 1);
+  const md = last('ws_mt_save').a.p_d;
+  ok(md.removed.length === 1 && md.stores.length === 0 && await p.evaluate(() => S.mt.stores[0].name === '남길매장' && S.mt.dirty), 'M8) 매장 삭제: 바로 저장 · 다른 매장의 저장 안 한 입력은 그대로');
+  await p.evaluate(() => {
+    S.mt.stores = [1, 19].map(n => Object.assign(mtStore('water'), { k: 'w' + String(n).padStart(2, '0'), name: n === 1 ? '직원식당' : '미용실' })); S.mt.stores[0].meters[0].v = '116873'; S.mt.zone = 0; render();
+  });
+  const z1 = await p.locator('.mtn').allInnerTexts(); await p.locator('.mtz .btn').nth(1).click();
+  const z2 = await p.locator('.mtn').allInnerTexts(), pg = await p.evaluate(() => mtPages());
+  ok(z1.join() === 'B3F' && z2.join() === '3F' && (pg.match(/class="pg"/g) || []).length === 2 && /백 검침 1구역 \(B3F ~ 2F\)/.test(pg) && /116,873/.test(pg), 'M9) 수도: 구역 나눠 보기 · 층 · 검침표 구역별 2쪽');
+  await p.evaluate(() => { S.mt.dirty = false; S.mt.saved = false; S.mt.ch = {}; S.mt.list = false; render(); });
+  await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => S.mt.list && !S.mt.busy);
+  ok(last('ws_mt_save').a.p_d.stores.length === 0 && await p.evaluate(() => S.mt.saved && S.mt.list), 'M12) 아무것도 안 넣어도 저장');
+  await p.evaluate(() => { S.mt.dirty = false; go('inspect'); });
   // ── 하자점검 (결정 266) ──
   await p.evaluate(() => go('inspect'));
   ok(/매장 하자 점검/.test(await p.locator('.wrap.list .row').last().innerText()), 'H0) 점검 그룹 맨 아래에 「매장 하자 점검」');

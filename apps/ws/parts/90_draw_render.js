@@ -33,6 +33,8 @@ function render() {
   else if (S.view === 'rw') html = renderRw();
   else if (S.view === 'wh') html = renderWh();
   else if (S.view === 'df') html = renderDf();
+  else if (S.view === 'meter') html = renderMeter();
+  else if (S.view === 'mt') html = renderMt();
   else if (S.view === 'status') html = renderStatus();
   else if (S.view === 'floor') html = S.st ? renderFloor() : renderStatus();
   else if (S.view === 'set' && isBoss()) html = renderSet();

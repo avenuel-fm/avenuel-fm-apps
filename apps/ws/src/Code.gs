@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.26.83', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.26.97', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -336,7 +336,7 @@ function adminStaff(token) {
   bossOnly_(token);
   return { ok: true, staff: staffOut_(), toastSec: toastSec_() };
 }
-const MENU_KEYS_ = ['docs', 'inspect', 'spec', 'map', 'cad', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.cs', 'inspect.defect'];   // 메인 메뉴 켜기·끄기 (결정 148) — 설정 시트 「메인메뉴끄기」
+const MENU_KEYS_ = ['docs', 'inspect', 'spec', 'map', 'cad', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.meter', 'inspect.cs', 'inspect.defect'];   // 메인 메뉴 켜기·끄기 (결정 148) — 설정 시트 「메인메뉴끄기」
 function menuOff_() { return String(setting_('메인메뉴끄기') || '').split(',').filter(function (k) { return MENU_KEYS_.indexOf(k) !== -1; }); }
 function adminSetMenu(token, off) {
   const me = bossOnly_(token);
@@ -476,6 +476,8 @@ function api_(p) {
       const day = logDay_(p.day);
       if (sbLive_()) logWeatherMaybe_(day, p.wx === '1');   // 예약이 빠진 날: Supabase 화면이 일지를 열 때 날씨 채움 (구글 판 logGet 과 같음). wx=1 = 공조기 화면: 오후 1시 전에도, 날씨만
       out = { ok: true, day: day };   // 가동시간은 Supabase ws_log_ac 로 옮김 (결정 192) — 이 통로는 날씨 채우기만
+    } else if (p.api === 'air') {
+      out = air_();   // 종합업무일지 대기환경정보 상자 — 공개 날씨 값뿐이라 키 없이
     } else if (p.api === 'caddrive') {
       // CAD 변환 도면(DXF) 드라이브 사본: ws-files 의 cad/YYYY-MM/<32자>.dxf 만 → 시설팀 통합업무/20_업무지원/CAD변환파일/YYYY-MM
       out = cadDrive_(p.path, p.name);
@@ -1139,6 +1141,29 @@ function logData_(day) {
   };
 }
 
+/* 대기환경정보 상자 (결정 404): 네이버 날씨 대기 화면 안 JSON(airNow · airWeeklyFcast)을 글자로 찾음. 황사 값은 그 화면에 없음. 30분 기억, 못 읽으면 ok:false */
+function airParse_(html, ymd) {
+  const now = /"airNow":(\{[^{}]*\})/.exec(html);
+  if (!now) return { ok: false, error: '네이버 대기 자료를 읽지 못했습니다' };
+  const n = JSON.parse(now[1]), at = String(n.fcastYmdt || ''), wk = html.slice(Math.max(0, html.indexOf('airWeeklyFcast~~')));
+  const day = function (key) {
+    const m = new RegExp('"' + key + '":\\{"am":(\\[[^\\]]*\\]),"pm":(\\[[^\\]]*\\])').exec(wk);
+    return [1, 2].map(function (i) { const x = m && JSON.parse(m[i]).filter(function (r) { return r.aplYmd === ymd; })[0]; return x ? String(x.legend || '') : ''; });
+  };
+  const row = function (val, legend, key) { const d = day(key); return { now: val == null ? '' : String(val), grade: String(legend || ''), am: d[0], pm: d[1] }; };
+  return { ok: true, station: String(n.stationName || ''), at: at.length >= 12 ? at.slice(8, 10) + ':' + at.slice(10, 12) : '',
+    pm10: row(n.stationPm10, n.stationPm10Legend, 'pm10'), pm25: row(n.stationPm25, n.stationPm25Legend, 'pm25'), o3: row(n.stationO3, n.stationO3Legend, 'o3') };
+}
+function air_() {
+  const ymd = Utilities.formatDate(new Date(), TZ, 'yyyyMMdd'), cache = CacheService.getScriptCache(), key = 'air_' + ymd, hit = cache.get(key);
+  if (hit) return JSON.parse(hit);
+  const r = UrlFetchApp.fetch('https://weather.naver.com/air/' + LOG_WX_REGION, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+  const o = airParse_(r.getResponseCode() === 200 ? r.getContentText() : '', ymd);
+  if (o.ok) cache.put(key, JSON.stringify(o), 1800);
+  return o;
+}
+function logAir(token) { auth_(token); return air_(); }
+
 /** 불러오기 — 로그인한 직원 모두 (사용자 11-13) */
 function logGet(token, day) {
   auth_(token);
@@ -1361,13 +1386,17 @@ function atBoss_(me, rows) {
   if (['소장', '부소장'].indexOf(me['역할']) !== -1) return true;
   return rows.some(function (p) { return p.name === me['이름'] && AT_BOSS.indexOf(p.role) !== -1; });
 }
+/** 상태 고치기·기본 휴일: 대표 3명 + 그 달 엑셀 파트장 (사용자 12-03). 엑셀 올리기·로그인 판단은 atBoss_ 그대로 */
+function atLead_(me, rows) {
+  return atBoss_(me, rows) || rows.some(function (p) { return p.name === me['이름'] && String(p.role || '').indexOf('파트장') !== -1; });
+}
 /** 파트 바꾸기·직원 삭제: 대표 3명 + 그 달 엑셀 관리파트 인원 (사용자 11-26) */
 function atStaffBoss_(me, rows) {
   return atBoss_(me, rows) || rows.some(function (p) { return p.name === me['이름'] && String(p.sec || '').indexOf('관') === 0; });
 }
 /** 그날 고치기: 대표 3명 + 그날이나 전날 야간 근무자 (야간은 아침 8시 30분에 끝나 다음 날 아침 게시판도 그 사람이 맞춤) */
 function atCanFix_(me, date, rows, fixes, hol) {
-  if (atBoss_(me, rows)) return true;
+  if (atLead_(me, rows)) return true;
   const prev = new Date(Date.parse(date + 'T00:00:00Z') - DAY_MS).toISOString().slice(0, 10);
   const mine = rows.filter(function (p) { return p.name === me['이름']; })[0];
   if (!mine) return false;
@@ -1436,7 +1465,7 @@ function attGet(token, date) {
   return {
     ok: true, date: d, today: workDay_(Date.now()), months: months, ju: rows.length ? ju : [],
     upBy: rows.length ? rows[0].by : '', upAt: rows.length ? rows[0].at : '',
-    canFix: rows.length ? atCanFix_(me, d, rows, fixes, hol) : false, canBoss: atBoss_(me, rows), canStaff: atStaffBoss_(me, rows),
+    canFix: rows.length ? atCanFix_(me, d, rows, fixes, hol) : false, canBoss: atBoss_(me, rows), canHol: atLead_(me, rows), canStaff: atStaffBoss_(me, rows),
     people: rows.map(function (p) {
       const f = p.name ? fixes[d + '|' + p.name] : null;
       return { sec: p.sec, role: p.role, name: p.name, v: p.name ? atValue_(p, d, fixes, hol) : '', raw: String(p.days[Number(d.slice(8, 10)) - 1] || ''),
@@ -1490,7 +1519,7 @@ function attFix(token, date, name, value) {
   const ym = date.slice(0, 7), rows = atMonthRows_(ym), fixes = atFixes_(ym), hol = atHolidays_();
   const p = rows.filter(function (x) { return x.name && x.name === name; })[0];
   if (!p) return { ok: false, error: '그 달 근무표에 없는 이름입니다' };
-  if (!atCanFix_(me, date, rows, fixes, hol)) return { ok: false, error: '소장·부소장·총무·그날 야간 근무자만 고칠 수 있습니다' };
+  if (!atCanFix_(me, date, rows, fixes, hol)) return { ok: false, error: '소장·부소장·총무·파트장·그날 야간 근무자만 고칠 수 있습니다' };
   appendRow_('근무변경', { '날짜': date, '이름': name, '원래값': atValue_(p, date, fixes, hol), '바꾼값': value, '바꾼사람': me['이름'], '바꾼시각': now_(), '삭제여부': '' });
   atChanged_();
   log_(me['이름'], '출근현황 고침', date, name + ' → ' + (value || '출근'));
@@ -1502,7 +1531,7 @@ function attHoliday(token, name, days, date) {
   const me = auth_(token);
   atTabs_();
   const ym = String(date || workDay_(Date.now())).slice(0, 7), rows = atMonthRows_(ym);
-  if (!atBoss_(me, rows)) return { ok: false, error: '기본 휴일은 소장·부소장·총무만 정할 수 있습니다' };
+  if (!atLead_(me, rows)) return { ok: false, error: '기본 휴일은 소장·부소장·총무·파트장만 정할 수 있습니다' };
   if (!rows.some(function (p) { return p.name && p.name === name; })) return { ok: false, error: '그 달 근무표에 없는 이름입니다' };
   const list = (Array.isArray(days) ? days : []).filter(function (w, i, a) { return WEEK_KO.indexOf(w) !== -1 && a.indexOf(w) === i; })
     .sort(function (a, b) { return WEEK_KO.indexOf(a) - WEEK_KO.indexOf(b); }).join(',');
@@ -2453,8 +2482,9 @@ function checkSubmit(qr, d) {
   const signB = parseDataUrl_(d.signB, 'image/png', 200, 300000);
   const missing = [];
   if (!photo) missing.push('압력계 사진');
-  if (!signA) missing.push(state === STATE_BAD ? '이상 내용 칸' : '외관·압력 이상무 칸');
-  if (!signB) missing.push('이름 칸');
+  const text = String(d.text || '').trim().slice(0, 60);   // 결정 398: 상태입력 글자 (문구 손글씨 대신)
+  if (!signA && !text) missing.push('상태입력');
+  if (!signB) missing.push('서명');
   if (missing.length) return { ok: false, error: missing.join(', ') + '이(가) 비어 있습니다.' };
 
   const lock = LockService.getScriptLock();
@@ -2470,9 +2500,9 @@ function checkSubmit(qr, d) {
 
     const folder = monthFolder_(ym);
     const base = Utilities.formatDate(now, TZ, 'yyyy-MM-dd') + '_소화기점검-' + safeName_(f.name);
-    const desc = f.floor + ' · ' + f.store + ' · ' + f.name + ' · ' + ym + ' · ' + state;
+    const desc = f.floor + ' · ' + f.store + ' · ' + f.name + ' · ' + ym + ' · ' + state + (text ? ' · ' + text : '');
     const pId = saveBlob_(folder, photo, base + '_001.jpg', desc);
-    const aId = saveBlob_(folder, signA, base + '_002.png', desc + ' · 문구 손글씨');
+    const aId = signA ? saveBlob_(folder, signA, base + '_002.png', desc + ' · 문구 손글씨') : '';
     const bId = saveBlob_(folder, signB, base + '_003.png', desc + ' · 이름 손글씨');
     const at = now_();
     const row = {

@@ -141,6 +141,7 @@
     equipKwGet: (token) => rpc('ws_equip_kw_get', { p_token: token }),
     equipKwSave: (token, d) => rpc('ws_equip_kw_save', { p_token: token, p_d: d || {} }),
     equipHoursGet: (token, kind) => rpc('ws_equip_hours_get', { p_token: token, p_kind: kind }),
+    async logAir() { return (await fetch(C.WS_GAS_URL + '?api=air')).json(); },   // 일지 대기환경정보: 구글 웹앱이 네이버 날씨에서 읽음
     equipHoursSave: (token, kind, rows) => rpc('ws_equip_hours_save', { p_token: token, p_kind: kind, p_rows: rows || [] }),
     // 오늘 날씨가 비었으면 구글 웹앱이 네이버에서 읽어 일지에 넣게 한 뒤 다시 받음 (실패해도 화면은 그대로)
     async ahuGet(token, day) {
@@ -176,6 +177,8 @@
     feList: async token => fePage(await rpc('ws_fe_list', { p_token: token })),
     feAdd: async (token, d) => fePage(await rpc('ws_fe_add', { p_token: token, p_d: d || {} })),
     feDelete: async (token, ids) => fePage(await rpc('ws_fe_delete', { p_token: token, p_ids: ids || [] })),
+    fePopupAdd: async (token, d) => fePage(await rpc('ws_fe_popup_add', { p_token: token, p_d: d || {} })),
+    fePeriod: async (token, store, from, to) => fePage(await rpc('ws_fe_period', { p_token: token, p_store: store, p_from: from, p_to: to })),
     labelSave: (token, w, h) => rpc('ws_label_save', { p_token: token, p_w: Number(w), p_h: Number(h) }),
     feStatus: (token, ym) => rpc('ws_fe_status', { p_token: token, p_ym: ym || '' }),
     feDetail: (token, id) => rpc('ws_fe_detail', { p_token: token, p_check_id: String(id || '') }),
@@ -251,7 +254,7 @@
     dnSave: async (token, d) => rpc('ws_dn_save', { p_token: token, p_d: Object.assign({}, d, { photos: await dwPics(d.photos), fire: await dwPics(d.fire), pledge: await dwPics(d.pledge), rest: Array.isArray(d.rest) ? await dwRest(d.rest) : undefined }) }),   // rest 안 보내면 서버가 옛 식당가 칸 그대로 (결정 358)
     dnDelete: (token, id) => rpc('ws_dn_delete', { p_token: token, p_id: String(id || '') }),
     drList: (token, q, from, to) => rpc('ws_dr_list', { p_token: token, p_q: q || '', p_from: from || '', p_to: to || '' }),
-    drSave: async (token, d) => rpc('ws_dr_save', { p_token: token, p_d: Object.assign({}, d, { pics: await dwPics(d.pics) }) }),
+    drSave: async (token, d) => rpc('ws_dr_save', { p_token: token, p_d: Object.assign({}, d, { pics: await dwPics(d.pics), cold: await dwPics(d.cold) }) }),
     drDelete: (token, id) => rpc('ws_dr_delete', { p_token: token, p_id: String(id || '') }),
 
     /* ── 하자점검 (supabase/27_defect.sql): 사진·서명은 버킷 dw_photo/ 에 먼저 올리고 {file} 로 넘김 ── */
@@ -262,6 +265,18 @@
       return rpc('ws_hj_save', { p_token: token, p_d: { id: d.id, day: d.day, removed: d.removed || [], items, signSite: await one(d.signSite, 'png') } });
     },
     hjDelete: (token, id) => rpc('ws_hj_delete', { p_token: token, p_id: String(id || '') }),
+
+    /* ── 계량기 검침 (supabase/29_meter.sql): 전기 사진·수도 서명만 버킷 dw_photo/ 에 올림. 수도 사진은 화면에만 있음 ── */
+    mtGet: (token, kind, ym) => rpc('ws_mt_get', { p_token: token, p_kind: kind, p_ym: ym }),
+    async mtSave(token, d) {
+      const one = async (p, ext) => p && p.data ? { file: await upload('dw_photo', dataUrlToBlob(p.data), ext) } : p && p.id ? { id: p.id } : null;
+      const stores = [];
+      for (const s of d.stores || []) {
+        const meters = []; for (const m of s.meters) meters.push({ k: m.k, t: m.t, prev: m.prev, v: m.v, photo: d.kind === 'elec' ? await one(m.photo, 'jpg') : null });
+        stores.push({ k: s.k, name: s.name, signer: s.signer, sign: await one(s.sign, 'png'), meters });
+      }
+      return rpc('ws_mt_save', { p_token: token, p_d: { kind: d.kind, ym: d.ym, removed: d.removed || [], stores } });
+    },
 
     /* ── 3-6 환경설정 (supabase/08_settings.sql, 소장만). 위험성 목록은 시트 대신 여기서 고침 ── */
     adminStaff: token => rpc('ws_admin_staff', { p_token: token }),
