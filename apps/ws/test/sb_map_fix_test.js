@@ -188,7 +188,7 @@ const bbox = (f, id) => f.evaluate(id => { const el = currentStores.find(s => s.
   ok(cp4.length === 4 && Math.abs(cp4[0].x - 9420) < 0.6, '10-1) 한 번 더 누르면 처음 모양 ' + JSON.stringify(cp4[0]));
   await f.evaluate(() => cancelStoreEdit());
   // 11) 후방복도 두 개가 겹치면 하나로
-  const mkCor = async pts => { const id = await drawStore(f, pts); await f.evaluate(() => { currentEditType = 'utility'; document.querySelector('input[name="util-type-opt"][value="후방복도"]').click(); saveStoreEdit(); }); return id; };
+  const mkCor = async pts => { const id = await drawStore(f, pts); await f.evaluate(() => { setEditType('store'); document.getElementById('edit-corridor').click(); saveStoreEdit(); }); return id; };
   const r1 = await mkCor([{ x: 9800, y: 4600 }, { x: 9900, y: 4600 }, { x: 9900, y: 4680 }, { x: 9800, y: 4680 }]);
   const r2 = await mkCor([{ x: 9960, y: 4620 }, { x: 10060, y: 4620 }, { x: 10060, y: 4700 }, { x: 9960, y: 4700 }]);
   const cnt = () => f.evaluate(([a, b]) => getCustomStores(FLOORS[currentFloorIdx].code).filter(c => c.id === a || c.id === b).length, [r1, r2]);

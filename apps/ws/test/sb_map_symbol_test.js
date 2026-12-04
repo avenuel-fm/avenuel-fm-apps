@@ -92,7 +92,18 @@ const syms = f => f.evaluate(() => loadFloorSymbols('1F'));
   ok(bub === '1F소화전01', '7) 평소 심벌 클릭 → 이름 말풍선 「' + bub + '」');
 
   // 편집: 공기호흡기는 창 없이 이름 자동 · 비어 있는 가장 작은 번호
-  await f.evaluate(() => { startSymbolEditMode(); setSymbolType('air_respirator'); });
+  const n7 = (await syms(f)).length;
+  await f.evaluate(() => { startSymbolEditMode(); addSymbolAt(10700, 5450); });
+  ok((await syms(f)).length === n7 && await f.evaluate(() => !document.querySelector('.symbol-type-chip.active')), '7-1) 들어가면 고른 종류 없음 · 눌러도 안 놓임');
+  await f.evaluate(() => { setSymbolType('fire_hydrant'); setSymbolType('fire_hydrant'); addSymbolAt(10700, 5450); });
+  ok((await syms(f)).length === n7, '7-2) 고른 종류를 다시 누르면 해제');
+  await f.evaluate(() => { addSymbolAt(10750, 5450); setSymbolType('fire_hydrant'); addSymbolAt(10750, 5450); setSymbolType('fire_hydrant'); });
+  const d0 = (await syms(f)).slice(-1)[0];
+  await f.evaluate(id => document.querySelector(`.cad-symbol-node[data-id="${id}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })), d0.id);
+  const ring = await f.evaluate(() => document.querySelectorAll('.symbol-sel-ring').length);
+  await f.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' })));
+  ok(ring === 1 && (await syms(f)).length === n7 && !(await syms(f)).some(x => x.id === d0.id), '7-3) 심벌 클릭 → 선택 표시 · Del 로 삭제');
+  await f.evaluate(() => setSymbolType('air_respirator'));
   ok(await f.evaluate(() => getComputedStyle(document.querySelector('.cad-symbol-label')).display !== 'none'), '8) 편집 중에는 이름표 보임');
   await f.evaluate(() => addSymbolAt(10800, 5600));
   ok(await fl.locator('#symbol-place-dialog').count() === 0, '9) 공기호흡기는 위치 창 없이 바로 배치');
@@ -101,7 +112,7 @@ const syms = f => f.evaluate(() => loadFloorSymbols('1F'));
   let air = s.filter(x => x.type === 'air_respirator').map(x => x.name).sort();
   ok(air.join(',') === '1F공기호흡기01,1F공기호흡기02,1F공기호흡기03', '10) 비어 있던 01 먼저, 그다음 03 (' + air + ')');
   const a1 = s.find(x => x.name === '1F공기호흡기01');
-  await f.evaluate(id => document.querySelector(`.cad-symbol-node[data-id="${id}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })), a1.id);
+  await f.evaluate(id => { for (let i = 0; i < 2; i++) document.querySelector(`.cad-symbol-node[data-id="${id}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })); }, a1.id);
   ok(await fl.locator('#symbol-place-input').count() === 0 && (await fl.locator('#symbol-name-preview').textContent()) === '1F공기호흡기01' && await fl.locator('#symbol-place-del').count() === 1, '11) 편집 중 클릭 → 이름 보기 · 삭제 (위치 칸 없음)');
   await fl.locator('#symbol-place-del').click();
   await f.evaluate(() => addSymbolAt(10900, 5600));
@@ -137,13 +148,13 @@ const syms = f => f.evaluate(() => loadFloorSymbols('1F'));
 
   // 소화기 클릭 → 위치 고치기 · 삭제
   const c1 = (await syms(f)).find(x => x.name === '동측 계단 앞-소화기1');
-  await f.evaluate(id => document.querySelector(`.cad-symbol-node[data-id="${id}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })), c1.id);
+  await f.evaluate(id => { for (let i = 0; i < 2; i++) document.querySelector(`.cad-symbol-node[data-id="${id}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })); }, c1.id);
   ok((await fl.locator('#symbol-place-input').inputValue()) === '동측 계단 앞' && await fl.locator('#symbol-place-del').count() === 1, '16) 소화기 클릭 → 위치 창 (저장·삭제)');
   await fl.locator('#symbol-place-input').fill('서측 복도');
   await fl.locator('#symbol-place-ok').click();
   s = await syms(f);
   ok(s.find(x => x.id === c1.id).name === '서측 복도-소화기1', '17) 위치를 고치면 이름 「서측 복도-소화기1」');
-  await f.evaluate(id => document.querySelector(`.cad-symbol-node[data-id="${id}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })), c1.id);
+  await f.evaluate(id => { for (let i = 0; i < 2; i++) document.querySelector(`.cad-symbol-node[data-id="${id}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })); }, c1.id);
   await fl.locator('#symbol-place-del').click();
   ok(!(await syms(f)).some(x => x.id === c1.id), '18) 삭제');
   await shot(p, 'shot_sb_map_symbol_edit.png');
