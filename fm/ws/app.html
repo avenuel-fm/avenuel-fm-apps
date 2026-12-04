@@ -5603,7 +5603,7 @@ async function dfPdf(dl) {   // dl = 「PDF 내려받기」: PC·휴대폰에 �
 /* ── 점검 › 계량기 검침 (WS_계량기검침, 결정 414): 월말 검침. 전기 = 사진(저장) + 검침값 → 엑셀(매장명·검침값). 수도 = 냉수·온수·환수 전월·금월 + 매장 직원 서명 → PDF. 수도 사진은 보고 적는 용도라 보내지 않음 ── */
 const MT_KIND = { elec: '전기계량기 수검침', water: '수도계량기 수검침' };
 const MT_TYPES = ['냉수', '온수', '환수'];
-const MT_NAMES = ['일반', '비상'];   // 전기 계량기 기본 이름: 번갈아 (결정 428). 기본 이름이면 회색 글자
+const MT_NAMES = ['일반', '비상'];   // 전기 계량기 기본 이름: 번갈아 (결정 430). 기본 이름이면 회색 글자
 // 수도 매장 32곳(29_meter.sql ws_mt_preset_)의 층: 매장 번호 w01~w32 순서
 const MT_FLOOR = 'B3F B1F B1F 1F 1F 1F 1F 1F 1F 1F 1F 1F 1F 1F 2F 2F 2F 2F 3F 4F 4F 6F 6F 6F 6F 6F 6F 6F 6F 6F 6F 6F'.split(' ');
 const MT_ZONE = ['1구역 (B3F~2F)', '2구역 (3F~6F)'];
@@ -5636,7 +5636,7 @@ async function mtLoad(ym) {
   if (!r.ok) return toast(r.error || '불러오지 못했습니다');
   mtSet(r); g.list = r.saved; if (S.view === 'mt') { mtRestore(); render(); }
 }
-// 저장 전 입력(값·이름·서명, 사진 제외)을 휴대폰에 담아 둠 — 앱이 꺼져도 이어서 입력 (결정 428)
+// 저장 전 입력(값·이름·서명, 사진 제외)을 휴대폰에 담아 둠 — 앱이 꺼져도 이어서 입력 (결정 430)
 function mtDraftKey() { return 'ws_mt_draft_' + ((S.user && S.user.name) || '') + '_' + S.mt.kind + '_' + S.mt.ym; }
 function mtDraft() {
   const g = S.mt, L = (g.stores || []).filter(s => g.ch[s.k]).map(s => Object.assign({}, s, { meters: s.meters.map(m => Object.assign({}, m, { photo: null })) }));
@@ -5669,7 +5669,7 @@ function mtState() {
   return '입력 ' + n + '/' + all.length + (g.dirty ? ' · <b>저장 안 함</b>' : g.saved ? ' · 저장됨' : '');
 }
 function mtTouch(i) { const g = S.mt; g.ch[g.stores[i].k] = 1; g.dirty = true; g.pdfUrl = null; mtDraft(); const e = $('mtState'); if (e) e.innerHTML = mtState(); }
-// 수도: 서명할 때 있던 숫자를 고치면 서명을 지움. 비어 있던 칸을 나중에 채우는 것은 그대로 둠 (결정 426)
+// 수도: 서명할 때 있던 숫자를 고치면 서명을 지움. 비어 있던 칸을 나중에 채우는 것은 그대로 둠 (결정 428)
 function mtSnap(s) { const o = {}; s.meters.forEach(m => { if (m.prev !== '' || m.v !== '') o[m.k] = [m.t, m.prev, m.v]; }); return o; }
 function mtUnsign(i) {
   const s = S.mt.stores[i]; if (!s.sign) return;
@@ -5719,7 +5719,7 @@ function mtAskOk(i, j) {
   if (v !== m.v) { m.v = v; mtUnsign(i); mtTouch(i); }
   closeDialog(); render();
 }
-// 매장 카드 안 서명칸 (결정 426, 소화기 QR 점검의 서명칸 모양). 손을 뗄 때마다 담아 둠
+// 매장 카드 안 서명칸 (결정 428, 소화기 QR 점검의 서명칸 모양). 손을 뗄 때마다 담아 둠
 function mtSignBox(s, i) {
   return (s.sign ? '<div class="spad mtpad inked"><img src="' + h(s.sign.src) + '" alt="매장 서명"></div>' : '<div class="spad mtpad"><canvas class="g"></canvas><canvas class="i" aria-label="' + h(s.name || '매장 ' + (i + 1)) + ' 서명 칸"></canvas></div>') +
     '<div class="mtsa"><small role="status">칸 안에 손가락으로 서명해 주세요.</small><button class="btn sm" onclick="mtSignClear(' + i + ')">지우기</button></div>';
