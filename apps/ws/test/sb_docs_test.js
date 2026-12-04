@@ -736,6 +736,8 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(UPLOADS.length === wu + 1 && await p.locator('#mtsn').count() === 0 && !mw.signer && mw.sign.file && mw.meters.map(m => m.t).join() === '냉수,온수,환수' && mw.meters.every(m => m.photo === null), 'M5) 수도: 서명만 올리고 사진은 안 보냄');
   const mpg = await p.evaluate(() => mtPages());
   ok(/수도계량기 검침표/.test(mpg) && /<img src=/.test(mpg), 'M6) 수도 검침표에 서명 그림');
+  ok(await p.locator('.mtl tr').count() === 2 && await p.locator('.mtc').count() === 0 && await p.locator('.mtl .mtno').count() === 0, 'M10) 저장하면 목록으로 보임');
+  await p.click('.mtl button'); ok(await p.locator('.mtc').count() === 3, 'M11) 목록에서 매장을 누르면 수정 화면');
   await p.locator('.mtc').first().locator('input.mtv[data-f=v]').fill('999');
   ok(await p.evaluate(() => !S.mt.stores[0].sign && S.mt.dirty), 'M7) 값을 고치면 서명을 다시 받음');
   await p.click('.mts .mtadd'); await p.click('text=+ 매장 추가'); await p.locator('.mtn input').nth(1).fill('남길매장');
@@ -748,6 +750,9 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   const z1 = await p.locator('.mtn').allInnerTexts(); await p.locator('.mtz .btn').nth(1).click();
   const z2 = await p.locator('.mtn').allInnerTexts(), pg = await p.evaluate(() => mtPages());
   ok(z1.join() === 'B3F' && z2.join() === '3F' && (pg.match(/class="pg"/g) || []).length === 2 && /백 검침 1구역 \(B3F ~ 2F\)/.test(pg) && /116,873/.test(pg), 'M9) 수도: 구역 나눠 보기 · 층 · 검침표 구역별 2쪽');
+  await p.evaluate(() => { S.mt.dirty = false; S.mt.saved = false; S.mt.ch = {}; S.mt.list = false; render(); });
+  await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => S.mt.list && !S.mt.busy);
+  ok(last('ws_mt_save').a.p_d.stores.length === 0 && await p.evaluate(() => S.mt.saved && S.mt.list), 'M12) 아무것도 안 넣어도 저장');
   await p.evaluate(() => { S.mt.dirty = false; go('inspect'); });
   // ── 하자점검 (결정 266) ──
   await p.evaluate(() => go('inspect'));

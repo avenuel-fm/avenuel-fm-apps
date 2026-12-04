@@ -31,7 +31,7 @@ async function mtLoad(ym) {
   const g = S.mt; let r; try { r = await call('mtGet', g.kind, ym); } catch (e) { return; }
   if (S.mt !== g || g.ym !== ym) return;
   if (!r.ok) return toast(r.error || '불러오지 못했습니다');
-  mtSet(r); if (S.view === 'mt') render();
+  mtSet(r); g.list = r.saved; if (S.view === 'mt') render();
 }
 function mtLeaveOk() { return !(S.mt && S.mt.dirty) || confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?'); }
 function mtMonth(d) {
@@ -114,23 +114,36 @@ function mtCell(s, i, m, j) {
 }
 function mtCard(s, i) {
   const w = S.mt.kind === 'water';
-  return '<div class="card mts"><div class="mtn">' + (mtFloor(s) ? '<b>' + mtFloor(s) + '</b>' : '') + '<input class="inp" maxlength="40" placeholder="매장명 입력" aria-label="매장명 ' + (i + 1) + '" value="' + h(s.name) + '" oninput="mtName(' + i + ',this)"></div>' +
+  return '<div class="card mts" id="mtc-' + s.k + '"><div class="mtn">' + (mtFloor(s) ? '<b>' + mtFloor(s) + '</b>' : '') + '<input class="inp" maxlength="40" placeholder="매장명 입력" aria-label="매장명 ' + (i + 1) + '" value="' + h(s.name) + '" oninput="mtName(' + i + ',this)"></div>' +
     '<div class="mtg' + (w ? ' w' : '') + '">' + s.meters.map((m, j) => mtCell(s, i, m, j)).join('') + '</div><button class="btn mtadd" onclick="mtAddMeter(' + i + ')">+ 계량기 추가</button>' +
     (w ? '<div class="mtf" id="mtf-' + s.k + '">' + mtFoot(s, i) + '</div>' : '') +
     '<button class="btn sm mtdel" onclick="mtRmStore(' + i + ')"' + (S.mt.busy ? ' disabled' : '') + '>매장 삭제</button></div>';
+}
+// 저장한 달은 목록으로 보여 줌 (결정 424). 매장명을 누르면 입력 화면의 그 매장으로
+function mtEdit(k) {
+  S.mt.list = false; render();
+  const e = k && $('mtc-' + k); if (e) e.scrollIntoView(); else window.scrollTo(0, 0);
+}
+function mtList(stores) {
+  const w = S.mt.kind === 'water', no = '<span class="mtno">미입력</span>';
+  const val = m => '<div><b>' + (mtFmt(m.v) || no) + '</b>' + (w ? '<small>전 ' + (mtFmt(m.prev) || '-') + '</small>' : '') + '</div>';
+  const rows = stores.filter(s => s.name.trim()).map(s => '<tr><td class="n"><button onclick="mtEdit(\'' + s.k + '\')">' + h(s.name) + (mtFloor(s) ? '<small>' + mtFloor(s) + '</small>' : '') + '</button></td>' +
+    (w ? MT_TYPES.map(t => '<td>' + (s.meters.filter(m => m.t === t).map(val).join('') || '-') + '</td>').join('') + '<td aria-label="' + (s.sign ? '서명 받음' : '서명 전') + '">' + (s.sign ? '✓' : '–') + '</td>' : '<td>' + s.meters.map(val).join('') + '</td>') + '</tr>').join('');
+  if (!rows) return '<div class="banner b-gray">저장한 매장이 없습니다</div>';
+  return '<div class="card"><table class="mtl' + (w ? ' w' : '') + '"><tr><th class="n">매장명</th>' + (w ? MT_TYPES.map(t => '<th>' + t + '</th>').join('') + '<th>서명</th>' : '<th>검침값</th>') + '</tr>' + rows + '</table></div>';
 }
 function renderMt() {
   const g = S.mt, w = g.kind === 'water', [y, m] = g.ym.split('-');
   const nav = '<div class="mtm"><button class="btn" onclick="mtMonth(-1)" aria-label="이전 달">‹</button><b>' + y + '년 ' + Number(m) + '월 검침</b><button class="btn" onclick="mtMonth(1)" aria-label="다음 달"' + (g.ym >= rwToday().slice(0, 7) ? ' disabled' : '') + '>›</button></div>';
   if (!g.stores) return topbar('계량기 검침 ›', MT_KIND[g.kind]) + '<div class="wrap list">' + nav + '<div class="banner b-gray">불러오는 중…</div></div>';
   const bar = '<div class="nwbar"><span id="mtState">' + mtState() + '</span><button class="btn" onclick="' + (w ? 'mtPdf()' : 'mtExcel()') + '"' + (g.busy ? ' disabled' : '') + '>' + (w ? (g.pdfUrl ? 'PDF 보기' : 'PDF 저장') : '엑셀 받기') + '</button>' +
-    '<button class="btn pri" onclick="mtSave()"' + (g.busy ? ' disabled' : '') + '>' + (g.busy ? '<span class="spin"></span>' : '저장') + '</button></div>';
+    '<button class="btn pri" onclick="' + (g.list ? 'mtEdit()' : 'mtSave()') + '"' + (g.busy ? ' disabled' : '') + '>' + (g.busy ? '<span class="spin"></span>' : g.list ? '수정' : '저장') + '</button></div>';
   const tabs = w ? '<div class="mtz">' + MT_ZONE.map((n, z) => { const L = g.stores.filter(s => mtZone(s) === z); return '<button class="btn' + (g.zone === z ? ' pri' : '') + '" aria-pressed="' + (g.zone === z) + '" onclick="mtTab(' + z + ')">' + n + ' ' + L.filter(s => s.meters.every(m => m.v !== '')).length + '/' + L.length + '</button>'; }).join('') + '</div>' : '';
-  return topbar('계량기 검침 ›', MT_KIND[g.kind]) + '<div class="wrap list">' + nav + tabs + g.stores.map((s, i) => !w || mtZone(s) === g.zone ? mtCard(s, i) : '').join('') + '<button class="btn mtadd" onclick="mtAddStore()">+ 매장 추가</button>' + bar + '</div>';
+  return topbar('계량기 검침 ›', MT_KIND[g.kind]) + '<div class="wrap list">' + nav + tabs + (g.list ? mtList(g.stores.filter(s => !w || mtZone(s) === g.zone)) : g.stores.map((s, i) => !w || mtZone(s) === g.zone ? mtCard(s, i) : '').join('') + '<button class="btn mtadd" onclick="mtAddStore()">+ 매장 추가</button>') + bar + '</div>';
 }
 async function mtSave(quiet) {
   const g = S.mt; if (g.busy) return false;
-  if (!g.dirty) { if (!quiet) toast('고친 내용이 없습니다'); return true; }
+  if (!g.dirty && (quiet || g.saved)) { if (!quiet) { g.list = true; render(); window.scrollTo(0, 0); } return true; }
   const filled = s => s.meters.some(m => m.v !== '' || m.photo);
   const list = g.stores.filter(s => g.ch[s.k] && (s.name.trim() || filled(s)));
   if (list.some(s => !s.name.trim())) { toast('매장명을 입력해 주세요'); return false; }
@@ -141,7 +154,7 @@ async function mtSave(quiet) {
     const r = await call('mtSave', { kind: g.kind, ym: g.ym, stores: list });
     g.busy = false;
     if (!r.ok) { render(); toast(r.error || '저장하지 못했습니다'); return false; }
-    mtSet(r); render(); if (!quiet) toast('저장했습니다');
+    mtSet(r); if (!quiet) g.list = true; render(); if (!quiet) { window.scrollTo(0, 0); toast('저장했습니다'); }
     return true;
   } catch (e) { g.busy = false; render(); return false; }
 }
