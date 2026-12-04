@@ -49,6 +49,7 @@ function render() {
   if (S.view === 'spec' && S.sp && S.sp.boot) spDraw();
   if (S.view === 'qr') { drawQrs(); qrMarkPartial(); }
   if (S.view === 'sign') mountSign();
+  if (S.view === 'mt' && S.mt) mtPads();
   if (S.view === 'pdf') pvDraw();
 }
 

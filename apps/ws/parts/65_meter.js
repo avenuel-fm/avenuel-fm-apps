@@ -1,6 +1,7 @@
 /* ── 점검 › 계량기 검침 (WS_계량기검침, 결정 414): 월말 검침. 전기 = 사진(저장) + 검침값 → 엑셀(매장명·검침값). 수도 = 냉수·온수·환수 전월·금월 + 매장 직원 서명 → PDF. 수도 사진은 보고 적는 용도라 보내지 않음 ── */
 const MT_KIND = { elec: '전기계량기 수검침', water: '수도계량기 수검침' };
 const MT_TYPES = ['냉수', '온수', '환수'];
+const MT_NAMES = ['일반', '비상'];   // 전기 계량기 기본 이름: 번갈아 (결정 430). 기본 이름이면 회색 글자
 // 수도 매장 32곳(29_meter.sql ws_mt_preset_)의 층: 매장 번호 w01~w32 순서
 const MT_FLOOR = 'B3F B1F B1F 1F 1F 1F 1F 1F 1F 1F 1F 1F 1F 1F 2F 2F 2F 2F 3F 4F 4F 6F 6F 6F 6F 6F 6F 6F 6F 6F 6F 6F'.split(' ');
 const MT_ZONE = ['1구역 (B3F~2F)', '2구역 (3F~6F)'];
@@ -11,7 +12,7 @@ function mtTab(z) { S.mt.zone = z; render(); window.scrollTo(0, 0); }
 const MT_NUM = /^(\d{1,9}(\.\d{1,3})?)?$/;
 function mtKey() { return Math.random().toString(36).slice(2, 10); }
 function mtMeter(t) { return { k: mtKey(), t: t || '', prev: '', v: '', photo: null }; }
-function mtStore(kind) { return { k: mtKey(), name: '', signer: '', sign: null, meters: kind === 'water' ? MT_TYPES.map(mtMeter) : [mtMeter()] }; }
+function mtStore(kind) { return { k: mtKey(), name: '', signer: '', sign: null, meters: kind === 'water' ? MT_TYPES.map(mtMeter) : [mtMeter(MT_NAMES[0])] }; }
 function openMeter() {
   if (!window.WS_API) return toast('계량기 검침은 바로가기 앱(Supabase)에서만 열립니다');
   go('meter');
@@ -25,15 +26,37 @@ async function openMt(kind) {
 }
 function mtClear() { if (S.mt && S.mt.ph) { Object.values(S.mt.ph).forEach(u => URL.revokeObjectURL(u)); S.mt.ph = {}; } }
 function mtSet(r) {
-  const g = S.mt; g.stores = r.stores.length ? r.stores : [mtStore(g.kind)]; if (!r.stores.length) g.zone = 1; g.saved = r.saved; g.ch = {}; g.dirty = false; g.pdfUrl = null;
+  const g = S.mt; g.stores = r.stores.length ? r.stores : [mtStore(g.kind)]; if (!r.stores.length) g.zone = 1; g.saved = r.saved; g.stores.forEach(x => { x.snap = mtSnap(x); if (g.kind === 'elec') x.meters.forEach((m, j) => { m.t = m.t || MT_NAMES[j % 2]; }); }); g.ch = {}; g.dirty = false; g.pdfUrl = null;
 }
 async function mtLoad(ym) {
   const g = S.mt; let r; try { r = await call('mtGet', g.kind, ym); } catch (e) { return; }
   if (S.mt !== g || g.ym !== ym) return;
   if (!r.ok) return toast(r.error || '불러오지 못했습니다');
-  mtSet(r); g.list = r.saved; if (S.view === 'mt') render();
+  mtSet(r); g.list = r.saved; if (S.view === 'mt') { mtRestore(); render(); }
 }
-function mtLeaveOk() { return !(S.mt && S.mt.dirty) || confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?'); }
+// 저장 전 입력(값·이름·서명, 사진 제외)을 휴대폰에 담아 둠 — 앱이 꺼져도 이어서 입력 (결정 430)
+function mtDraftKey() { return 'ws_mt_draft_' + ((S.user && S.user.name) || '') + '_' + S.mt.kind + '_' + S.mt.ym; }
+function mtDraft() {
+  const g = S.mt, L = (g.stores || []).filter(s => g.ch[s.k]).map(s => Object.assign({}, s, { meters: s.meters.map(m => Object.assign({}, m, { photo: null })) }));
+  store(mtDraftKey(), L.length ? JSON.stringify(L) : null);
+}
+function mtRestore() {
+  const g = S.mt; let L = null; try { L = JSON.parse(store(mtDraftKey())); } catch (e) { }
+  if (!L || !L.length) return;
+  if (!confirm('저장하지 않은 입력이 휴대폰에 남아 있습니다. 이어서 입력할까요?\n(사진은 다시 찍어야 합니다)')) return store(mtDraftKey(), null);
+  L.forEach(d => {
+    const i = g.stores.findIndex(s => s.k === d.k), old = i < 0 ? [] : g.stores[i].meters;
+    d.meters.forEach(m => { const o = old.find(x => x.k === m.k); m.photo = o ? o.photo : null; });
+    if (i < 0) g.stores.push(d); else g.stores[i] = d;
+    g.ch[d.k] = 1;
+  });
+  g.dirty = true; g.list = false;
+}
+function mtLeaveOk() {
+  if (!(S.mt && S.mt.dirty)) return true;
+  if (!confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return false;
+  store(mtDraftKey(), null); return true;
+}
 function mtMonth(d) {
   const g = S.mt, [y, m] = g.ym.split('-').map(Number), x = new Date(Date.UTC(y, m - 1 + d, 1)).toISOString().slice(0, 7);
   if (g.busy || x > rwToday().slice(0, 7) || !mtLeaveOk()) return;
@@ -43,14 +66,23 @@ function mtState() {
   const g = S.mt, all = (g.stores || []).flatMap(s => s.meters), n = all.filter(m => m.v !== '').length;
   return '입력 ' + n + '/' + all.length + (g.dirty ? ' · <b>저장 안 함</b>' : g.saved ? ' · 저장됨' : '');
 }
-function mtTouch(i) { const g = S.mt; g.ch[g.stores[i].k] = 1; g.dirty = true; g.pdfUrl = null; const e = $('mtState'); if (e) e.innerHTML = mtState(); }
-// 수도: 값이 바뀌면 받은 서명은 지움 (서명한 숫자와 달라지므로)
+function mtTouch(i) { const g = S.mt; g.ch[g.stores[i].k] = 1; g.dirty = true; g.pdfUrl = null; mtDraft(); const e = $('mtState'); if (e) e.innerHTML = mtState(); }
+// 수도: 서명할 때 있던 숫자를 고치면 서명을 지움. 비어 있던 칸을 나중에 채우는 것은 그대로 둠 (결정 428)
+function mtSnap(s) { const o = {}; s.meters.forEach(m => { if (m.prev !== '' || m.v !== '') o[m.k] = [m.t, m.prev, m.v]; }); return o; }
 function mtUnsign(i) {
   const s = S.mt.stores[i]; if (!s.sign) return;
-  s.sign = null; s.signer = ''; const e = $('mtf-' + s.k); if (e) e.innerHTML = mtFoot(s, i); toast('값이 바뀌어 ' + (s.name || '매장') + ' 서명을 다시 받아야 합니다');
+  const same = Object.entries(s.snap || {}).every(([k, a]) => { const m = s.meters.find(x => x.k === k); return m && m.t === a[0] && (a[1] === '' || m.prev === a[1]) && (a[2] === '' || m.v === a[2]); });
+  if (same) return;
+  mtSignClear(i); toast('값이 바뀌어 ' + (s.name || '매장') + ' 서명을 다시 받아야 합니다');
 }
 function mtName(i, el) { S.mt.stores[i].name = el.value; mtTouch(i); }
-function mtIn(i, j, f, el) { S.mt.stores[i].meters[j][f] = el.value.trim(); mtUnsign(i); mtTouch(i); }
+function mtLow(m) { return m.v !== '' && m.prev !== '' && mtNum(m.v) < mtNum(m.prev); }   // 계량기 교체일 수 있어 알리기만 함
+function mtIn(i, j, f, el) {
+  const m = S.mt.stores[i].meters[j]; m[f] = el.value.trim(); mtUnsign(i); mtTouch(i);
+  const c = S.mt.kind === 'water' && el.closest('.mtc'); if (c) c.classList.toggle('low', mtLow(m));
+}
+function mtLabel(i, j, el) { S.mt.stores[i].meters[j].t = el.value.trim(); el.classList.toggle('def', MT_NAMES.includes(el.value.trim())); mtTouch(i); }
+function mtLabelEnd(i, j, el) { if (!el.value.trim()) { el.value = MT_NAMES[j % 2]; mtLabel(i, j, el); } }   // 비우면 기본 이름
 function mtAddStore() { const g = S.mt; if (g.stores.length >= 200) return toast('매장은 200곳까지 넣을 수 있습니다'); g.stores.push(mtStore(g.kind)); g.zone = 1; render(); }
 async function mtRmStore(i) {
   const g = S.mt, s = g.stores[i]; if (g.busy || !confirm((s.name || '이 매장') + '을(를) 이 달 검침에서 삭제할까요?\n바로 삭제되며 되돌릴 수 없습니다.')) return;
@@ -58,11 +90,11 @@ async function mtRmStore(i) {
   let r; try { r = await call('mtSave', { kind: g.kind, ym: g.ym, removed: [s.k], stores: [] }); } catch (e) { g.busy = false; render(); return; }
   g.busy = false;
   if (!r.ok) { render(); return toast(r.error || '삭제하지 못했습니다'); }
-  g.stores.splice(g.stores.indexOf(s), 1); delete g.ch[s.k]; g.saved = true; g.dirty = Object.keys(g.ch).length > 0; g.pdfUrl = null;
+  g.stores.splice(g.stores.indexOf(s), 1); delete g.ch[s.k]; mtDraft(); g.saved = true; g.dirty = Object.keys(g.ch).length > 0; g.pdfUrl = null;
   if (!g.stores.length) { g.stores.push(mtStore(g.kind)); g.zone = 1; }
   render(); toast('삭제했습니다');
 }
-function mtAddMeter(i) { const L = S.mt.stores[i].meters; if (L.length >= 10) return toast('계량기는 매장마다 10개까지 넣을 수 있습니다'); L.push(mtMeter(S.mt.kind === 'water' ? MT_TYPES[0] : '')); mtUnsign(i); mtTouch(i); render(); }
+function mtAddMeter(i) { const L = S.mt.stores[i].meters; if (L.length >= 10) return toast('계량기는 매장마다 10개까지 넣을 수 있습니다'); L.push(mtMeter(S.mt.kind === 'water' ? MT_TYPES[0] : MT_NAMES[L.length % 2])); mtUnsign(i); mtTouch(i); render(); }
 function mtRmMeter(i, j) { const L = S.mt.stores[i].meters, m = L[j]; if ((m.v || m.photo) && !confirm('이 계량기를 지울까요?')) return; L.splice(j, 1); mtUnsign(i); mtTouch(i); render(); }
 async function mtPhoto(i, j, el) {
   const f = (el.files || [])[0]; el.value = ''; if (!f) return;
@@ -85,39 +117,41 @@ function mtAskOk(i, j) {
   if (v !== m.v) { m.v = v; mtUnsign(i); mtTouch(i); }
   closeDialog(); render();
 }
-let MTPAD = null;
-function mtSign(i) {
-  const s = S.mt.stores[i];
-  if (!s.name.trim()) return toast('매장명을 먼저 넣어 주세요');
-  if (!s.meters.length || s.meters.some(m => m.v === '')) return toast('금월 검침값을 모두 넣은 뒤 서명을 받아 주세요');
-  dialog('<h2 class="ehdh">매장 직원 서명 · ' + h(s.name) + '</h2><table class="mtt"><tr><th>구분</th><th>전월</th><th>금월</th></tr>' + s.meters.map(m => '<tr><td>' + h(m.t) + '</td><td>' + h(m.prev) + '</td><td><b>' + h(m.v) + '</b></td></tr>').join('') + '</table>' +
-    '<div class="spad" id="mtsp"><canvas class="g"></canvas><canvas class="i" aria-label="서명 칸"></canvas></div>' +
-    '<div id="mtsm" role="alert" class="ehmsg"></div><div class="ehda"><button class="btn big" onclick="closeDialog()">취소</button><button class="btn big" onclick="MTPAD.clear()">지우기</button><button class="btn big pri" onclick="mtSignOk(' + i + ')">서명 완료</button></div>');
-  MTPAD = makeSignPad($('mtsp'), '서명', () => { const m = $('mtsm'); if (m) m.textContent = ''; });
+// 매장 카드 안 서명칸 (결정 428, 소화기 QR 점검의 서명칸 모양). 손을 뗄 때마다 담아 둠
+function mtSignBox(s, i) {
+  return (s.sign ? '<div class="spad mtpad inked"><img src="' + h(s.sign.src) + '" alt="매장 서명"></div>' : '<div class="spad mtpad"><canvas class="g"></canvas><canvas class="i" aria-label="' + h(s.name || '매장 ' + (i + 1)) + ' 서명 칸"></canvas></div>') +
+    '<div class="mtsa"><small role="status">칸 안에 손가락으로 서명해 주세요.</small><button class="btn sm" onclick="mtSignClear(' + i + ')">지우기</button></div>';
 }
-function mtSignOk(i) {
-  const s = S.mt.stores[i];
-  if (!MTPAD.has()) { $('mtsm').textContent = '서명이 너무 짧습니다. 크게 써 주세요.'; return; }
-  const data = MTPAD.png(); s.signer = ''; s.sign = { data, src: data }; closeDialog(); mtTouch(i); render();
+function mtPad(i) {
+  const s = S.mt.stores[i], e = $('mtsg-' + s.k); if (!e || s.sign) return;
+  const box = e.querySelector('.spad'), pad = makeSignPad(box, '서명', () => {}, true);
+  const keep = () => {
+    if (pad.empty()) return;
+    if (!pad.has()) { e.querySelector('small').textContent = '서명이 너무 짧습니다. 크게 써 주세요.'; return; }
+    const data = pad.png(); s.signer = ''; s.sign = { data, src: data }; s.snap = mtSnap(s); e.querySelector('small').textContent = '서명했습니다. 저장을 눌러 주세요.'; mtTouch(i);
+  };
+  ['pointerup', 'pointercancel'].forEach(t => box.addEventListener(t, keep));
 }
-function mtFoot(s, i) {
-  return s.sign ? '<span>매장 서명 ✓</span><button class="btn sm" onclick="mtSign(' + i + ')">다시 받기</button>' : '<span>매장 직원 서명 전</span><button class="btn sm" onclick="mtSign(' + i + ')">서명 받기</button>';
+function mtPads() { (S.mt.stores || []).forEach((s, i) => mtPad(i)); }
+function mtSignClear(i) {
+  const s = S.mt.stores[i], had = !!s.sign, e = $('mtsg-' + s.k); s.sign = null; s.signer = ''; if (had) mtTouch(i);
+  if (e) { e.innerHTML = mtSignBox(s, i); mtPad(i); }
 }
 function mtCell(s, i, m, j) {
-  const g = S.mt, w = g.kind === 'water', src = w ? g.ph[m.k] : m.photo && m.photo.src, nm = h((s.name || '매장 ' + (i + 1)) + ' ' + (m.t || '계량기 ' + (j + 1)));
+  const g = S.mt, w = g.kind === 'water', src = w ? g.ph[m.k] : m.photo && m.photo.src, nm = h((s.name || '매장 ' + (i + 1)) + ' ' + (m.t || '계량기 ' + (j + 1)) + (w ? '' : ' ' + (j + 1)));
   const pick = cam => '<label class="btn dfbt' + (cam ? ' dfcam' : '') + '">' + (cam ? ICON.cam + ' 카메라' : ICON.folder + ' 파일') + '<input type="file" accept="image/*"' + (cam ? ' capture="environment"' : '') + ' hidden onchange="mtPhoto(' + i + ',' + j + ',this)"></label>';
   const inp = (f, label) => '<input class="inp mtv" data-f="' + f + '" inputmode="decimal" maxlength="12" placeholder="' + label + '" aria-label="' + nm + ' ' + label + '" value="' + h(m[f]) + '" oninput="mtIn(' + i + ',' + j + ',\'' + f + '\',this)">';
-  const head = w ? '<select aria-label="구분" onchange="mtIn(' + i + ',' + j + ',\'t\',this)">' + MT_TYPES.map(t => '<option' + (t === m.t ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' : '<b>계량기 ' + (j + 1) + '</b>';
-  return '<div class="mtc"><div class="mth">' + head + '<button class="btn sm" onclick="mtRmMeter(' + i + ',' + j + ')" aria-label="' + nm + ' 지우기">' + ICON.x + '</button></div>' +
+  const head = w ? '<select aria-label="구분" onchange="mtIn(' + i + ',' + j + ',\'t\',this)">' + MT_TYPES.map(t => '<option' + (t === m.t ? ' selected' : '') + '>' + t + '</option>').join('') + '</select>' : '<input class="inp mtname' + (MT_NAMES.includes(m.t) ? ' def' : '') + '" maxlength="20" aria-label="' + h(s.name || '매장 ' + (i + 1)) + ' 계량기 ' + (j + 1) + ' 이름" value="' + h(m.t) + '" onfocus="this.select()" oninput="mtLabel(' + i + ',' + j + ',this)" onblur="mtLabelEnd(' + i + ',' + j + ',this)">';
+  return '<div class="mtc' + (w && mtLow(m) ? ' low' : '') + '"><div class="mth">' + head + '<button class="btn sm" onclick="mtRmMeter(' + i + ',' + j + ')" aria-label="' + nm + ' 지우기">' + ICON.x + '</button></div>' +
     '<div class="whim dfph">' + (src ? '<img src="' + h(src) + '" alt="' + nm + ' 사진" onclick="mtAsk(' + i + ',' + j + ')">' : pick(1)) + '</div><div class="whbs">' + (src ? pick(1) : pick(0)) + '</div>' +
-    (w ? '<small>전월</small>' + inp('prev', '전월') + '<small>금월</small>' + inp('v', '금월') : inp('v', '검침값')) + '</div>';
+    (w ? '<small>전월</small>' + inp('prev', '전월') + '<small>금월</small>' + inp('v', '금월') + '<small class="mtlow" role="status">전월보다 작음</small>' : inp('v', '검침값')) + '</div>';
 }
 function mtCard(s, i) {
   const w = S.mt.kind === 'water';
   return '<div class="card mts" id="mtc-' + s.k + '"><div class="mtn">' + (mtFloor(s) ? '<b>' + mtFloor(s) + '</b>' : '') + '<input class="inp" maxlength="40" placeholder="매장명 입력" aria-label="매장명 ' + (i + 1) + '" value="' + h(s.name) + '" oninput="mtName(' + i + ',this)"></div>' +
     '<div class="mtg' + (w ? ' w' : '') + '">' + s.meters.map((m, j) => mtCell(s, i, m, j)).join('') + '</div><button class="btn mtadd" onclick="mtAddMeter(' + i + ')">+ 계량기 추가</button>' +
-    (w ? '<div class="mtf" id="mtf-' + s.k + '">' + mtFoot(s, i) + '</div>' : '') +
-    '<button class="btn sm mtdel" onclick="mtRmStore(' + i + ')"' + (S.mt.busy ? ' disabled' : '') + '>매장 삭제</button></div>';
+    (w ? '<b class="mtsl">매장 직원 서명</b><div id="mtsg-' + s.k + '">' + mtSignBox(s, i) + '</div>' : '') +
+    (w && mtNo(s) ? '' : '<button class="btn sm mtdel" onclick="mtRmStore(' + i + ')"' + (S.mt.busy ? ' disabled' : '') + '>매장 삭제</button>') + '</div>';
 }
 // 저장한 달은 목록으로 보여 줌 (결정 424). 매장명을 누르면 입력 화면의 그 매장으로
 function mtEdit(k) {
@@ -126,7 +160,7 @@ function mtEdit(k) {
 }
 function mtList(stores) {
   const w = S.mt.kind === 'water', no = '<span class="mtno">미입력</span>';
-  const val = m => '<div><b>' + (mtFmt(m.v) || no) + '</b>' + (w ? '<small>전 ' + (mtFmt(m.prev) || '-') + '</small>' : '') + '</div>';
+  const val = m => '<div><b' + (w && mtLow(m) ? ' class="mtno"' : '') + '>' + (mtFmt(m.v) || no) + '</b><small>' + (w ? '전 ' + (mtFmt(m.prev) || '-') : h(m.t)) + '</small></div>';
   const rows = stores.filter(s => s.name.trim()).map(s => '<tr><td class="n"><button onclick="mtEdit(\'' + s.k + '\')">' + h(s.name) + (mtFloor(s) ? '<small>' + mtFloor(s) + '</small>' : '') + '</button></td>' +
     (w ? MT_TYPES.map(t => '<td>' + (s.meters.filter(m => m.t === t).map(val).join('') || '-') + '</td>').join('') + '<td aria-label="' + (s.sign ? '서명 받음' : '서명 전') + '">' + (s.sign ? '✓' : '–') + '</td>' : '<td>' + s.meters.map(val).join('') + '</td>') + '</tr>').join('');
   if (!rows) return '<div class="banner b-gray">저장한 매장이 없습니다</div>';
@@ -144,7 +178,7 @@ function renderMt() {
 async function mtSave(quiet) {
   const g = S.mt; if (g.busy) return false;
   if (!g.dirty && (quiet || g.saved)) { if (!quiet) { g.list = true; render(); window.scrollTo(0, 0); } return true; }
-  const filled = s => s.meters.some(m => m.v !== '' || m.photo);
+  const filled = s => s.sign || s.meters.some(m => m.v !== '' || m.photo);
   const list = g.stores.filter(s => g.ch[s.k] && (s.name.trim() || filled(s)));
   if (list.some(s => !s.name.trim())) { toast('매장명을 입력해 주세요'); return false; }
   const bad = list.find(s => s.meters.some(m => !MT_NUM.test(m.v.replace(/,/g, '')) || !MT_NUM.test(m.prev.replace(/,/g, ''))));
@@ -154,17 +188,17 @@ async function mtSave(quiet) {
     const r = await call('mtSave', { kind: g.kind, ym: g.ym, stores: list });
     g.busy = false;
     if (!r.ok) { render(); toast(r.error || '저장하지 못했습니다'); return false; }
-    mtSet(r); if (!quiet) g.list = true; render(); if (!quiet) { window.scrollTo(0, 0); toast('저장했습니다'); }
+    store(mtDraftKey(), null); mtSet(r); if (!quiet) g.list = true; render(); if (!quiet) { window.scrollTo(0, 0); toast('저장했습니다'); }
     return true;
   } catch (e) { g.busy = false; render(); return false; }
 }
 function mtNum(v) { return v === '' ? '' : Number(String(v).replace(/,/g, '')); }
 async function mtExcel() {
   if (!await mtSave(true)) return;
-  const g = S.mt, rows = g.stores.filter(s => s.name.trim()).flatMap(s => s.meters.map(m => [s.name, mtNum(m.v)]));
+  const g = S.mt, rows = g.stores.filter(s => s.name.trim()).flatMap(s => s.meters.map(m => [s.name, m.t, mtNum(m.v)]));
   if (!rows.length) return toast('매장과 검침값을 먼저 넣어 주세요');
   try { await loadXlsx(); } catch (e) { return toast(e.message); }
-  const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([['매장명', '검침값']].concat(rows)); ws['!cols'] = [{ wch: 24 }, { wch: 14 }];
+  const wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([['매장명', '구분', '검침값']].concat(rows)); ws['!cols'] = [{ wch: 24 }, { wch: 10 }, { wch: 14 }];
   XLSX.utils.book_append_sheet(wb, ws, g.ym); XLSX.writeFile(wb, '전기검침_' + g.ym + '.xlsx');
 }
 const MT_CSS = '.mtp{font-family:"Noto Sans KR","Malgun Gothic",sans-serif;color:#000;background:#fff}.mtp *{box-sizing:border-box}' +

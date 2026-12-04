@@ -100,7 +100,7 @@ begin
         if ph ? 'file' then pid := public.ws_add_file('dw_photo', ph->'file', 'image/jpeg', v_ym || '_전기검침_' || nm || '.jpg', folder, me.name)::text;
         elsif ph->>'id' = any(old_ids) then pid := ph->>'id'; end if;
       end if;
-      ms := ms || jsonb_build_array(jsonb_build_object('k', public.ws_clean(m->>'k', 20), 't', case when v_kind = 'water' and m->>'t' in ('냉수', '온수', '환수') then m->>'t' else '' end,
+      ms := ms || jsonb_build_array(jsonb_build_object('k', public.ws_clean(m->>'k', 20), 't', case when v_kind = 'elec' then public.ws_clean(m->>'t', 20) when m->>'t' in ('냉수', '온수', '환수') then m->>'t' else '' end,
                                                      'prev', case when v_kind = 'water' then pv else '' end, 'v', vv, 'p', pid));
     end loop;
     sid := null; who := ''; ph := s->'sign';
