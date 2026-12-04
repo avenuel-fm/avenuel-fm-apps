@@ -735,13 +735,19 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   const mw = last('ws_mt_save').a.p_d.stores[0];
   ok(UPLOADS.length === wu + 1 && await p.locator('#mtsn').count() === 0 && !mw.signer && mw.sign.file && mw.meters.map(m => m.t).join() === '냉수,온수,환수' && mw.meters.every(m => m.photo === null), 'M5) 수도: 서명만 올리고 사진은 안 보냄');
   const mpg = await p.evaluate(() => mtPages());
-  ok(/수도계량기 검침표/.test(mpg) && /class="mtsg"/.test(mpg), 'M6) 수도 검침표에 서명 그림');
+  ok(/수도계량기 검침표/.test(mpg) && /<img src=/.test(mpg), 'M6) 수도 검침표에 서명 그림');
   await p.locator('.mtc').first().locator('input.mtv[data-f=v]').fill('999');
   ok(await p.evaluate(() => !S.mt.stores[0].sign && S.mt.dirty), 'M7) 값을 고치면 서명을 다시 받음');
   await p.click('.mts .mtadd'); await p.click('text=+ 매장 추가'); await p.locator('.mtn input').nth(1).fill('남길매장');
   await p.locator('.mtdel').first().click(); await p.waitForFunction(() => !S.mt.busy && S.mt.stores.length === 1);
   const md = last('ws_mt_save').a.p_d;
   ok(md.removed.length === 1 && md.stores.length === 0 && await p.evaluate(() => S.mt.stores[0].name === '남길매장' && S.mt.dirty), 'M8) 매장 삭제: 바로 저장 · 다른 매장의 저장 안 한 입력은 그대로');
+  await p.evaluate(() => {
+    S.mt.stores = [1, 19].map(n => Object.assign(mtStore('water'), { k: 'w' + String(n).padStart(2, '0'), name: n === 1 ? '직원식당' : '미용실' })); S.mt.stores[0].meters[0].v = '116873'; S.mt.zone = 0; render();
+  });
+  const z1 = await p.locator('.mtn').allInnerTexts(); await p.locator('.mtz .btn').nth(1).click();
+  const z2 = await p.locator('.mtn').allInnerTexts(), pg = await p.evaluate(() => mtPages());
+  ok(z1.join() === 'B3F' && z2.join() === '3F' && (pg.match(/class="pg"/g) || []).length === 2 && /백 검침 1구역 \(B3F ~ 2F\)/.test(pg) && /116,873/.test(pg), 'M9) 수도: 구역 나눠 보기 · 층 · 검침표 구역별 2쪽');
   await p.evaluate(() => { S.mt.dirty = false; go('inspect'); });
   // ── 하자점검 (결정 266) ──
   await p.evaluate(() => go('inspect'));

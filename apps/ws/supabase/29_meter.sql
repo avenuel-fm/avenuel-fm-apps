@@ -16,7 +16,17 @@ create table if not exists public.meter_reads (
 );
 alter table public.meter_reads enable row level security;   -- 정책 없음 = 함수로만
 
--- 직전 달 목록으로 만든 새 달 바탕
+-- 수도 검침 매장 32곳 (결정 422). 번호 w01~w18 = 1구역(B3F~2F), w19~w32 = 2구역(3F~6F) — 층은 화면(65_meter.js MT_FLOOR)이 번호로 앎
+create or replace function public.ws_mt_preset_()
+returns jsonb language sql immutable set search_path = public as $$
+  select jsonb_agg(jsonb_build_object('k', k, 'name', name, 'signer', '', 'sign', null, 'meters', jsonb_build_array(
+           jsonb_build_object('k', k || 'c', 't', '냉수', 'prev', '', 'v', '', 'p', null),
+           jsonb_build_object('k', k || 'h', 't', '온수', 'prev', '', 'v', '', 'p', null),
+           jsonb_build_object('k', k || 'r', 't', '환수', 'prev', '', 'v', '', 'p', null))) order by i)
+  from (select 'w' || lpad(i::text, 2, '0') k, name, i from unnest(array['직원식당', '노아스', '알렉산드르 드 파리', '루이비통(좌)', '루이비통(우)', '구찌', '에르메스', '까르띠에(좌우 합산)', '샤넬', '롤렉스(좌)', '롤렉스(우)', '보테가베네타', '반 클리프', '불가리', '에거르쿨트르', '루이비통 창고', '구찌', '에르메스 창고', '알렉산드르 드 파리 미용실', '구찌남성', '루이비통맨즈', '스시이세이', '해남천일관', 'TWG', '한우리', '아그라', '목탄장', '더페어링', 'JS가든', '라콘차', '히츠노야', '키이로']) with ordinality u(name, i)) x;
+$$;
+
+-- 직전 달 목록으로 만든 새 달 바탕 (수도 첫 달은 매장 32곳)
 create or replace function public.ws_mt_base_(p_kind text, p_ym text)
 returns jsonb language sql stable security definer set search_path = public as $$
   select coalesce((
@@ -24,7 +34,8 @@ returns jsonb language sql stable security definer set search_path = public as $
              'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', m->>'t', 'prev', case when p_kind = 'water' then coalesce(m->>'v', '') else '' end, 'v', '', 'p', null) order by j), '[]'::jsonb)
                         from jsonb_array_elements(s->'meters') with ordinality b(m, j))) order by i)
     from (select stores from public.meter_reads where kind = p_kind and ym < p_ym order by ym desc limit 1) r,
-         jsonb_array_elements(r.stores) with ordinality a(s, i)), '[]'::jsonb);
+         jsonb_array_elements(r.stores) with ordinality a(s, i)),
+    case when p_kind = 'water' and not exists (select 1 from public.meter_reads where kind = p_kind and ym < p_ym) then public.ws_mt_preset_() end, '[]'::jsonb);
 $$;
 
 -- 화면에 줄 모양: 파일 번호 → {id, src}
@@ -111,5 +122,9 @@ begin
   return public.ws_mt_get(p_token, v_kind, v_ym);
 end $$;
 
-revoke all on function public.ws_mt_base_(text, text), public.ws_mt_out_(jsonb), public.ws_mt_get(text, text, text), public.ws_mt_save(text, jsonb) from public, anon, authenticated;
+-- 목록을 넣기 전에 저장해 둔 수도 달에는 32곳을 앞에 붙임 (한 번만: 이미 w 번호가 있으면 그대로)
+update public.meter_reads set stores = public.ws_mt_preset_() || stores
+ where kind = 'water' and not exists (select 1 from jsonb_array_elements(stores) e where e->>'k' ~ '^w[0-9]{2}$');
+
+revoke all on function public.ws_mt_preset_(), public.ws_mt_base_(text, text), public.ws_mt_out_(jsonb), public.ws_mt_get(text, text, text), public.ws_mt_save(text, jsonb) from public, anon, authenticated;
 grant execute on function public.ws_mt_get(text, text, text), public.ws_mt_save(text, jsonb) to authenticated;

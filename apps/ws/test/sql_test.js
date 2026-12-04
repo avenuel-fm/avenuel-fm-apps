@@ -982,18 +982,23 @@ alter default privileges in schema public grant all on sequences to anon, authen
     const st = (k, name, v, more) => Object.assign({ k, name, meters: [{ k: k + 'm', t: '냉수', prev: '10', v, photo: null }] }, more);
     ok(/permission denied/.test(await asErr('anon', "select ws_mt_get('x','elec','2026-01')")) && /permission denied/.test(await asErr('authenticated', "select ws_mt_base_('elec','2026-01')")), '검침: 비로그인·내부 함수 못 부름');
     const w1 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: prevYm, stores: [st('a', 'A매장', '1,234', { signer: '김', sign: { file: MP('s1', 'png') } }), st('b', 'B매장', '50')] })]);
-    ok(w1.ok && w1.stores.length === 2 && w1.stores[0].meters[0].v === '1234' && w1.stores[0].signer === '김' && w1.stores[0].sign.src.endsWith('s1.png'), '검침: 수도 저장 · 서명');
+    const by = (r, k) => r.stores.find(s => s.k === k);
+    ok(w1.ok && w1.stores.length === 34 && w1.stores[0].name === '직원식당' && w1.stores[31].name === '키이로' && w1.stores[0].meters.map(m => m.t).join() === '냉수,온수,환수' && by(w1, 'a').meters[0].v === '1234' && by(w1, 'a').sign.src.endsWith('s1.png'), '검침: 수도 첫 달 = 매장 32곳 · 저장 · 서명');
     const w2 = await call('ws_mt_get', [tk, 'water', now]);
-    ok(w2.ok && !w2.saved && w2.stores[0].meters[0].prev === '1234' && w2.stores[0].meters[0].v === '' && w2.stores[0].sign === null && w2.stores[0].meters[0].t === '냉수', '검침: 새 달 = 직전 달 매장 · 전월 = 직전 금월 · 서명 비움');
+    ok(w2.ok && !w2.saved && by(w2, 'a').meters[0].prev === '1234' && by(w2, 'a').meters[0].v === '' && by(w2, 'a').sign === null && by(w2, 'a').meters[0].t === '냉수' && w2.stores.length === 34, '검침: 새 달 = 직전 달 매장 · 전월 = 직전 금월 · 서명 비움');
     const w3 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('b', 'B매장', '60')] })]);
     const w4 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('c', 'C매장', '1')], removed: ['a'] })]);
-    ok(w3.stores.length === 2 && w3.stores[0].name === 'A매장' && w4.stores.map(s => s.k).join() === 'b,c' && w4.stores[0].meters[0].v === '60', '검침: 고친 매장만 보내도 합쳐짐 · 지운 매장 빠짐');
+    ok(w3.stores.length === 34 && by(w3, 'a').name === 'A매장' && !by(w4, 'a') && by(w4, 'c') && by(w4, 'b').meters[0].v === '60' && w4.stores.length === 34, '검침: 고친 매장만 보내도 합쳐짐 · 지운 매장 빠짐');
     ok(/숫자만/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', 'D', 'abc')] })])) && /매장명/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', ' ', '1')] })])) && (await call('ws_mt_save', [tk, J({ kind: 'water', ym: '2099-01', stores: [] })])).ok === false, '검침: 숫자 아님·매장명 없음·미래 달 거부');
     const e1 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', sign: { file: MP('s2', 'png') }, meters: [{ k: 'em', v: '7', photo: { file: MP('p1', 'jpg') } }] }] })]);
     const e2 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', meters: e1.stores[0].meters }] })]);
     ok(e1.stores[0].sign === null && e2.stores[0].meters[0].photo.id === e1.stores[0].meters[0].photo.id && e2.stores[0].meters[0].photo.src.endsWith('p1.jpg'), '검침: 전기 사진 유지 · 전기는 서명 안 받음');
     ok((await call('ws_admin_set_menu', [tk, ['inspect.meter']])).ok && /사용 중지/.test(await callErr('ws_mt_get', ['emp', 'elec', now])), '검침: 메뉴를 끄면 직원은 서버에서도 막힘');
     await call('ws_admin_set_menu', [tk, []]);
+    await db.query("update meter_reads set stores = '[{\"k\":\"z\",\"name\":\"옛\",\"meters\":[]}]'::jsonb where kind = 'water' and ym = $1", [now]);
+    await db.exec(SQL('29_meter.sql')); await db.exec(SQL('29_meter.sql'));
+    const w5 = await call('ws_mt_get', [tk, 'water', now]);
+    ok(w5.stores.length === 33 && w5.stores[32].name === '옛', '검침: 먼저 저장한 달에는 32곳을 한 번만 앞에 붙임');
   }
   // ══ 하자점검 (27_defect.sql, 결정 266) ══
   await db.exec(SQL('27_defect.sql')); await db.exec(SQL('27_defect.sql'));
