@@ -540,6 +540,20 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   await p.locator('text=~ 2099.02.15').waitFor();
   ok(last('ws_fe_period').a.p_store === '크리스마스 팝업', '62) 기간 변경');
   await shot(p, 'p_list');
+  // 라벨 아래 배치기간 (결정 420) — 출력 단추는 PC 크기로 처음 연 화면에만 있음
+  const pp = await c.newPage(); pp.on('pageerror', e => errs.push(e.message));
+  await pp.goto(BASE + 'app.html'); await pp.locator('.grid6').waitFor(); await pp.evaluate(() => openQr());
+  await pp.locator('.ac-t.big:has-text("POPUP")').click(); await pp.locator('.ac-t:has-text("크리스마스 팝업")').click();
+  await pp.locator('input[aria-label^="크리스마스 팝업-소화기1"]').check();
+  await pp.click('button:has-text("출력")'); await pp.locator('.pvbox .label').first().waitFor();
+  for (const [w, hh] of [[50, 50], [30, 34]]) {
+    await pp.evaluate(a => pvSize(a[0], a[1]), [w, hh]); await pp.waitForTimeout(150);
+    const lb = await pp.locator('.pvbox .label').first().evaluate(e => ({ t: [...e.querySelectorAll('b')].map(x => x.textContent), fit: e.scrollHeight <= e.clientHeight + 1 && [...e.querySelectorAll('b')].every(x => x.scrollWidth <= x.clientWidth + 1) }));
+    ok(lb.t[1] === '배치기간 2099.01.01 ~ 02.15' && lb.fit, '62-1) ' + w + '×' + hh + ' 라벨 아래 배치기간, 넘치지 않음 ' + JSON.stringify(lb));
+    await pp.locator('.pvbox .label').first().screenshot({ path: (process.env.SHOTS || '.') + '/lb_' + w + '.png' }).catch(() => {});
+  }
+  ok(await pp.evaluate(() => (labelHtml({ token: 'abcdefghjkmn', store: '카페', no: 1 }, { w: 50, h: 50 }).match(/<b /g) || []).length) === 1, '62-2) 일반 소화기 라벨은 이름만');
+  await pp.close();
   const nd = count('ws_fe_delete');
   ok(await p.locator('button:has-text("- 매장삭제")').isDisabled(), '63) 매장을 고르기 전 [- 매장삭제] 꺼짐');
   await p.locator('input[aria-label^="크리스마스 팝업-소화기1"]').check();

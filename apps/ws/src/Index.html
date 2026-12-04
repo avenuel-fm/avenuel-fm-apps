@@ -3085,13 +3085,14 @@ function qrImage(token, maxMm, text, level) {
 function labelHtml(i, L) {
   // 위: 소화기 이름 한 줄(작은 글자) / 아래: QR — 50×50 정사각형 라벨 기준
   const pad = 1.5, gap = 0.8, textMm = 2.8;
-  const maxMm = Math.max(10, Math.min(L.w - pad * 2, L.h - pad * 2 - gap - textMm));
+  // POPUP 소화기는 QR 아래에 배치기간 한 줄 (결정 420). 해가 같으면 종료일의 연도는 생략
+  const period = i.to ? '배치기간 ' + i.from.replace(/-/g, '.') + ' ~ ' + (i.from.slice(0, 4) === i.to.slice(0, 4) ? i.to.slice(5) : i.to).replace(/-/g, '.') : '';
+  const maxMm = Math.max(10, Math.min(L.w - pad * 2, L.h - pad * 2 - gap - textMm - (period ? gap + textMm : 0)));
   const q = qrImage(i.token, maxMm);
   const name = i.label || (i.store + ' 소화기' + i.no);   // 소화전·공기호흡기는 「3F 동측 계단 앞 소화전」 통째로
   // 글자 수에 맞춰 크기 자동 (최대 7pt, 최소 4.5pt) — 1pt ≈ 0.353mm, 한글 1자 ≈ 1em
-  const units = Array.from(name).reduce((n, c) => n + (/[\x00-\x7F]/.test(c) ? 0.55 : 1), 0);
-  const pt = Math.max(4.5, Math.min(7, (L.w - pad * 2) / Math.max(units, 1) / 0.353));
-  return '<div class="label" style="width:' + L.w + 'mm;height:' + L.h + 'mm"><b style="font-size:' + pt.toFixed(1) + 'pt">' + h(name) + '</b><img src="' + q.src + '" style="width:' + q.mm + 'mm;height:' + q.mm + 'mm" alt=""></div>';
+  const ptOf = s => Math.max(4.5, Math.min(7, (L.w - pad * 2) / Math.max(Array.from(s).reduce((n, c) => n + (/[\x00-\x7F]/.test(c) ? 0.55 : 1), 0), 1) / 0.353)).toFixed(1);
+  return '<div class="label" style="width:' + L.w + 'mm;height:' + L.h + 'mm"><b style="font-size:' + ptOf(name) + 'pt">' + h(name) + '</b><img src="' + q.src + '" style="width:' + q.mm + 'mm;height:' + q.mm + 'mm" alt="">' + (period ? '<b style="font-size:' + ptOf(period) + 'pt">' + period + '</b>' : '') + '</div>';
 }
 // 출력 → 먼저 미리보기 (크기 바꾸기) → 인쇄
 function printLabels() {
