@@ -45,6 +45,8 @@ const RPC = {
     for (let i = 1; i <= n; i++) { const name = store + '-소화기' + (m + i); FE.push({ id: 'WS-FE-' + (FE.length + 1), floor: d.floor, store, no: m + i, name, token: 'fe' + String(FE.length + 1).padStart(10, 'x'), created: '', printed: false }); names.push(name); }
     return Object.assign(feList(), { added: names });
   },
+  ws_fe_popup_add: a => { const r = RPC.ws_fe_add({ p_d: Object.assign({}, a.p_d, { floor: 'POPUP' }) }); FE.filter(x => x.floor === 'POPUP' && x.store === a.p_d.store).forEach(x => { x.from = a.p_d.from; x.to = a.p_d.to; }); return Object.assign(feList(), { added: r.added }); },
+  ws_fe_period: a => { FE.filter(x => x.floor === 'POPUP' && x.store === a.p_store).forEach(x => { x.from = a.p_from; x.to = a.p_to; }); return feList(); },
   ws_eq_list: a => list(a.p_kind),
   ws_eq_add: a => {
     const d = a.p_d, place = norm(d.place), n = Math.max(1, Math.min(20, Math.floor(Number(d.count)) || 1)), names = [];
@@ -522,6 +524,30 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   ok(last('ws_fe_check_delete').a.p_check_id === 'CK2' && await xp2.locator('.feb:has-text("카페-소화기2")').isDisabled(), '57) 삭제 → 소화기는 남고 「미입력」 (누를 수 없음), 층 화면 그대로');
   const lc = await mk(''), lp = await lc.newPage(); await lp.goto(BASE + 'app.html'); await lp.waitForTimeout(800);
   ok(!(await lp.locator('.grid6').count()) && !(await lp.locator('text=점검 기록 삭제').count()), '58) 로그인 안 하면 앱 화면(삭제 버튼)이 안 열림 — 서버도 로그인 표 없으면 거절');
+
+  // ── 매장추가·매장삭제 · POPUP 배치기간 (결정 418) ──
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.goto(BASE + 'app.html'); await p.locator('.grid6').waitFor();
+  await p.evaluate(() => { openQr(); });
+  await p.locator('.ac-t.big:has-text("POPUP")').click();
+  await p.click('button:text-is("+ 매장추가")');
+  await p.fill('#sName', '크리스마스 팝업'); await p.fill('#sCount', '2'); await p.click('#sBtn');
+  ok(/배치기간/.test(await p.locator('#sMsg').innerText()), '60) POPUP 매장추가: 기간이 비면 저장 안 함');
+  await p.fill('#sFrom', '2099-01-01'); await p.fill('#sTo', '2099-01-31'); await shot(p, 'p_add'); await p.click('#sBtn');
+  await p.locator('text=배치기간 2099.01.01 ~ 2099.01.31').waitFor();
+  ok(last('ws_fe_popup_add').a.p_d.to === '2099-01-31', '61) 추가 → 목록에 배치기간 표시');
+  await p.click('button:text-is("기간 변경")'); await p.fill('#sTo', '2099-02-15'); await p.click('#sBtn');
+  await p.locator('text=~ 2099.02.15').waitFor();
+  ok(last('ws_fe_period').a.p_store === '크리스마스 팝업', '62) 기간 변경');
+  await shot(p, 'p_list');
+  const nd = count('ws_fe_delete');
+  ok(await p.locator('button:has-text("- 매장삭제")').isDisabled(), '63) 매장을 고르기 전 [- 매장삭제] 꺼짐');
+  await p.locator('input[aria-label^="크리스마스 팝업-소화기1"]').check();
+  await p.click('button:has-text("- 매장삭제 (1)")');
+  ok(/크리스마스 팝업-소화기1, 크리스마스 팝업-소화기2/.test(await p.locator('.dialog').innerText()), '64) 한 대만 골라도 매장 전체가 삭제 대상으로 보임');
+  await p.click('#dBtn'); await called('ws_fe_delete', nd);
+  await p.locator('.dialog').waitFor({ state: 'detached' });
+  ok(last('ws_fe_delete').a.p_ids.length === 2 && !FE.some(x => x.store === '크리스마스 팝업'), '65) 매장삭제');
 
   ok(!errs.length, '41) 화면 오류 없음 ' + (errs.length ? JSON.stringify(errs) : ''));
   await b.close(); srv.close();

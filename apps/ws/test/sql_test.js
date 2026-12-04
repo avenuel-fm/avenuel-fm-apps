@@ -1023,6 +1023,26 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const mD = await call('ws_hj_save', [tk, J({ day: mA.item.day, items: [{ k: 'c1', n: '냉면집', t: 'x' }] })]);
   ok(mD.ok && mD.item.id !== mA.item.id && (await call('ws_hj_save', [tk, J({ items: Array.from({ length: 39 }, (_, j) => ({ k: 'z' + j, n: '국밥집', t: 'x' })) })])).ok === false, '하자점검 합치기: 다른 매장은 따로 · 합쳐서 40칸 넘으면 거부');
   await call('ws_hj_delete', [tk, mA.item.id]); await call('ws_hj_delete', [tk, mD.item.id]);
+  // ══ POPUP 배치기간 (30_fe_popup.sql, 결정 418) ══
+  await db.exec(SQL('30_fe_popup.sql')); await db.exec(SQL('30_fe_popup.sql'));
+  const day = n => new Date(Date.now() + 9 * 3600000 + n * 86400000).toISOString().slice(0, 10);
+  const padd = d => call('ws_fe_popup_add', [tk, J(Object.assign({ store: '시험팝업', count: 2 }, d))]);
+  ok(/배치기간/.test((await padd({})).error) && /빠릅니다/.test((await padd({ from: day(5), to: day(1) })).error) && /지났습니다/.test((await padd({ from: day(-9), to: day(-1) })).error) && /날짜/.test((await padd({ from: day(0), to: '2099-02-30' })).error), 'POPUP 추가: 기간 없음·거꾸로·지난 날·없는 날짜 거절');
+  let pl = await padd({ from: day(0), to: day(0) });
+  const pm = () => pl.items.filter(x => x.store === '시험팝업');
+  ok(pl.ok && pl.added.length === 2 && pm().every(x => x.floor === 'POPUP' && x.from === day(0) && x.to === day(0)), 'POPUP 추가: 기간과 함께 등록 (종료일 당일은 남음)');
+  pl = await call('ws_fe_add', [tk, J({ floor: 'POPUP', store: '시험팝업', count: 1 })]);
+  ok(pm().length === 3 && pm().every(x => x.to === day(0)), '+1대: 매장 기간을 이어받음');
+  pl = await call('ws_fe_period', [tk, '시험팝업', day(0), day(3)]);
+  ok(pl.ok && pm().every(x => x.to === day(3)) && !(await call('ws_fe_period', [tk, '없는매장', day(0), day(3)])).ok, '기간 고치기 · 없는 매장 거절');
+  const pqr = pm()[0].token;
+  ok((await call('ws_check_init', [pqr])).ok, '기간 안의 QR은 점검 화면');
+  await db.exec('reset role'); await db.query("update fire_ext set place_to = $1 where store_name = '시험팝업'", [day(-1)]);
+  const ex1 = await call('ws_check_init', [pqr]);
+  pl = await call('ws_fe_list', [tk]);
+  const ex2 = await call('ws_check_init', [pqr]);
+  ok(ex1.expired && ex2.expired && /배치기간이 지난 소화기/.test(ex2.error) && !pm().length, '기간 지남: QR은 만료 안내(삭제 처리 전·후), 목록에서 빠짐');
+  ok(!(await call('ws_fe_status', [tk, ''])).items.some(x => x.store === '시험팝업') && /permission denied/.test(await asErr('authenticated', 'select ws_fe_expire_()')), '현황에서도 빠짐 · 삭제 도우미는 직접 못 부름');
   await db.close();
   console.log(fail ? '\nSQL 시험 실패 ' + fail + '개' : '\nSQL 시험 통과');
   process.exit(fail ? 1 : 0);
