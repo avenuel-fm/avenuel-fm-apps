@@ -128,9 +128,15 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
   const fxs = fz.points.map(q => q.x), fys = fz.points.map(q => q.y);
   ok(Math.min(...fxs) === 9960 && Math.max(...fxs) === 9990 && Math.min(...fys) === 4510 && Math.max(...fys) === 4590, '5) 바닥은 복도 위에 그린 대로 ' + JSON.stringify(fz.points));
 
-  // 6) 후방복도 수정 창: 「후방복도」 선택 · 후방복도 색
-  const k6 = await f.evaluate(id => { const st = currentStores.find(s => s.id === id); openEditModalForStore(st); const r = document.querySelector('input[name="util-type-opt"]:checked'); const on = document.querySelector('#edit-modal .color-swatch.active')?.dataset.color; cancelStoreEdit(); return { r: r && r.value, on }; }, A);
-  ok(k6.r === '후방복도' && k6.on === '#b4bfcc', '6) 후방복도를 열면 「후방복도」 선택 · 후방복도 색 ' + JSON.stringify(k6));
+  // 6) 후방복도 수정 창: 매장 탭의 「후방복도」 체크 · 후방복도 색 · 매장 목록·수에는 없음 (결정 426)
+  const k6 = await f.evaluate(id => { const st = currentStores.find(s => s.id === id); openEditModalForStore(st); const r = document.getElementById('edit-corridor').checked; const on = document.querySelector('#edit-modal .color-swatch.active')?.dataset.color; const tab = currentEditType; saveStoreEdit();
+    const s2 = currentStores.find(s => s.id === id); setStoreFilter('store'); const listed = !!document.querySelector(`.store-item-card[data-id="${id}"]`); const total = document.getElementById('store-total-count')?.textContent; const want = currentStores.filter(s => s.type !== 'utility' && !isCorridorEl(s.polygonElement)).length + '개';
+    return { r, on, tab, type: s2.type, still: isCorridorEl(s2.polygonElement), cnt: storeTotalCount.textContent === want, listed }; }, A);
+  ok(k6.r && k6.on === '#b4bfcc' && k6.tab === 'store' && k6.type === 'store' && k6.still && k6.cnt && !k6.listed, '6) 후방복도 = 매장도형 · 체크 칸 · 목록·수에서 뺌 ' + JSON.stringify(k6));
+
+  const x6 = await f.evaluate(id => { const code = FLOORS[currentFloorIdx].code, sid = currentStores.find(s => s.id === id).bookId, all = getStoreBook(code).items, cut = bookWithoutCorridors(code).items;
+    return { sid: !!sid, inAll: !!all[sid], inCut: !!cut[sid], diff: Object.keys(all).length - Object.keys(cut).length, n: getCustomStores(code).filter(c => c.kind === '후방복도').length }; }, A);
+  ok(x6.sid && x6.inAll && !x6.inCut && x6.diff === x6.n, '6-1) 매장 엑셀에는 후방복도가 안 들어감 ' + JSON.stringify(x6));
 
   // 7) 크기 늘리기: 외벽 밖으로 안 늘어남 (모서리 손잡이를 외벽 밖까지 끌기)
   await f.evaluate(() => focusStoreAt(9420, 4000)); await p.waitForTimeout(400);
