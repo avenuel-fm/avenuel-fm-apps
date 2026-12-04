@@ -131,11 +131,68 @@ async function open(b, opts) {
   await p.waitForTimeout(500);
   ok((await hv()).length === 1 && await f.evaluate(() => document.querySelectorAll('#hvac-zones-layer').length === 1 && document.querySelectorAll('#hvac-zones-layer .hvac-zone').length === 1), '5-1) 층을 다시 열어도 한 겹');
   // 6) 이름표 눌러 고치기·삭제 · 되돌리기
-  await f.evaluate(() => { toggleAddZoneMode(); setZoneCategory('hvac'); document.querySelector('#hvac-zones-layer .hvac-label').dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+  await f.evaluate(() => { toggleAddZoneMode(); setZoneCategory('hvac'); focusStoreAt(10700, 5450); });
+  await p.waitForTimeout(400);
+  await f.evaluate(() => document.querySelector('#hvac-zones-layer .hvac-label').onpointerdown({ button: 0, clientX: 0, clientY: 0, stopPropagation() {}, preventDefault() {} }));
+  await f.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup')));
   await fl.locator('#hvac-del').click();
   const n0 = (await hv()).length;
   await f.evaluate(() => handleUndo());
   ok(n0 === 0 && (await hv()).length === 1, '6) 이름표 → 삭제 → 되돌리기');
+  // 8) 이름표 3배 · 끌어 옮기기
+  await f.evaluate(() => { closeHvacDialog(); exitAddZoneMode(); hvacToggleAll(true); focusStoreAt(10800, 5450); });
+  await p.waitForTimeout(500);
+  const zid = (await hv())[0].id;
+  const drag = async (a, bb) => { const s0 = await scr(...a), s1 = await scr(...bb); await p.mouse.move(s0.x, s0.y); await p.mouse.down(); await p.mouse.move((s0.x + s1.x) / 2, (s0.y + s1.y) / 2); await p.mouse.move(s1.x, s1.y, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(250); };
+  await f.evaluate(() => { const c = FLOORS[currentFloorIdx].code, l = getFloorZones(c); l.find(z => z.category === 'hvac').labelPos = { x: 10800, y: 5450 }; saveFloorZones(c, l); renderFloorZones(c); });
+  const h = await f.evaluate(() => document.querySelector('.hvac-label rect').getAttribute('height'));
+  await drag([10800, 5450], [10900, 5550]);
+  const lp = (await hv())[0].labelPos;
+  ok(h === '66' && Math.abs(lp.x - 10900) < 3 && Math.abs(lp.y - 5550) < 3, '8) 이름표 3배 · 끌어 옮기면 저장 ' + JSON.stringify([h, lp]));
+  // 9) 전체 보기: 색 안내표 · 공조기 목록
+  const lg = await f.evaluate(() => ({ t: document.getElementById('hvac-legend')?.textContent.replace(/\s+/g, ' '), rows: hvacRows() }));
+  await shot(p, 'shot_map_hvac_legend.png');
+  await f.evaluate(() => hvacToggleAll(false));
+  ok(/1F #25/.test(lg.t) && lg.rows.length === 2 && lg.rows[0][1] === '#25' && lg.rows[0][3] === '1F' && lg.rows[1][3] === '' && await f.evaluate(() => !document.getElementById('hvac-legend')), '9) 전체 보기 → 안내표 · 목록 2줄 · 끄면 사라짐 ' + JSON.stringify(lg));
+  // 10) 공조실 누르면 깜빡임 · 점선은 시계방향
+  const pu = await f.evaluate(id => { selectAndHighlightStore(currentStores.find(s => s.id === id)); const g = document.querySelector('.hvac-zone'), a = getComputedStyle(g.querySelector('polygon')).animationName; const ring = g.querySelector('polygon').getAttribute('points').split(' ').map(q => q.split(',').map(Number)); const area = ring.reduce((s, q, i) => { const r = ring[(i + 1) % ring.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0); closeAllPopovers(); return { a, cw: area > 0, after: g.classList.contains('pulse') }; }, room);
+  ok(/hvac-breath/.test(pu.a) && /hvac-march/.test(pu.a) && pu.cw && !pu.after, '10) 숨쉬듯 깜빡임 + 시계방향 점선, 닫으면 멈춤 ' + JSON.stringify(pu));
+  // 11) 새 공조존은 기존 공조존에 자석 · 변을 따라감
+  await f.evaluate(() => { toggleAddZoneMode(); setZoneCategory('hvac'); focusStoreAt(10700, 5450); });
+  await p.waitForTimeout(500);
+  await click(10705, 5202); await click(11196, 5449);
+  const sn = await f.evaluate(() => drawingZonePoints.map(q => [q.x, q.y]));
+  const zp = (await hv())[0].points;
+  const onV = q => zp.some(v => Math.hypot(v.x - q[0], v.y - q[1]) < 0.2);
+  ok(sn.length >= 2 && onV(sn[0]) && onV(sn[sn.length - 1]), '11) 기존 공조존 꼭짓점에 붙음 ' + JSON.stringify([sn, zp]));
+  await f.evaluate(() => { drawingZonePoints = []; lastWallSnap = null; updateZoneDrawingPreview(); });
+  // 12) 모양 고치기: 꼭짓점 끌기 → 저장, ESC 로 끝
+  await f.evaluate(id => hvacEditStart(id), zid);
+  const v0p = zp[0];
+  await drag([v0p.x, v0p.y], [v0p.x - 80, v0p.y + 60]);
+  const zp2 = (await hv())[0].points;
+  ok(Math.abs(zp2[0].x - (v0p.x - 80)) < 3 && zp2.length === zp.length && await f.evaluate(() => drawingZonePoints.length === 0), '12) 꼭짓점을 끌어 모양 고침 ' + JSON.stringify([zp[0], zp2[0]]));
+  await shot(p, 'shot_map_hvac_edit.png');
+  await f.evaluate(() => handleZoneCancelOrEsc());
+  ok(await f.evaluate(() => !hvacEditId && !document.getElementById('hvac-edit-handles') && isZoneDrawingMode), '12-1) ESC → 고치기만 끝');
+  // 13) 공조실 수정: 통째로 옮기면 외벽에 붙음
+  await f.evaluate(id => { exitAddZoneMode(); focusStoreAt(11000, 5200); openEditModalForStore(currentStores.find(s => s.id === id)); }, room);
+  await p.waitForTimeout(500);
+  const sn13 = await f.evaluate(() => snapShapeToWall([{ x: 10990, y: 3958 }, { x: 11192, y: 3958 }, { x: 11192, y: 4100 }, { x: 10990, y: 4100 }]));
+  ok(Math.abs(sn13[0].y - 3950) < 0.5 && Math.abs(sn13[1].x - 11200) < 0.5, '13) 옮길 때 모서리가 두 외벽에 붙음 ' + JSON.stringify(sn13));
+  await f.evaluate(() => closeAllPopovers());
+  // 14) 심벌 끌어 옮기기 · 팝업
+  await f.evaluate(() => { focusStoreAt(10500, 4800); startSymbolEditMode(); setSymbolType('fire_hydrant'); addSymbolAt(10500, 4800); setSymbolType('fire_hydrant'); });
+  await p.waitForTimeout(500);
+  const sy = () => f.evaluate(() => loadFloorSymbols(FLOORS[currentFloorIdx].code).slice(-1)[0]);
+  const s0 = await sy();
+  await drag([s0.x, s0.y], [s0.x + 100, s0.y + 60]);
+  const s1 = await sy();
+  ok(Math.abs(s1.x - s0.x - 100) < 3 && Math.abs(s1.y - s0.y - 60) < 3 && s1.name === s0.name && await f.evaluate(() => !document.getElementById('symbol-place-dialog')), '14) 심벌 끌어 옮김 · 이름 그대로 ' + JSON.stringify([s0.x, s1.x]));
+  await f.evaluate(() => openSymbolDialog(loadFloorSymbols(FLOORS[currentFloorIdx].code).slice(-1)[0]));
+  await shot(p, 'shot_map_hvac_sympop.png');
+  ok(await f.evaluate(() => !!document.querySelector('#symbol-place-dialog .spd-x') && /닫기 \(ESC\)/.test(document.getElementById('symbol-place-cancel').textContent)), '14-1) 새 팝업 모양');
+  await f.evaluate(() => { closeSymbolDialog(); exitSymbolEditMode(); });
   ok(!p.errs.length, '7) 화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
   console.log(fail ? `\n${fail}개 실패` : '\n지도 공조존 시험 모두 통과');

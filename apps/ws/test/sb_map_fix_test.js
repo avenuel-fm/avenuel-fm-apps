@@ -220,6 +220,18 @@ const bbox = (f, id) => f.evaluate(id => { const el = currentStores.find(s => s.
   const n12 = await f.evaluate(() => getFloorUtilityLines(FLOORS[currentFloorIdx].code).map(l => l.targetName));
   ok(v12 >= 1 && /24번EPS/.test(n12[0]), '12) 기능실 이름을 바꾸고 옮겨도 누르면 연결선이 보임 · 연결선 이름도 바뀜 ' + v12 + ' ' + JSON.stringify(n12));
 
+  // 13) 연결선에 남은 순번(id)이 밀려 다른 매장 것이 돼도 그 매장에는 안 보임 (결정 434)
+  const other = await drawStore(f, [{ x: 11100, y: 5000 }, { x: 11200, y: 5000 }, { x: 11200, y: 5080 }, { x: 11100, y: 5080 }]);
+  await f.evaluate(() => { currentEditType = 'store'; editNameInput.value = '남의매장'; saveStoreEdit(); });
+  const v13 = await f.evaluate(([o, s]) => {
+    const code = FLOORS[currentFloorIdx].code, ls = getFloorUtilityLines(code);
+    ls.forEach(l => { delete l.sourceBook; delete l.targetBook; l.sourceStoreId = o; });
+    saveFloorUtilityLines(code, ls); activeHighlightedStore = null; renderFloorUtilityLines();
+    const shown = id => { highlightUtilityLinesForStore(currentStores.find(x => x.id === id)); return Array.from(document.querySelectorAll('.util-line-item-group')).filter(g => g.style.display !== 'none').length; };
+    return [shown(o), shown(s)];
+  }, [other, s12]);
+  ok(v13[0] === 0 && v13[1] === 1, '13) 순번이 밀려도 연결선은 제 매장에만 ' + JSON.stringify(v13));
+
   ok(!p.errs.length, '5)화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
   console.log(fail ? `\n${fail}개 실패` : '\n지도 고침 시험 모두 통과');
