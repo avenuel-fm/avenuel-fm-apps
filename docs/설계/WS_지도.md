@@ -428,3 +428,7 @@
 - **심벌**: 팝업 새 모양(삭제 왼쪽 · 닫기 · 저장), 「심벌 추가/편집」 중 끌어 옮기기(되돌리기 가능, 잠긴 레이어는 안 됨, 이름은 그대로).
 - **설비 연결선(결정 434)**: `…StoreId`는 목록 순번이라 쓰지 않음. `utilLineEnd(line, 'source'|'target')`가 `…Book` → 이름 → 선 끝 도형 순으로 찾음. 새 선과 이름 바꾼 선은 `sourceBook`·`targetBook` 저장. 어긋난 선은 `utilLineProblems()` → 「확인 필요」.
 - 시험: `sb_map_hvac_test.js`, `sb_map_fix_test.js` 12·13.
+
+## 57. 수정 중 「완료」 · 휴대폰 연결선 속도 (결정 436)
+- 공조존 모양 고치기·외벽 수정 중에는 점이 없어도 「완료」 버튼이 켜지고, 누르면 수정만 끝남.
+- `@media (pointer: coarse)`: `.util-feeder-line` 흐름·그림자 끔. 흐름 애니메이션과 `drop-shadow` 가 큰 SVG 를 계속 다시 그리게 해 휴대폰이 끊김(코드 분석, 기기 측정은 안 함).
