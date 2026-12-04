@@ -58,7 +58,7 @@ function mountSign() {
   const box = $('spad'); if (!box) return;
   SPAD = makeSignPad(box, S.sign.name, has => { S.sign.msg = ''; $('sMsg').textContent = ''; $('sGo').disabled = !has || S.sign.busy; $('sClr').disabled = !SPAD || SPAD.empty(); });
 }
-function makeSignPad(box, ghostText, onChange) {
+function makeSignPad(box, ghostText, onChange, noResize) {   // noResize: 화면을 다시 그릴 때마다 만드는 칸(계량기)은 창 크기 듣기를 쌓지 않음
   const g = box.querySelector('canvas.g'), ink = box.querySelector('canvas.i');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   let len = 0, drawing = false, last = null;
@@ -69,7 +69,7 @@ function makeSignPad(box, ghostText, onChange) {
     while (c.measureText(ghostText).width > g.width * 0.8 && fs > 18) { fs -= 2; c.font = '800 ' + fs + 'px "Noto Sans KR", sans-serif'; }
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#C5CCD6'; c.fillText(ghostText, g.width / 2, g.height / 2);
   }
-  function pos(e) { const r = ink.getBoundingClientRect(); return { x: (e.clientX - r.left) * dpr, y: (e.clientY - r.top) * dpr }; }
+  function pos(e) { const r = ink.getBoundingClientRect(); return { x: (e.clientX - r.left) * ink.width / r.width, y: (e.clientY - r.top) * ink.height / r.height }; }
   function dot(p) { const c = ink.getContext('2d'); c.fillStyle = '#18202B'; c.beginPath(); c.arc(p.x, p.y, 1.8 * dpr, 0, Math.PI * 2); c.fill(); }
   function mark() { box.classList.toggle('inked', len > 0); onChange(len > 0); }
   ink.addEventListener('pointerdown', e => { e.preventDefault(); ink.setPointerCapture(e.pointerId); drawing = true; last = pos(e); dot(last); len += 1; mark(); });
@@ -81,7 +81,7 @@ function makeSignPad(box, ghostText, onChange) {
     len += Math.hypot(p.x - last.x, p.y - last.y); last = p; mark();
   });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => ink.addEventListener(t, () => { drawing = false; }));
-  window.addEventListener('resize', () => { if (len === 0 && box.isConnected) size(); });
+  if (!noResize) window.addEventListener('resize', () => { if (len === 0 && box.isConnected) size(); });
   size();
   return {
     empty: () => len === 0,
