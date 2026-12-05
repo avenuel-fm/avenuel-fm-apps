@@ -447,3 +447,9 @@
 ## 60. 후방복도와 바닥의 겹침 순서 (결정 442)
 - 아래 → 위: `#floor-layer`(삭제한 매장의 흰 바닥 `#floor-vacant` · 직접 그린 바닥) < `#corridor-layer` < 매장·기능실. `bringZoneLayersToFront()` 한 곳에서 정함.
 - 전에는 후방복도가 맨 아래라 흰 바닥이 덮음(2층 부쉐론·레포시 오른쪽).
+
+## 61. 후방복도 틈 · 레이어 기본값 · 외벽 점 (결정 448)
+- `corridorRefit`: 매장·기능실 도형을 그대로 뺌(띄움 없음).
+- 「도형 맞춤 정리」(`edgeFix.js`): 매장·기능실 → 후방복도 `base` → 공조존. 외벽에서 4 안의 점(`EDGE_WALL_NEAR`)은 안 옮기고, 이어진 묶음은 `EDGE_THIN_TOL` 1 안에서 점을 줄임. 후방복도 열쇠가 잠기면 제외.
+- 처음 꺼짐: 인포(기기 저장 열쇠 `map_info_layer2`), `utilLineFilterState` 4종, `zoneFilterState.fire·smoke`. 방화·제연을 그리는 동안은 저절로 켜고 끝내면 끔(`zoneAutoOn`).
+- 설비 레이어: 켜면 그 종류를 늘 보임, 꺼도 누른 매장·기능실의 선은 보임. 지우개는 켠 종류만.

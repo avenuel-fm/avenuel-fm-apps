@@ -88,6 +88,7 @@ const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 3);
   await f.evaluate(([s, s2, u]) => {
     const mk = (id, src, srcName, pts) => ({ id, subType: 'power', subTypeLabel: '전기', className: 'util-line-eps', color: '#dc2626', sourceStoreId: String(src), sourceName: srcName, targetStoreId: String(u), targetName: currentStores.find(x => x.id === u).name, points: pts.map(([x, y]) => ({ x, y })) });
     saveFloorUtilityLines(FLOORS[currentFloorIdx].code, [mk('ln1', s, '에스매장', [[9750, 4490], [9450, 4490]]), mk('ln2', s2, '투매장', [[9800, 4530], [9800, 4690], [9650, 4690]])]);
+    document.getElementById('chk-util-power').click();   // 연결선 레이어는 처음엔 꺼짐 (결정 448) — 지우개는 켠 레이어만
     renderFloorUtilityLines(); closeAllPopovers(); }, [S, S2, U]);
   await p.waitForTimeout(300);
   const lines = () => f.evaluate(() => getFloorUtilityLines(FLOORS[currentFloorIdx].code).map(l => l.id));
@@ -255,7 +256,8 @@ const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 3);
   await f.evaluate(() => { const c = FLOORS[currentFloorIdx].code; saveFloorZones(c, getFloorZones(c).filter(z => z.id !== 'zone_eb_wall')); renderFloorZones(c); });
   ok(!(await f.evaluate(() => document.getElementById('eraser-layer').getAttribute('clip-path'))), 'D5) 외벽이 없으면 자르지 않음');
   await fl.locator('#btn-zone-eraser').click();
-  ok(await f.evaluate(() => !document.body.classList.contains('eraser-brush')) && await vis() === '', 'C17) 지우개를 끄면 연결선 다시 숨김 (' + await vis() + ')');
+  await f.evaluate(() => document.getElementById('chk-util-power').click());
+  ok(await f.evaluate(() => !document.body.classList.contains('eraser-brush')) && await vis() === '', 'C17) 지우개를 끄고 레이어도 끄면 연결선 숨김 (' + await vis() + ')');
   ok(!p.errs.length, 'Z) 화면 오류 없음 ' + p.errs.join('|'));
   await b.close(); srv.close();
   if (fail) { console.log('\n실패 ' + fail + '건'); process.exit(1); }

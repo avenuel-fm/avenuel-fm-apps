@@ -102,9 +102,9 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
   });
   ok(!t13.up && t13.b1 === 5960, '1-3) 틀에 걸친 후방 구역: 지상층 뺌 · 지하1층은 틀 안까지만 ' + JSON.stringify(t13));
 
-  // 2) 매장 b(9650~9950)가 가로지른 곳은 둘레 1px 비움
-  const g2 = await fillAt(f, A, [[9600, 4550], [9648.6, 4550], [9649.5, 4550], [9800, 4550], [9950.5, 4550], [9951.4, 4550]]);
-  ok(JSON.stringify(g2) === '[true,true,false,false,false,true]', '2) 매장이 지나간 자리 + 둘레 1px 비움 ' + JSON.stringify(g2));
+  // 2) 매장 b(9650~9950)가 가로지른 곳은 매장 자리만 비움 (틈 없이, 결정 448)
+  const g2 = await fillAt(f, A, [[9600, 4550], [9649.5, 4550], [9650.5, 4550], [9800, 4550], [9949.5, 4550], [9950.5, 4550]]);
+  ok(JSON.stringify(g2) === '[true,true,false,false,false,true]', '2) 매장이 지나간 자리만 비움 (틈 없음) ' + JSON.stringify(g2));
   await f.evaluate(() => focusStoreAt(9700, 4550)); await p.waitForTimeout(400);
   await shot(p, 'shot_map_corridor.png');
 
@@ -114,13 +114,13 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
   const g3 = await fillAt(f, B, [[9280, 5200], [9299.6, 5200], [9300.4, 5200], [9440, 5200]]);
   ok(JSON.stringify(g3) === '[false,false,true,true]', '3) 외벽 밖은 깎고 외벽선(9300)에 간격 없이 붙음 ' + JSON.stringify(g3));
 
-  // 4) 기능실(EPS)을 복도 위에 그리면 복도는 그 둘레 1px 비움 · 기능실은 그린 대로
+  // 4) 기능실(EPS)을 복도 위에 그리면 복도는 그 자리만 비움 · 기능실은 그린 대로
   const u = await drawStore(f, [{ x: 9550, y: 4480 }, { x: 9600, y: 4480 }, { x: 9600, y: 4620 }, { x: 9550, y: 4620 }]);
   await fl.locator('#tab-type-utility').click(); await p.waitForTimeout(100);
   await f.evaluate(() => { document.querySelector('input[name="util-type-opt"][value="EPS"]').click(); saveStoreEdit(); });
-  const g4 = await fillAt(f, A, [[9520, 4550], [9548.6, 4550], [9549.5, 4550], [9575, 4550], [9600.5, 4550], [9601.4, 4550]]);
+  const g4 = await fillAt(f, A, [[9520, 4550], [9549.5, 4550], [9550.5, 4550], [9575, 4550], [9599.5, 4550], [9600.5, 4550]]);
   const ub = await bboxOf(f, u);
-  ok(JSON.stringify(g4) === '[true,true,false,false,false,true]' && ub.y0 === 4480 && ub.y1 === 4620, '4) 기능실은 그린 대로, 복도는 기능실 둘레 1px 비움 ' + JSON.stringify({ g4, ub }));
+  ok(JSON.stringify(g4) === '[true,true,false,false,false,true]' && ub.y0 === 4480 && ub.y1 === 4620, '4) 기능실은 그린 대로, 복도는 기능실 자리만 비움 ' + JSON.stringify({ g4, ub }));
 
   // 5) 바닥을 복도 위에 그려도 복도에 안 잘림
   const fz = await zone(f, 'floor', [{ x: 9960, y: 4510 }, { x: 9990, y: 4510 }, { x: 9990, y: 4590 }, { x: 9960, y: 4590 }]);
@@ -169,6 +169,18 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
   }, A);
   ok(t8.txt === '' && t8.after === '' && t8.nm === '1층 동쪽복도' && /새매장/.test(t8.epsTxt), '8-2) 후방복도 글자 없음(저장 뒤에도) · 이름은 수정 창에 그대로 · 기능실 글자는 있음 ' + JSON.stringify(t8));
 
+  // 9-0) 처음 켜면 인포·설비·방화·제연 레이어는 꺼짐 (결정 448)
+  const d0 = await f.evaluate(() => ['chk-zone-filter-fire', 'chk-zone-filter-smoke', 'chk-info-layer', 'chk-util-power', 'chk-util-water', 'chk-util-gas', 'chk-util-drain'].filter(id => document.getElementById(id).checked)
+    .concat(Object.values(utilLineFilterState).filter(Boolean), infoLayerOn() ? ['info'] : []));
+  ok(d0.length === 0, '9-0) 인포·설비·방화·제연 레이어 꺼짐 (구역 그리며 저절로 켠 것은 끝내면 다시 꺼짐) ' + JSON.stringify(d0));
+
+  // 9-1) 외벽에 닿은 점 줄이기: 외벽 위 촘촘한 점은 끝만 남고, 외벽 밖 점은 그대로
+  const t9 = await f.evaluate(() => { const arc = Array.from({ length: 41 }, (_, i) => ({ x: i * 5, y: Math.sin(i / 40 * Math.PI) * 20 }));
+    const pts = arc.concat([{ x: 200, y: 100 }, { x: 0, y: 100 }]), out = edgeFixThin(pts, p => p.y < 50);
+    const far = Math.max(...arc.map(p => Math.min(...out.map((a, i) => { const q = projectPointToSegment(p, a, out[(i + 1) % out.length]); return Math.hypot(q.x - p.x, q.y - p.y); }))));
+    return { n0: pts.length, n: out.length, far, keep: out.some(p => p.x === 200 && p.y === 100) }; });
+  ok(t9.n < t9.n0 / 2 && t9.far <= 1.001 && t9.keep, '9-1) 외벽 점 줄이기: 모양 차이 1 이내 ' + JSON.stringify(t9));
+
   // 9) 레이어: 보기 끄기 · 열쇠 (못 고름 · 지우개 대상 아님)
   const l9 = await f.evaluate(id => {
     onCorridorCheckboxChange(false); const hid = getComputedStyle(document.getElementById('corridor-layer')).display; onCorridorCheckboxChange(true);
@@ -182,6 +194,21 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
     return { hid, t0, t1, sel, lock: !!document.querySelector('input.chk-lock[data-lock="corridor"]') };
   }, A);
   ok(l9.hid === 'none' && l9.t0 && !l9.t1 && !l9.sel && l9.lock, '9) 보기 끄면 숨김 · 열쇠 잠그면 고르기·지우개 막힘 ' + JSON.stringify(l9));
+
+  // 13) 「도형 맞춤 정리」: 매장에 못 미친 후방복도를 맞춤 → 적용 · 되돌리기 (결정 448)
+  const t13b = await f.evaluate(() => {
+    if (isDrawingMode) exitAddStoreMode();
+    const code = FLOORS[currentFloorIdx].code, st = currentStores.find(s => s.type !== 'utility' && !isCorridorEl(s.polygonElement) && s.polygonElement.tagName.toLowerCase() === 'path' && shapePts(s.polygonElement).length === 4);
+    const q = shapePts(st.polygonElement), x0 = Math.min(...q.map(a => a.x)), y0 = Math.min(...q.map(a => a.y)), y1 = Math.max(...q.map(a => a.y));
+    const base = `M${x0 - 100} ${y0}L${x0 - 3} ${y0}L${x0 - 3} ${y1}L${x0 - 100} ${y1}Z`;
+    const list = getCustomStores(code), c = list.find(v => v.kind === '후방복도'); c.base = base; saveCustomStores(code, list); corridorRefit(true);
+    const get = () => getCustomStores(code).find(v => v.id === c.id).base, maxX = d => Math.max(...parseSvgPathPoints(d).map(a => a.x));
+    window.confirm = () => true;
+    openEdgeFix(); const found = edgeFixState.list.some(i => i.cor === c.id);
+    edgeFixApply(); const after = maxX(get()); edgeFixRevert(); const back = get() === base; closeEdgeFix();
+    return { x0, found, after, back };
+  });
+  ok(t13b.found && Math.abs(t13b.after - t13b.x0) < 0.2 && t13b.back, '13) 맞춤 정리: 후방복도가 매장 면까지 · 되돌리기 ' + JSON.stringify(t13b));
 
   // 11) 다 깎여 빈 후방복도가 있어도 매장 그리기 점이 찍힘 (지하1층 실제 고장 11-28)
   const e11 = await f.evaluate(() => {

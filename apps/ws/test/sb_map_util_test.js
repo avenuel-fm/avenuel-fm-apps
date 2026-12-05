@@ -105,6 +105,9 @@ const draw = (f, pts) => f.evaluate(pts => { drawingZonePoints = pts; finishDraw
   ok(solo[0][0] === 500 && solo[1][0] === 500, '9) 쌍이 다른 선(혼자)은 그대로');
   const saved = await f.evaluate(() => getFloorUtilityLines('1F').find(l => l.id === 'u1').points[0].x);
   ok(saved === 100, '10) 저장된 선 위치는 바뀌지 않음');
+  const lay = await f.evaluate(() => { clearUtilityLineHighlight(); const n = () => Array.from(document.querySelectorAll('#utility-lines-layer .util-line-item-group')).filter(g => g.style.display !== 'none').length;
+    const off = n(); onUtilLineCheckboxChange('power', true); const on = n(); onUtilLineCheckboxChange('power', false); return { off, on, back: n() }; });
+  ok(lay.off === 0 && lay.on > 0 && lay.back === 0, '2-4) 설비 레이어를 켜면 그 종류 선이 늘 보이고 끄면 숨음 ' + JSON.stringify(lay));
   const css = await f.evaluate(() => { const g = document.querySelector('#utility-lines-layer .util-line-item-group'); const col = id => getComputedStyle(document.querySelector('#utility-lines-layer polyline[data-id="' + id + '"]')).stroke; return { power: col('u1'), water: col('u2') }; });
   ok(css.power === 'rgb(220, 38, 38)' && css.water !== 'rgb(220, 38, 38)', '11) 전기는 붉은색, 수도는 아님 (' + css.power + ' / ' + css.water + ')');
   ok(await f.evaluate(() => UTIL_SPECS_CONFIG.power.color === '#dc2626'), '12) 새로 그리는 전기선 색도 붉은색');
