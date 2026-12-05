@@ -86,10 +86,10 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
   const lay = await f.evaluate(() => {
     const svg = document.querySelector('#map-container svg'), kids = Array.from(svg.children).map(e => e.id);
     const src = document.getElementById('sa1');
-    return { order: kids.indexOf('corridor-layer') >= 0 && kids.indexOf('corridor-layer') < kids.indexOf('floor-layer') && kids.indexOf('floor-layer') < kids.indexOf('vendor-stores-layer'),
+    return { order: kids.indexOf('floor-layer') >= 0 && kids.indexOf('floor-layer') < kids.indexOf('corridor-layer') && kids.indexOf('corridor-layer') < kids.indexOf('vendor-stores-layer'),
       n: svg.querySelectorAll('#corridor-layer g.store-group[data-util-kind="후방복도"]').length, hid: getComputedStyle(src).visibility, notStore: !currentStores.some(s => s.polygonElement === src) };
   });
-  ok(lay.order && lay.n === 2 && lay.hid === 'hidden' && lay.notStore, '1-1) 맨 아래 층(바닥·매장 아래) · 원래 회색은 숨기고 매장으로 안 묶음 ' + JSON.stringify(lay));
+  ok(lay.order && lay.n === 2 && lay.hid === 'hidden' && lay.notStore, '1-1) 바닥 위 · 매장 아래 층 · 원래 회색은 숨기고 매장으로 안 묶음 ' + JSON.stringify(lay));
   await f.evaluate(() => selectFloor(currentFloorIdx, true)); await p.waitForTimeout(400);
   const again = await f.evaluate(() => ({ cs: getCustomStores(FLOORS[currentFloorIdx].code).filter(c => c.kind === '후방복도').length, dom: document.querySelectorAll('#corridor-layer g.store-group').length }));
   ok(again.cs === 2 && again.dom === 2, '1-2) 층을 다시 열어도 한 번만 만듦 ' + JSON.stringify(again));
