@@ -100,6 +100,7 @@ const RPC = {
   ws_fe_detail: () => ({ ok: true, name: '카페-소화기1', floor: '1F', ym: D.slice(0, 7), state: '이상없음', at: D + ' 10:00:00', late: true,
     photo: '/storage/v1/object/public/ws-files/fire/abcdefghjkmn/p.jpg', signA: '/storage/v1/object/public/ws-files/fire/abcdefghjkmn/m.png', signB: '' }),
   ws_check_init: () => ({ ok: true, fe: { name: '카페-소화기1', floor: '1F', store: '카페' }, ym: D.slice(0, 7), monthLabel: '이번 달', window: { start: 1, end: 5 }, day: 14, late: true, early: false, exists: CHK.exists, photo: { w: 640, q: 0.6 } }),
+  ws_check_past: () => ({ ok: true, rows: [{ ym: D.slice(0, 7), state: 'ok', day: '12-03', late: false, text: '외관.압력 이상없음' }] }),
   ws_check_submit: a => { CHK.exists = true; return { ok: true, state: a.p_d.state, late: true, checkId: 'WS-FC-1', name: '카페-소화기1', at: D + ' 10:00:00' }; },
   /* 3-5 전열필증 · 공사장 점검 */
   ws_eh_list: () => ehData(),
@@ -471,6 +472,16 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await q.click('#send'); await q.waitForSelector('text=보냈습니다');
   const sent = last('ws_check_submit').a;
   ok(CALLS.filter(x => x.fn === 'ws_check_submit').length === c2 + 1 && sent.p_d.text === '외관.압력 이상없음' && UPLOADS.length === n2 + 2 && Object.keys(sent.p_files).sort().join() === 'name,photo', '33-7) 전송: 상태입력 글자 + 사진·서명 2개만 올림');
+
+  // 결정 446: 로그인 안 한 사람 + 이번 달 점검 끝 → 지난 점검 내용 → [재입력]
+  CHK.exists = true;
+  const gc = await b.newContext({ viewport: { width: 390, height: 844 } }), g = await gc.newPage(); g.on('pageerror', e => errs.push('check-sb 비로그인: ' + e.message));
+  await gc.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ contentType: 'application/javascript', body: FAKE })); await gc.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
+  await g.goto('http://localhost:' + PORT + '/ws/check-sb.html?fe=abcdefghjkmn'); await g.locator('#redo').waitFor();
+  ok(/지난 점검 내용[\s\S]*외관\.압력 이상없음/.test(await g.locator('.main').innerText()) && !await g.locator('#send').count(), '33-8) 비로그인 · 점검 끝난 QR: 지난 점검 내용');
+  await g.click('#redo'); await g.click('button:has-text("새로 입력")'); await g.locator('#send').waitFor();
+  ok(await g.evaluate(() => S.redo === true), '33-9) 재입력 → 입력 화면 (전송하면 덮어씀)');
+  await gc.close(); CHK.exists = false;
 
   // ── 전열필증 (3-5) ──
   await p.setViewportSize({ width: 1280, height: 900 });

@@ -2,7 +2,9 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="color-scheme" content="only light">
 <?!= include('Styles'); ?>
+<script>document.documentElement.removeAttribute("data-theme"); /* QR 점검 화면은 휴대폰 테마와 상관없이 항상 밝게 (결정 444) */</script>
 <style>
 body{min-height:100vh;word-break:keep-all;overflow-wrap:anywhere}
 b,strong,h1,h2,h3{font-weight:600}

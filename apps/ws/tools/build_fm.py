@@ -138,6 +138,7 @@ BOOT_SB = r"""<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.
   var chip = document.createElement('button'); chip.className = 'btn sm offchip'; chip.style.cssText = 'display:none;position:fixed;top:6px;right:8px;z-index:5;background:transparent;color:#fff;border-color:#fff'; chip.onclick = function () { WS_OFFLINE.open(); }; document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(chip); WS_OFFLINE.ready.then(function () { chip.textContent = '저장 대기 ' + WS_OFFLINE.count() + '건'; chip.style.display = WS_OFFLINE.count() ? '' : 'none'; }); });
   window.FM_CHECK = {
     init: function (q) { return rpc('ws_check_init', { p_qr: q }); },
+    past: function (q) { return rpc('ws_check_past', { p_qr: q }); },
     submit: function (q, d) {
       // 사진·손글씨 올릴 경로는 입력할 때 한 번만 정함 → 끊겨도 같은 경로로 이어 올림 (결정 220)
       var OFF = window.WS_OFFLINE, ym = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 7), files = [];

@@ -373,6 +373,9 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(cs.ok && /-001$/.test(cs.checkId) && oc.n === 1 && oc.state === '이상없음', 'QR 점검 덮어쓰기: 같은 번호, 덮어쓴 횟수 1');
   ok((await anonCall('ws_check_init', [qr])).exists === true, 'QR 점검: 다시 열면 「이미 있음」');
   ok((await anonCall('ws_check_init', [del.token])).ok === false, 'QR 점검: 지운 소화기 QR → 안내');
+  await db.exec('reset role'); await db.exec(SQL('31_fe_past.sql')); await db.exec(SQL('31_fe_past.sql'));
+  const past = await anonCall('ws_check_past', [qr]);
+  ok(past.ok && past.rows[0].ym === ym && past.rows[0].state === 'ok' && Object.keys(past.rows[0]).sort().join() === 'day,late,state,text,ym' && (await anonCall('ws_check_past', [del.token])).ok === false, '지난 점검(비로그인): 상태·글자만, 사진·서명 없음 · 지운 QR은 거절');
 
   // 점검 현황
   let fs = await call('ws_fe_status', [tk, 'bad']);

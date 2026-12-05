@@ -398,6 +398,14 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   await p.goto(BASE + 'eq.html?eq=abc'); await p.locator('.note').waitFor();
   ok(/올바르지 않습니다/.test(await p.locator('.note').innerText()), '32) 모양이 틀린 QR → 안내 (서버에 묻지 않음)');
 
+  // 휴대폰이 어두운 테마여도 QR 점검 화면은 밝게 (결정 444)
+  const dk = await mk(''), dp = await dk.newPage(); await dp.emulateMedia({ colorScheme: 'dark' });
+  for (const u of ['eq.html?eq=' + T1, 'check-sb.html?fe=abc']) {
+    await dp.goto(BASE + u); await dp.evaluate(() => localStorage.setItem('fm_theme', 'dark')); await dp.reload();
+    ok(await dp.evaluate(() => !document.documentElement.dataset.theme && localStorage.getItem('fm_theme') === 'dark'), '32-1) 어두운 테마에서도 밝게, 앱 설정은 그대로: ' + u);
+  }
+  await dp.evaluate(() => localStorage.removeItem('fm_theme')); await dk.close();
+
   // ── 바로가기 index.html: ?eq= → eq.html ──
   await p.goto(BASE + 'index.html?eq=' + T1); await p.waitForURL(/eq\.html\?eq=/);
   ok(true, '33) 바로가기 페이지: QR 주소(?eq=)를 eq.html 로 보냄');
