@@ -201,6 +201,23 @@ async function open(b, opts) {
   await shot(p, 'shot_map_hvac_sympop.png');
   ok(await f.evaluate(() => !!document.querySelector('#symbol-place-dialog .spd-x') && /닫기 \(ESC\)/.test(document.getElementById('symbol-place-cancel').textContent)), '14-1) 새 팝업 모양');
   await f.evaluate(() => { closeSymbolDialog(); exitSymbolEditMode(); });
+  // 15) 숨긴 공조기 번호 칸은 화면에도 안 보임 (결정 440)
+  const d15 = await f.evaluate(() => { const g = document.getElementById('hvac-ahu-group'), was = g.hidden; g.hidden = true; const m = document.getElementById('edit-modal'), prev = m.style.display; const d = getComputedStyle(g).display; g.hidden = was; return d; });
+  ok(d15 === 'none', '15) 숨김이면 안 보임 ' + d15);
+  // 16) 맞춤 정리에 공조존: 5 떨어진 존이 먼저 그린 존에 붙음 · 되돌리기
+  const r16 = await f.evaluate(() => {
+    const code = wallFloorCode(), box = (id, x0, x1) => ({ id, category: 'hvac', geometry: 'polygon', ahu: '1F #' + id, name: id, color: '#f00', points: [{ x: x0, y: 7000 }, { x: x1, y: 7000 }, { x: x1, y: 7100 }, { x: x0, y: 7100 }] });
+    saveFloorZones(code, getFloorZones(code).concat([box('za', 10000, 10100), box('zb', 10105, 10300)])); hvacRender(code);
+    const xs = () => getFloorZones(code).filter(z => z.id === 'za' || z.id === 'zb').map(z => Math.min(...z.points.map(q => q.x)) + '-' + Math.max(...z.points.map(q => q.x))).join(' ');
+    window.confirm = () => true;
+    openEdgeFix();
+    const names = edgeFixState.list.map(i => i.name), shown = getComputedStyle(document.querySelector('#hvac-zones-layer .hvac-zone')).display;
+    edgeFixApply(); const after = xs();
+    edgeFixRevert(); const back = xs();
+    closeEdgeFix();
+    return { names, shown, after, back };
+  });
+  ok(r16.names.includes('zb') && !r16.names.includes('za') && r16.shown !== 'none' && r16.after === '10000-10100 10100-10300' && r16.back === '10000-10100 10105-10300', '16) 공조존끼리 맞춤 · 되돌리기 ' + JSON.stringify(r16));
   ok(!p.errs.length, '7) 화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
   console.log(fail ? `\n${fail}개 실패` : '\n지도 공조존 시험 모두 통과');
