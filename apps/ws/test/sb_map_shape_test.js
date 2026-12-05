@@ -209,7 +209,7 @@ const draw = (f, pts) => f.evaluate(pts => { drawingZonePoints = pts; finishDraw
   ok(Math.abs(nb.x0 - 9700) < 0.11 && Math.abs(nb.x1 - 9800) < 0.11 && Math.abs(nb.y0 - 4150) < 0.11, '14) 기존 매장과 겹쳐 그리면 자르지 않음 (보이는 순서로 가림) ' + JSON.stringify(nb));
   const N2 = await mkStore([{ x: 9800.5, y: 4150 }, { x: 9860, y: 4150 }, { x: 9860, y: 4250 }, { x: 9800.5, y: 4250 }], '붙인매장');
   const nb2 = await bbox(await dOf(N2));
-  ok(Math.abs(nb2.x0 - 9801) < 0.11 && Math.abs(nb2.x1 - 9860) < 0.11, '14-1) 옆 매장 가까이 그리면 자석으로 1px 띄워 붙음 ' + JSON.stringify(nb2));
+  ok(Math.abs(nb2.x0 - 9800) < 0.11 && Math.abs(nb2.x1 - 9860) < 0.11, '14-1) 옆 매장 가까이 그리면 자석으로 틈 없이 붙음 ' + JSON.stringify(nb2));
 
   // 15) 매장을 고르면 겹친 기능실은 그 위로 (결정 322): 섬매장 자리를 EPS 와 겹치게 옮겨 봄(저장 안 함)
   const up = await f.evaluate(([i, u]) => {

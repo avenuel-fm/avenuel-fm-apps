@@ -232,6 +232,30 @@ const bbox = (f, id) => f.evaluate(id => { const el = currentStores.find(s => s.
   }, [other, s12]);
   ok(v13[0] === 0 && v13[1] === 1, '13) 순번이 밀려도 연결선은 제 매장에만 ' + JSON.stringify(v13));
 
+  // 14) 도형 맞춤 정리: 5 떨어지고 겹친 변이 한 줄로 · 매장은 그대로 · 되돌리기 (결정 438)
+  const a14 = await drawStore(f, [{ x: 10000, y: 5500 }, { x: 10100, y: 5500 }, { x: 10100, y: 5600 }, { x: 10000, y: 5600 }]);
+  await f.evaluate(() => { currentEditType = 'store'; editNameInput.value = '고정매장'; saveStoreEdit(); });
+  const b14 = await drawStore(f, [{ x: 10200, y: 5500 }, { x: 10300, y: 5500 }, { x: 10300, y: 5600 }, { x: 10200, y: 5600 }]);
+  await f.evaluate(() => { currentEditType = 'utility'; editNameInput.value = '9번 공조실'; saveStoreEdit(); });
+  const xs14 = () => f.evaluate(([a, b]) => [a, b].map(id => shapePts(currentStores.find(s => s.id === id).polygonElement).map(q => q.x + ',' + q.y).join(' ')), [a14, b14]);
+  await f.evaluate(id => { const el = currentStores.find(s => s.id === id).polygonElement; el.setAttribute('d', 'M 10105,5500 L 10300,5500 L 10300,5600 L 10097,5600 Z'); persistCustomShape(el); }, b14);
+  const q0 = await xs14();
+  await f.evaluate(() => openEdgeFix());
+  const n14 = await f.evaluate(() => edgeFixState.list.length);
+  await fl.locator('#edge-fix-next').click();
+  await shot(p, 'shot_map_edge_fix.png');
+  await f.evaluate(() => { window.confirm = () => true; });
+  await fl.locator('#edge-fix-apply').click(); await p.waitForTimeout(300);
+  const q1 = await xs14(), left = await f.evaluate(id => edgeFixState.list.filter(x => x.store.id === id).length, b14);
+  ok(n14 >= 1 && q1[0] === q0[0] && /10100,5500/.test(q1[1]) && /10100,5600/.test(q1[1]) && left === 0, '14) 틈·겹침이 한 줄로 · 매장 그대로 ' + JSON.stringify([n14, q1[1]]));
+  await fl.locator('#edge-fix-undo').click(); await p.waitForTimeout(300);
+  ok((await xs14())[1] === q0[1], '14-1) 방금 적용 되돌리기');
+  await f.evaluate(() => closeEdgeFix());
+  ok(await f.evaluate(() => !document.querySelector('#edge-fix-layer') && !document.querySelector('#edge-fix-bar')), '14-2) 닫으면 표시 없음');
+  // 15) 다른 층에서 온 선의 이름표에 층 · 후방복도는 연결선 끝이 아님
+  const v15 = await f.evaluate(() => [utilDefaultLabel({ subTypeLabel: '전기 비상', specText: '75A', originName: '2번 EPS', originFloor: '1F' }), utilDefaultLabel({ subTypeLabel: '전기', originName: '1층 2번 EPS', originFloor: '1F' })]);
+  ok(v15[0] === '전기 비상 (75A)/1층 2번 EPS' && v15[1] === '전기/1층 2번 EPS', '15) 이름표에 층 ' + JSON.stringify(v15));
+
   ok(!p.errs.length, '5)화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
   console.log(fail ? `\n${fail}개 실패` : '\n지도 고침 시험 모두 통과');
