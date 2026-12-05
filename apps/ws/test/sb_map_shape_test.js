@@ -204,9 +204,11 @@ const draw = (f, pts) => f.evaluate(pts => { drawingZonePoints = pts; finishDraw
   ok(pal.on === '#e6f0fc', '13-1) 매장명 탭은 기능실 색이던 도형도 첫 번째 색으로 열림 (' + pal.on + ')');
 
   // 14) 매장 그리기: 기존 매장(아그라 9450~9750) 안쪽까지 겹쳐 그리면 자르지 않고 그린 대로 (결정 380)
+  const aD0 = await f.evaluate(() => currentStores.find(x => !x.isCustom && x.polygonElement && x.polygonElement.id === 'a').polygonElement.getAttribute('d'));
   const N = await mkStore([{ x: 9700, y: 4150 }, { x: 9800, y: 4150 }, { x: 9800, y: 4250 }, { x: 9700, y: 4250 }], '새옆매장');
   const nb = await bbox(await dOf(N));
-  ok(Math.abs(nb.x0 - 9700) < 0.11 && Math.abs(nb.x1 - 9800) < 0.11 && Math.abs(nb.y0 - 4150) < 0.11, '14) 기존 매장과 겹쳐 그리면 자르지 않음 (보이는 순서로 가림) ' + JSON.stringify(nb));
+  ok(Math.abs(nb.x0 - 9725) < 0.2 && Math.abs(nb.x1 - 9800) < 0.11 && Math.abs(nb.y0 - 4150) < 0.11, '14) 기존 매장과 겹쳐 그리면 겹친 폭의 가운데가 경계 (결정 450) ' + JSON.stringify(nb));
+  await f.evaluate(d => { const el = currentStores.find(x => !x.isCustom && x.polygonElement && x.polygonElement.id === 'a').polygonElement; el.setAttribute('d', d); persistCustomShape(el); }, aD0);   // 나뉜 원래 매장은 뒤 시험용으로 되돌림
   const N2 = await mkStore([{ x: 9800.5, y: 4150 }, { x: 9860, y: 4150 }, { x: 9860, y: 4250 }, { x: 9800.5, y: 4250 }], '붙인매장');
   const nb2 = await bbox(await dOf(N2));
   ok(Math.abs(nb2.x0 - 9800) < 0.11 && Math.abs(nb2.x1 - 9860) < 0.11, '14-1) 옆 매장 가까이 그리면 자석으로 틈 없이 붙음 ' + JSON.stringify(nb2));

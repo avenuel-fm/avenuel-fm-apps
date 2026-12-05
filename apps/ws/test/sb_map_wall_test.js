@@ -162,7 +162,7 @@ const W = [{ x: 9300, y: 3950 }, { x: 11200, y: 3950 }, { x: 11200, y: 5900 }, {
   const cut8 = await bboxOf(f, u8);
   await fl.locator('#tab-type-utility').click(); await p.waitForTimeout(100);
   const ov8 = await bboxOf(f, u8);
-  ok(cut8.y1 === 4150 && ov8.y1 === 4150, `8) 침범하면 매장(${cut8.y1})·기능실(${ov8.y1}) 모두 그린 대로`);
+  ok(cut8.y1 === 4125 && ov8.y1 === 4125, `8) 침범하면 겹친 폭의 가운데가 경계 (결정 450) · 매장(${cut8.y1})·기능실(${ov8.y1})`);
   await f.evaluate(() => cancelStoreEdit());
 
   // 9) 외벽 자석 · 같은 도형 테두리 따라가기 (실제 클릭)

@@ -453,3 +453,10 @@
 - 「도형 맞춤 정리」(`edgeFix.js`): 매장·기능실 → 후방복도 `base` → 공조존. 외벽에서 4 안의 점(`EDGE_WALL_NEAR`)은 안 옮기고, 이어진 묶음은 `EDGE_THIN_TOL` 1 안에서 점을 줄임. 후방복도 열쇠가 잠기면 제외.
 - 처음 꺼짐: 인포(기기 저장 열쇠 `map_info_layer2`), `utilLineFilterState` 4종, `zoneFilterState.fire·smoke`. 방화·제연을 그리는 동안은 저절로 켜고 끝내면 끔(`zoneAutoOn`).
 - 설비 레이어: 켜면 그 종류를 늘 보임, 꺼도 누른 매장·기능실의 선은 보임. 지우개는 켠 종류만.
+
+## 62. 외벽 맞춤 정리 · 직선 정리 · 겹침 가운데 (결정 450)
+- `edgeFix.js`: `openEdgeFix('wall')` 외벽 맞춤 정리(`EDGE_WALL_NEAR` 6, `EDGE_THIN_TOL` 1) · `openEdgeFix()` 도형 맞춤 정리. 61장의 점 줄이기는 외벽 정리로 옮김.
+- 도형 정리 순서: `edgeStraighten`(3) → `edgeSplit`(겹침 폭 가운데, 3 이하는 건너뜀) → `edgeFixPoints`(고른 틈) → 공조존. 후방복도는 안 나눔(저절로 깎임).
+- `edgeSplit` 이 `'inside'`(절반 넘게 안에 듦 · 두 조각이 남)면 점선 표시만.
+- 새 도형 완성(`finishDrawingPolygon`): 겹친 매장·기능실과 가운데에서 나눔. 도형을 옮기거나 고칠 때는 안 나눔.
+- 곡선 도형은 외벽에 닿거나 나눠야 할 때만 직선 점으로 바꿈. `<polygon>`·잠긴 레이어는 안 움직임.

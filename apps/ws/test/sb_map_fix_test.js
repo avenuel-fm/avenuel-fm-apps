@@ -246,12 +246,39 @@ const bbox = (f, id) => f.evaluate(id => { const el = currentStores.find(s => s.
   await shot(p, 'shot_map_edge_fix.png');
   await f.evaluate(() => { window.confirm = () => true; });
   await fl.locator('#edge-fix-apply').click(); await p.waitForTimeout(300);
-  const q1 = await xs14(), left = await f.evaluate(id => edgeFixState.list.filter(x => x.store.id === id).length, b14);
-  ok(n14 >= 1 && q1[0] === q0[0] && /10100,5500/.test(q1[1]) && /10100,5600/.test(q1[1]) && left === 0, '14) 틈·겹침이 한 줄로 · 매장 그대로 ' + JSON.stringify([n14, q1[1]]));
+  const q1 = await xs14(), left = await f.evaluate(id => edgeFixState.list.filter(x => x.el === currentStores.find(s => s.id === id).polygonElement).length, b14);
+  ok(n14 >= 1 && q1[0] === q0[0] && /(^| )10100,5500/.test(q1[1]) && /(^| )10100,5600/.test(q1[1]) && left === 0, '14) 틈·겹침이 한 줄로 · 매장 그대로 ' + JSON.stringify([n14, q1[1]]));
   await fl.locator('#edge-fix-undo').click(); await p.waitForTimeout(300);
   ok((await xs14())[1] === q0[1], '14-1) 방금 적용 되돌리기');
   await f.evaluate(() => closeEdgeFix());
   ok(await f.evaluate(() => !document.querySelector('#edge-fix-layer') && !document.querySelector('#edge-fix-bar')), '14-2) 닫으면 표시 없음');
+  // 16) 직선 정리 · 겹침 가운데 나누기 · 안에 든 것은 그대로 · 직각 버튼 없음 (결정 450)
+  const v16 = await f.evaluate(() => {
+    const R = (x0, y0, x1, y1) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+    const jag = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 101.5, y: 40 }, { x: 99, y: 42 }, { x: 100.5, y: 100 }, { x: 0, y: 100 }];
+    const st = edgeStraighten(jag, () => null, 3), sp = edgeSplit(R(0, 0, 100, 100), R(80, 0, 200, 100));
+    const xs = l => [Math.min(...l.map(p => p.x)), Math.max(...l.map(p => p.x))];
+    return { n: st.length, right: st.filter(p => p.x > 50).map(p => p.x), a: xs(sp.a), b: xs(sp.b), na: sp.a.length, inside: edgeSplit(R(0, 0, 100, 100), R(10, 10, 30, 30)), none: edgeSplit(R(0, 0, 10, 10), R(10, 0, 20, 10)), ortho: !!document.querySelector('.btn-toggle-ortho'), wall: !!document.getElementById('btn-wall-fix') };
+  });
+  ok(v16.n === 4 && v16.right[0] === v16.right[1], '16) 곧은 변의 점을 없애고 수직으로 ' + JSON.stringify(v16));
+  ok(v16.a[1] === 90 && v16.b[0] === 90 && v16.na === 4 && v16.inside === 'inside' && v16.none === null, '16-1) 겹친 폭의 가운데에서 나눔 · 안에 든 것·맞닿기만 한 것은 그대로');
+  ok(!v16.ortho && v16.wall, '16-2) 직각 버튼 없음 · 외벽 맞춤 정리 버튼 있음');
+
+  // 17) 외벽 맞춤 정리: 외벽 가까운 점들이 외벽선에 붙고 줄어듦 · 되돌리기
+  const v17 = await f.evaluate(() => {
+    const code = wallFloorCode(), z = wallZonesOf(code)[0], a = z.points[0], b = z.points[1], L = Math.hypot(b.x - a.x, b.y - a.y), u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L }, n = { x: -u.y, y: u.x };
+    const at = (t, off) => ({ x: a.x + u.x * t + n.x * off, y: a.y + u.y * t + n.y * off });
+    const st = currentStores.find(s => s.isCustom && s.type !== 'utility' && !isCorridorEl(s.polygonElement)), el = st.polygonElement, d0 = el.getAttribute('d');
+    el.setAttribute('d', pointsToPathD([at(10, 0), at(20, 2), at(30, -2), at(40, 3), at(50, 0), at(50, 60), at(10, 60)])); persistCustomShape(el);
+    const before = el.getAttribute('d');
+    window.confirm = () => true;
+    openEdgeFix('wall'); const found = edgeFixState.list.some(i => i.el === el), title = document.getElementById('edge-fix-bar').textContent.includes('외벽 맞춤 정리');
+    edgeFixApply(); const q = shapePts(el), dist = q.map(p => Math.abs((p.x - a.x) * n.x + (p.y - a.y) * n.y));
+    edgeFixRevert(); const back = el.getAttribute('d') === before; closeEdgeFix(); el.setAttribute('d', d0); persistCustomShape(el);
+    return { found, title, n: q.length, onLine: dist.filter(v => v < 0.2).length, back };
+  });
+  ok(v17.found && v17.title && v17.n === 4 && v17.onLine === 2 && v17.back, '17) 외벽 맞춤 정리: 점 7 → 4 · 외벽선에 붙음 · 되돌리기 ' + JSON.stringify(v17));
+
   // 15) 다른 층에서 온 선의 이름표에 층 · 후방복도는 연결선 끝이 아님
   const v15 = await f.evaluate(() => [utilDefaultLabel({ subTypeLabel: '전기 비상', specText: '75A', originName: '2번 EPS', originFloor: '1F' }), utilDefaultLabel({ subTypeLabel: '전기', originName: '1층 2번 EPS', originFloor: '1F' })]);
   ok(v15[0] === '전기 비상 (75A)/1층 2번 EPS' && v15[1] === '전기/1층 2번 EPS', '15) 이름표에 층 ' + JSON.stringify(v15));
