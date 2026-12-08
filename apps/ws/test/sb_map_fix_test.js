@@ -279,6 +279,35 @@ const bbox = (f, id) => f.evaluate(id => { const el = currentStores.find(s => s.
   });
   ok(v17.found && v17.title && v17.n === 4 && v17.onLine === 2 && v17.back, '17) 외벽 맞춤 정리: 점 7 → 4 · 외벽선에 붙음 · 되돌리기 ' + JSON.stringify(v17));
 
+  // 18) 세로 이름: 체크하면 한 글자씩 아래로 · 층을 다시 열어도 남음 · 풀면 가로 (결정 452)
+  const v18 = await f.evaluate(async () => {
+    const pick = () => currentStores.find(s => s.isCustom && s.type !== 'utility' && !isCorridorEl(s.polygonElement));
+    const id = pick().id, st = () => currentStores.find(s => s.id === id), spans = () => Array.from(st().textElement.querySelectorAll('tspan'));
+    const save = v => { openEditModalForStore(st()); const was = document.getElementById('edit-vertical').checked; editNameInput.value = '세로 매장'; document.getElementById('edit-vertical').checked = v; saveStoreEdit(); return was; };
+    save(true);
+    const on = spans().map(t => t.textContent).join('|'), ys = spans().map(t => +t.getAttribute('y')), xs = new Set(spans().map(t => t.getAttribute('x'))).size;
+    await selectFloor(currentFloorIdx, true); await new Promise(r => setTimeout(r, 500));
+    const again = spans().length, was = save(false);
+    return { on, down: ys.every((y, i) => !i || y > ys[i - 1]), xs, again, was, off: spans().map(t => t.textContent).join('|') };
+  });
+  ok(v18.on === '세|로|매|장' && v18.down && v18.xs === 1 && v18.again === 4 && v18.was && !v18.off.startsWith('세|'), '18) 세로 이름 · 다시 열어도 유지 · 풀면 가로 ' + JSON.stringify(v18));
+
+  // 19) 얇은 겹침(폭 약 3)도 가운데에서 나눔 · 지도를 누르면 심벌명 바로 없어짐 (결정 452)
+  const v19 = await f.evaluate(([ia, ib]) => {
+    const P = t => t.split(' ').map(q => { const [x, y] = q.split(',').map(Number); return { x, y }; });
+    const els = [ia, ib].map(id => currentStores.find(s => s.id === id).polygonElement), d0 = els.map(e => e.getAttribute('d'));
+    [P('9987.5,5608.8 9987.5,5561.6 9769.3,5561.6 9769.3,5448.1 9702.2,5448.1 9702.2,5656.3'),
+     P('9441.7,5699.7 9410.4,5509.9 9520,5510 9520,5560 9625,5560 9625,5510 9705,5510 9705.1,5655.8')].forEach((q, i) => { els[i].setAttribute('d', pointsToPathD(q)); persistCustomShape(els[i]); });
+    const over = () => polygonClipping.intersection(...els.map(e => [shapePts(e).map(q => [q.x, q.y])])).reduce((t, p) => t + ringArea(p[0]), 0);
+    window.confirm = () => true;
+    const before = over(); openEdgeFix(); edgeFixApply(); const after = over(), pts = els.map(e => shapePts(e).length);
+    edgeFixRevert(); closeEdgeFix(); els.forEach((e, i) => { e.setAttribute('d', d0[i]); persistCustomShape(e); });
+    showSymbolBubble('시험', 10, 10); const b = document.getElementById('symbol-name-bubble'), shown = b.style.display;
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    return { before, after, pts, shown, hidden: b.style.display };
+  }, [a14, b14]);
+  ok(v19.before > 300 && v19.after < 5 && v19.shown === 'block' && v19.hidden === 'none', '19) 얇은 겹침 나눔 · 심벌명 바로 숨김 ' + JSON.stringify(v19));
+
   // 15) 다른 층에서 온 선의 이름표에 층 · 후방복도는 연결선 끝이 아님
   const v15 = await f.evaluate(() => [utilDefaultLabel({ subTypeLabel: '전기 비상', specText: '75A', originName: '2번 EPS', originFloor: '1F' }), utilDefaultLabel({ subTypeLabel: '전기', originName: '1층 2번 EPS', originFloor: '1F' })]);
   ok(v15[0] === '전기 비상 (75A)/1층 2번 EPS' && v15[1] === '전기/1층 2번 EPS', '15) 이름표에 층 ' + JSON.stringify(v15));

@@ -460,3 +460,10 @@
 - `edgeSplit` 이 `'inside'`(절반 넘게 안에 듦 · 두 조각이 남)면 점선 표시만.
 - 새 도형 완성(`finishDrawingPolygon`): 겹친 매장·기능실과 가운데에서 나눔. 도형을 옮기거나 고칠 때는 안 나눔.
 - 곡선 도형은 외벽에 닿거나 나눠야 할 때만 직선 점으로 바꿈. `<polygon>`·잠긴 레이어는 안 움직임.
+
+## 63. 세로 이름 · 마우스 반응 · 심벌명 · 겹침 · 점 자석 (결정 452)
+- 편집창 「세로」(`#edit-vertical`) → 글자에 `data-lbl-v`, 그린 매장은 `lblV`. `layoutStoreLabel` 이 한 글자씩 아래로.
+- 후방복도(`#corridor-layer`)는 hover 모양 없음.
+- 심벌명 풍선: `pointerdown`·`wheel` 에 숨김.
+- 도형 맞춤 정리 순서(62장에서 바뀜): `edgeStraighten` → `edgeFixPoints` → `edgeSplit`(얇아도 나눔) → 공조존.
+- 점 끌기 자석 대상에 같은 도형의 다른 점 포함.

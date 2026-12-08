@@ -210,6 +210,11 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
   });
   ok(t13b.found && Math.abs(t13b.after - t13b.x0) < 0.2 && t13b.back, '13) 맞춤 정리: 후방복도가 매장 면까지 · 되돌리기 ' + JSON.stringify(t13b));
 
+  // 14) 후방복도는 마우스를 올려도 그대로 (결정 452)
+  const sel14 = await f.evaluate(() => { const rule = Array.from(document.styleSheets).flatMap(s => { try { return Array.from(s.cssRules); } catch (e) { return []; } }).find(r => /^\.store-polygon:hover/.test(r.selectorText || ''));
+    const s = rule.selectorText.replace(':hover', ''); return { cor: document.querySelector('#corridor-layer .store-polygon').matches(s), shop: document.querySelector('#custom-stores-top-layer .store-polygon').matches(s) }; });
+  ok(!sel14.cor && sel14.shop, '14) 마우스 올림 모양: 후방복도는 빼고 매장은 그대로 ' + JSON.stringify(sel14));
+
   // 11) 다 깎여 빈 후방복도가 있어도 매장 그리기 점이 찍힘 (지하1층 실제 고장 11-28)
   const e11 = await f.evaluate(() => {
     if (isZoneDrawingMode) exitAddZoneMode();
