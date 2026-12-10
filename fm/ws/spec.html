@@ -281,6 +281,7 @@ body:has(.csbar) #app{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 .spad{position:relative;width:100%;height:clamp(190px,38vh,320px);border-radius:var(--radius);border:2px dashed var(--line);background:var(--white);touch-action:none;overflow:hidden}
 .spad.inked{border-style:solid;border-color:var(--line)}
 .spad canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+@media screen{html[data-theme=dark] .spad{filter:invert(1) hue-rotate(180deg)}html[data-theme=dark] .spad.spad :is(img,canvas){filter:none}}
 .sgrow{display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--line3)}
 .sgrow:first-child{border-top:none}
 .sgno{width:28px;height:28px;border-radius:var(--radius);background:var(--tint);display:flex;align-items:center;justify-content:center;font-size:var(--size-s);font-weight:500;flex:none}

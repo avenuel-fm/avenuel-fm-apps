@@ -46,7 +46,7 @@ function renderSign() {
   return '<div style="max-width:560px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;padding:var(--sp-8) var(--sp-4) var(--sp-6);gap:var(--sp-4)">' +
     '<div style="display:flex;flex-direction:column;gap:var(--sp-1)"><small style="color:var(--muted)">오늘 첫 로그인 · 본인 확인</small><b style="font-size:var(--size-xl)">' + h(g.name) + ' 님, 서명해 주세요</b>' +
     '<span style="font-size:var(--size-m);color:var(--sub);line-height:1.6">이 서명은 오늘 TBM 서명란에 로그인한 순서대로 들어갑니다. 오늘(오전 6시 ~ 다음 날 6시)은 다시 묻지 않습니다.</span></div>' +
-    '<div class="spad" id="spad"><canvas class="g"></canvas><canvas class="i" aria-label="서명 칸"></canvas></div>' +
+    '<div class="spad keep-color" id="spad"><canvas class="g"></canvas><canvas class="i" aria-label="서명 칸"></canvas></div>' +
     '<div style="display:flex;gap:var(--sp-2);align-items:center"><button class="btn" id="sClr" onclick="SPAD.clear()" disabled>지우기</button><span id="sMsg" role="alert" style="flex:1;font-size:var(--size-s);color:var(--red)">' + h(g.msg) + '</span></div>' +
     '<div style="display:flex;flex-direction:column;gap:var(--sp-2);margin-top:auto">' +
     '<button class="btn pri big" id="sGo" onclick="doSign()" disabled>' + (g.busy ? '<span class="spin"></span>' : '서명하고 로그인') + '</button>' +
@@ -59,6 +59,7 @@ function mountSign() {
   SPAD = makeSignPad(box, S.sign.name, has => { S.sign.msg = ''; $('sMsg').textContent = ''; $('sGo').disabled = !has || S.sign.busy; $('sClr').disabled = !SPAD || SPAD.empty(); });
 }
 function makeSignPad(box, ghostText, onChange, noResize) {   // noResize: 화면을 다시 그릴 때마다 만드는 칸(계량기)은 창 크기 듣기를 쌓지 않음
+  box.classList.add('keep-color');
   const g = box.querySelector('canvas.g'), ink = box.querySelector('canvas.i');
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   let len = 0, drawing = false, last = null;
