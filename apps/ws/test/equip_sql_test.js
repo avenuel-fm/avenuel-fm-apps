@@ -236,6 +236,26 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(oldItems.length === 2 && oldItems.every(x => x.printed === false), '이전한 줄도 목록에 나옴');
   await q("delete from fire_equip where eq_id like 'WS-EQ-OLD-%'");
 
+  // ══ 공용부 소화기 (결정 458): 사진은 압력계 1장 + 상태(사진 없음) ══
+  const C0 = await auth('ws_eq_add', [tk, J({ kind: 'com', floor: 'B4', place: '기계실 앞', count: 2 })]);
+  ok(C0.ok && C0.kind === 'com' && C0.items.length === 2 && C0.items[0].floor === 'B4' && C0.items[0].name === '기계실 앞-공용부 소화기1', '공용부 소화기 등록 (B4 층) · 「위치-공용부 소화기1」');
+  ok((await auth('ws_eq_list', [tk, 'hyd'])).items.every(x => x.floor !== 'B4') && (await auth('ws_eq_list', [tk, 'com'])).items.length === 2, '종류별 목록이 따로');
+  const CT = C0.items[0].token, oc = await auth('ws_eq_open', [tk, CT]);
+  ok(oc.ok && oc.eq.kindName === '공용부 소화기' && oc.spec.map(x => x.k).join() === 'gauge,state' && oc.spec[0].photoOnly === true && oc.spec[1].noPhoto === true, '공용부 항목: 압력계 사진 + 상태');
+  ok(/압력계 사진 사진이 비어/.test((await auth('ws_eq_submit', [tk, CT, J({}), '{}'])).error), '공용부 저장: 압력계 사진 없으면 거부');
+  const cs = await auth('ws_eq_submit', [tk, CT, J({ items: { state: { bad: true, memo: '압력 낮음' } } }), J({ gauge: F(CT, 'g1') })]);
+  ok(cs.ok && cs.state === '이상있음' && cs.by === '홍길동', '공용부 저장: 사진은 압력계만, 상태 이상 있음 → 이상있음');
+  ok((await one("select count(*)::int n from files where kind = 'equip_gauge'")).n === 1 && (await one("select count(*)::int n from files where kind = 'equip_state'")).n === 0, '사진 파일은 1개 (상태 항목은 파일 없음)');
+  const cd = await auth('ws_eq_detail', [tk, cs.checkId]);
+  ok(cd.ok && cd.items[1].noPhoto === true && cd.items[1].memo === '압력 낮음' && !cd.items[1].photo && cd.items[0].photo, '점검 내용: 상태 항목은 사진 없음 표시');
+  const cpub = await anon('ws_eq_pub', [CT]);
+  ok(cpub.ok && cpub.rows[0].state === 'bad' && cpub.rows[0].items.some(x => x.k === 'state' && x.bad), '비로그인 지난 점검 표: 공용부도 나옴');
+  ok((await auth('ws_eq_status', [tk, ''])).items.some(x => x.kind === 'com' && x.floor === 'B4' && x.state === 'bad'), '③ 현황에 공용부 소화기 집계');
+  const cr = await auth('ws_qr_rename', [tk, 'com', 'B4', '기계실 앞', '방재실 앞']);
+  ok(cr.ok && cr.items.every(x => x.place === '방재실 앞' && /^방재실 앞-공용부 소화기\d$/.test(x.name)), '공용부 위치 이름 고치기');
+  const cx = await auth('ws_eq_delete', [tk, J([C0.items[1].id]), 'com']);
+  ok(cx.ok && cx.count === 1 && cx.items.length === 1, '공용부 삭제 (체크한 것만)');
+
   console.log(fail ? '\n실패 ' + fail + '개' : '\n소화전·공기호흡기 SQL 시험 통과');
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
