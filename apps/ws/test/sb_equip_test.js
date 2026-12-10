@@ -159,7 +159,7 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   // ── 소화기 점검 메뉴 ──
   await p.evaluate(() => go('fire'));
   const menu = await p.locator('.wrap.list').innerText();
-  ok(/① 소화기\/소화전\/공기호흡기 QR 관리/.test(menu) && !/QR 관리 · 인쇄/.test(menu) && /② 매장별 소화기 점검 현황/.test(menu) && /③ 층별 소화전\/공기호흡기 점검 현황/.test(menu) && !/④/.test(menu) && !/⑤/.test(menu) && !/점검 입력/.test(menu) && !/수정중/.test(menu), '1) 메뉴: ①②③만 — 새 이름(슬래시), ④ 소화전 점검 입력·⑤ 공기호흡기 점검 입력 줄은 없어짐');
+  ok(/① 소화기\/소화전\/공기호흡기 QR 관리/.test(menu) && !/QR 관리 · 인쇄/.test(menu) && /② 매장별 소화기 점검 현황/.test(menu) && /③ 층별 소화전\/소화기\/공기호흡기 점검 현황/.test(menu) && !/④/.test(menu) && !/⑤/.test(menu) && !/점검 입력/.test(menu) && !/수정중/.test(menu), '1) 메뉴: ①②③만 — 새 이름(슬래시), ④ 소화전 점검 입력·⑤ 공기호흡기 점검 입력 줄은 없어짐');
   ok(/소화기\/소화전\/공기호흡기 점검/.test(await p.locator('header.top').innerText()), '1-1) 메뉴 제목 「소화기/소화전/공기호흡기 점검」');
 
   await p.locator('text=소화전·소화기·공기호흡기 기한 지남').waitFor();
