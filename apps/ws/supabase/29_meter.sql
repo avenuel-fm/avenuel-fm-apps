@@ -31,7 +31,7 @@ create or replace function public.ws_mt_base_(p_kind text, p_ym text)
 returns jsonb language sql stable security definer set search_path = public as $$
   select coalesce((
     select jsonb_agg(jsonb_build_object('k', s->>'k', 'name', s->>'name', 'signer', '', 'sign', null,
-             'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', m->>'t', 'prev', case when p_kind = 'water' then coalesce(m->>'v', '') else '' end, 'v', '', 'p', null) order by j), '[]'::jsonb)
+             'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', m->>'t', 'prev', coalesce(m->>'v', ''), 'v', '', 'p', null) order by j), '[]'::jsonb)
                         from jsonb_array_elements(s->'meters') with ordinality b(m, j))) order by i)
     from (select stores from public.meter_reads where kind = p_kind and ym < p_ym order by ym desc limit 1) r,
          jsonb_array_elements(r.stores) with ordinality a(s, i)),
@@ -101,7 +101,7 @@ begin
         elsif ph->>'id' = any(old_ids) then pid := ph->>'id'; end if;
       end if;
       ms := ms || jsonb_build_array(jsonb_build_object('k', public.ws_clean(m->>'k', 20), 't', case when v_kind = 'elec' then public.ws_clean(m->>'t', 20) when m->>'t' in ('냉수', '온수', '환수') then m->>'t' else '' end,
-                                                     'prev', case when v_kind = 'water' then pv else '' end, 'v', vv, 'p', pid));
+                                                     'prev', pv, 'v', vv, 'p', pid));
     end loop;
     sid := null; who := ''; ph := s->'sign';
     if v_kind = 'water' and jsonb_typeof(ph) = 'object' then

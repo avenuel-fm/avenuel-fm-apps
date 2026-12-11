@@ -993,9 +993,12 @@ alter default privileges in schema public grant all on sequences to anon, authen
     const w4 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('c', 'C매장', '1')], removed: ['a'] })]);
     ok(w3.stores.length === 34 && by(w3, 'a').name === 'A매장' && !by(w4, 'a') && by(w4, 'c') && by(w4, 'b').meters[0].v === '60' && w4.stores.length === 34, '검침: 고친 매장만 보내도 합쳐짐 · 지운 매장 빠짐');
     ok(/숫자만/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', 'D', 'abc')] })])) && /매장명/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', ' ', '1')] })])) && (await call('ws_mt_save', [tk, J({ kind: 'water', ym: '2099-01', stores: [] })])).ok === false, '검침: 숫자 아님·매장명 없음·미래 달 거부');
-    const e1 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', sign: { file: MP('s2', 'png') }, meters: [{ k: 'em', t: '비상', v: '7', photo: { file: MP('p1', 'jpg') } }] }] })]);
+    const e0 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: prevYm, stores: [{ k: 'e', name: 'E', meters: [{ k: 'em', t: '비상', v: '120', photo: null }] }] })]);
+    const eNext = await call('ws_mt_get', [tk, 'elec', now]);
+    ok(e0.ok && eNext.ok && !eNext.saved && eNext.stores[0].meters[0].prev === '120' && eNext.stores[0].meters[0].v === '', '검침: 전기 새 달에도 전월 값 이월');
+    const e1 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', sign: { file: MP('s2', 'png') }, meters: [{ k: 'em', t: '비상', prev: '120', v: '7', photo: { file: MP('p1', 'jpg') } }] }] })]);
     const e2 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', meters: e1.stores[0].meters }] })]);
-    ok(e1.stores[0].meters[0].t === '비상' && e1.stores[0].sign === null && e2.stores[0].meters[0].photo.id === e1.stores[0].meters[0].photo.id && e2.stores[0].meters[0].photo.src.endsWith('p1.jpg'), '검침: 전기 이름·사진 유지 · 전기는 서명 안 받음');
+    ok(e1.stores[0].meters[0].t === '비상' && e1.stores[0].meters[0].prev === '120' && e1.stores[0].sign === null && e2.stores[0].meters[0].photo.id === e1.stores[0].meters[0].photo.id && e2.stores[0].meters[0].photo.src.endsWith('p1.jpg'), '검침: 전기 이름·전월·사진 유지 · 전기는 서명 안 받음');
     ok((await call('ws_admin_set_menu', [tk, ['inspect.meter']])).ok && /사용 중지/.test(await callErr('ws_mt_get', ['emp', 'elec', now])), '검침: 메뉴를 끄면 직원은 서버에서도 막힘');
     await call('ws_admin_set_menu', [tk, []]);
     await db.query("update meter_reads set stores = '[{\"k\":\"z\",\"name\":\"옛\",\"meters\":[]}]'::jsonb where kind = 'water' and ym = $1", [now]);
