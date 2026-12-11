@@ -762,6 +762,32 @@ select.lgin{text-align:center;padding:0}
 .cltbl td{border:1px solid var(--line3);padding:var(--sp-2);vertical-align:top}.cltbl td.ctr{text-align:center;vertical-align:middle}.cltbl td.na{color:var(--muted)}
 .cltbl .zr{border:0;padding:0;grid-template-columns:1fr 1fr}.cltbl .zr>b{display:none}.cltbl .zr .sub{grid-column:1 / 3}
 .cltbl.rep td{text-align:right;font-variant-numeric:tabular-nums;vertical-align:middle;white-space:nowrap}.cltbl.rep .l{text-align:left}.cltbl.rep tr.dim td{color:var(--muted)}.cltbl.rep tr.tot td{font-weight:600;background:var(--tint)}
+.cldi .clcnt::before{content:' · '}
+@media (max-width:599px){
+  .cltbl.rep.cldi{table-layout:fixed;width:100%}
+  .cltbl.rep.cldi th,.cltbl.rep.cldi td{padding:var(--sp-1);white-space:normal;text-align:center;word-break:keep-all}
+  .cltbl.rep.cldi th:first-child,.cltbl.rep.cldi td:first-child{width:46px;text-align:center}
+  .cltbl.rep.cldi .flname{padding:2px var(--sp-1);font-size:12px}
+  .cltbl.rep.cldi .ditag{display:inline-block;padding:1px var(--sp-1);font-size:12px;line-height:1.3}
+  .cltbl.rep.cldi .clsub{display:block;margin-top:2px;font-size:11px;line-height:1.35;color:var(--text-sub)}
+  .cltbl.rep.cldi .clsub span{display:block}
+  .cltbl.rep.cldi .clcnt::before{content:''}
+  .cltbl.rep.cllog,.cltbl.rep.cllog tbody{display:block;width:100%}
+  .cltbl.rep.cllog thead{display:none}
+  .cltbl.rep.cllog tbody tr{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px var(--sp-1);padding:var(--sp-2);border-bottom:1px solid var(--line);background:var(--white)}
+  .cltbl.rep.cllog tbody tr:last-child{border-bottom:0}
+  .cltbl.rep.cllog tbody td{display:block;border:0;padding:0;white-space:normal;text-align:left;font-size:var(--size-s);line-height:1.4}
+  .cltbl.rep.cllog tbody td:nth-child(1){grid-column:1/3;color:var(--text-sub)}
+  .cltbl.rep.cllog tbody td:nth-child(2){text-align:right;font-weight:600}
+  .cltbl.rep.cllog tbody td:nth-child(3){text-align:right;font-weight:600}
+  .cltbl.rep.cllog tbody td:nth-child(4)::before{content:'온도 ';color:var(--text-sub)}
+  .cltbl.rep.cllog tbody td:nth-child(5)::before{content:'습도 ';color:var(--text-sub)}
+  .cltbl.rep.cllog tbody td:nth-child(6){grid-column:3/5;text-align:right;font-weight:600}
+  .cltbl.rep.cllog tbody td:nth-child(7){grid-column:1/3;color:var(--text-sub)}
+  .cltbl.rep.cllog tbody td:nth-child(7)::before{content:'실외 온도 '}
+  .cltbl.rep.cllog tbody td:nth-child(8){grid-column:3/5;text-align:right;color:var(--text-sub)}
+  .cltbl.rep.cllog tbody td:nth-child(8)::before{content:'실외 습도 '}
+}
 .clrep h3{font-size:var(--size-m);margin:var(--sp-4) 0 var(--sp-2)}.clrep h3 small{font-size:var(--size-s);color:var(--muted);font-weight:400;margin-left:var(--sp-1)}
 .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--sp-2)}
 .kpi{background:var(--white);border:1px solid var(--line2);border-radius:var(--radius);padding:var(--sp-3);display:flex;flex-direction:column;gap:2px}

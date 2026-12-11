@@ -35,9 +35,19 @@ const RPC = {
     units: UNITS[a.p_kind].map(u => Object.assign({}, u, { kw: KW[u.u] || null })),
     rows: [[D, a.p_kind === 'hvac' ? '7F-39' : '1G1OUT-1', 600], [Y, a.p_kind === 'hvac' ? '7F-39' : '1G1OUT-1', 540], [Y, a.p_kind === 'hvac' ? '6F-36' : '1G1IN-1', 0], [Y, 'OLD-3', 300]] }),
   ws_climate_get: () => ({ ok: true, day: D, zones: ZONES, recs: CLIM.slice() }),
-  ws_climate_add: a => { a.p_rows.forEach(r => CLIM.push({ at: '14:05', floor: r.floor, zone: r.zone, t: Number(r.t), h: Number(r.h), di: 0 })); return RPC.ws_climate_get(); },
-  ws_climate_report: a => ({ ok: true, from: a.p_from || '2024-05-01', to: a.p_to, zones: ZONES,
-    rows: [[D + ' 11:00', '6F', '1구역', 24.1, 52, 70.8, 11.2, 48], [D + ' 15:00', '6F', '2구역', 27.5, 66, 77.1, 12, 40]] }),
+  ws_climate_add: a => {
+    a.p_rows.forEach(r => {
+      const t = Number(r.t), hm = Math.round(Number(r.h)), di = Math.round((0.81 * t + 0.01 * hm * (0.99 * t - 14.3) + 46.3) * 10) / 10;
+      CLIM.push({ at: '14:05', floor: r.floor, zone: r.zone, t, h: hm, di, ot: a.p_out && a.p_out.t !== '' ? Number(a.p_out.t) : null, oh: a.p_out && a.p_out.h !== '' ? Math.round(Number(a.p_out.h)) : null });
+    });
+    return RPC.ws_climate_get();
+  },
+  ws_climate_report: a => {
+    const base = [[Y + ' 11:00', '6F', '1구역', 24.1, 52, 70.8, 11.2, 48], [Y + ' 15:00', '6F', '2구역', 27.5, 66, 77.1, 12, 40]];
+    const added = CLIM.map(x => [D + ' ' + x.at, x.floor, x.zone, x.t, x.h, x.di, x.ot == null ? null : x.ot, x.oh == null ? null : x.oh]);
+    const rows = base.concat(added).filter(x => (!a.p_from || x[0].slice(0, 10) >= a.p_from) && (!a.p_to || x[0].slice(0, 10) <= a.p_to));
+    return { ok: true, from: a.p_from || '2024-05-01', to: a.p_to, zones: ZONES, rows };
+  },
   ws_equip_kw_get: () => ({ ok: true, price: PRICE, hvac: UNITS.hvac.map(u => Object.assign({}, u, { kw: KW[u.u] || null })), curtain: UNITS.curtain.map(u => Object.assign({}, u, { kw: KW[u.u] || null })) }),
   ws_equip_kw_save: a => { if (a.p_d.price != null) PRICE = a.p_d.price; Object.assign(KW, a.p_d.hvac, a.p_d.curtain); return RPC.ws_equip_kw_get(); },
   ws_ahu_get: a => ({ ok: true, day: a.p_day || D, workDay: D, units: [{ no: '7F-39', room: '공조실-4', place: '6층' }], rec: null, wx: {}, signs: { boss: null, part: null } }),
@@ -176,6 +186,24 @@ const called = async (fn, n0) => { for (let i = 0; i < 80; i++) { if (count(fn) 
   ok(JSON.stringify(last('ws_climate_add').a.p_rows) === '[{"floor":"6F","zone":"2구역","t":"24.5","h":"37.2"},{"floor":"6F","zone":"3구역","t":"25","h":"50"}]' && await p.locator('.ocrc img').count() === 0 && await p.locator('input.ocr').count() === 0, 'C20j) 저장하면 숫자만 저장 · 사진과 파랑 표시 사라짐');
   b6 = await nb(); ok(await p.locator('.ocrc').count() === 0 && await p.locator('.ochid').count() === 1 && /done/.test(b6[1]) && !/done/.test(await p.locator('.flnav button').nth(1).getAttribute('class')), 'C20k) 오늘 모든 구역 저장한 층은 사진 칸 숨김 · 버튼 음영 유지 · 다른 층은 그대로 (결정 410)');
   await p.screenshot({ path: path.join(__dirname, 'shot_cl_clim.png'), fullPage: true });
+  // 기존 입력된 값(6층 1구역 24.1)을 새로 고쳐 저장 → S.docs.day가 어제여도 오늘 새 저장값이 리포트 통계에 반영 + 모바일 능동형 표 확인
+  await p.evaluate(y => { if (S.docs) S.docs.day = y; }, Y);
+  await p.fill('input[aria-label="6층 1구역 실내온도"]', '26.5'); await p.locator('input[aria-label="6층 1구역 실내온도"]').dispatchEvent('input');
+  n0 = count('ws_climate_add'); await p.click('#climSave'); await called('ws_climate_add', n0);
+  await p.click('button:has-text("리포트")'); await p.locator('.cldi').waitFor();
+  const mobRep = await p.evaluate(() => {
+    const di = document.querySelector('.cldi'), log = document.querySelector('.cllog');
+    const diSc = di.closest('.scroll'), logSc = log.closest('.scroll');
+    return {
+      diFit: diSc.scrollWidth <= diSc.clientWidth + 1 && Math.round(di.getBoundingClientRect().right) <= window.innerWidth,
+      logFit: logSc.scrollWidth <= logSc.clientWidth + 1 && Math.round(log.getBoundingClientRect().right) <= window.innerWidth,
+      txt: document.querySelector('#repBody').innerText
+    };
+  });
+  ok(last('ws_climate_report').a.p_to === D && /측정 건수\s*7건/.test(mobRep.txt) && /26\.5/.test(mobRep.txt), 'C20l) 기존 입력값에서 새로 고쳐 저장한 데이터가 리포트 통계에 즉시 반영 (S.docs.day가 어제여도 오늘 포함)');
+  ok(mobRep.diFit && mobRep.logFit, 'C20m) 모바일(390px) 온습도 리포트 표가 좌우 스크롤 없이 화면에 맞춰짐');
+  await p.screenshot({ path: path.join(__dirname, 'shot_cl_rep_clim_mob.png'), fullPage: true });
+  await p.click('.nwbar button:has-text("뒤로")'); await p.locator('.zr').first().waitFor();
   // AHU 탭: 11:00
   await p.click('.cltabs button:has-text("AHU")'); await p.locator('.hvtime').waitFor();
   ok(/11:00/.test(await p.locator('.hvtime').innerText()) && !/12:00/.test(await p.locator('#app').innerText()), 'C21) AHU 탭: 첫 점검 11:00 (12:00 글자 없음)');
@@ -235,11 +263,11 @@ const called = async (fn, n0) => { for (let i = 0; i < 80; i++) { if (count(fn) 
   await q.screenshot({ path: path.join(__dirname, 'shot_cl_clim_pc.png'), fullPage: true });
   await q.click('button:has-text("리포트")'); await q.locator('.kpis').waitFor();
   const ct = await q.locator('#repBody').innerText();
-  ok(/측정 건수\s*2건/.test(ct) && /주의/.test(ct) && /온도가 높습니다/.test(ct), 'C29) 온습도 리포트: 건수 · 단계 · 조치 권고');
+  ok(/측정 건수\s*7건/.test(ct) && /주의|불쾌/.test(ct) && /온도가 높습니다/.test(ct), 'C29) 온습도 리포트: 건수 · 단계 · 조치 권고');
   await q.waitForFunction(() => window.CHART_N > 1);
-  ok(await q.locator('.cladv details').count() === 1 && /6층\s*2건/.test(await q.locator('.cladv summary').innerText()) && await q.evaluate(() => window.CHART_T) === 'line:4', 'C29b) 조치 권고는 층별 접기 · 그래프에 쾌적 온도 띠 (선 2 + 범위 2) ' + await q.locator('.cladv').innerText() + ' ' + await q.evaluate(() => window.CHART_T));
+  ok(await q.locator('.cladv details').count() === 1 && /6층/.test(await q.locator('.cladv summary').innerText()) && await q.evaluate(() => window.CHART_T) === 'line:4', 'C29b) 조치 권고는 층별 접기 · 그래프에 쾌적 온도 띠 (선 2 + 범위 2) ' + await q.locator('.cladv').innerText() + ' ' + await q.evaluate(() => window.CHART_T));
   const cacc = await q.evaluate(() => { const m = document.querySelector('#repBody .repacc>details'), d = m.querySelectorAll('.repday>details'); return [m.open, d.length, d[0].open, d[0].querySelectorAll('tbody tr').length, m.querySelector('summary').innerText]; });
-  ok(cacc[0] && cacc[1] >= 1 && cacc[2] && cacc[3] >= 1 && /2건 · 평균/.test(cacc[4]), 'C29c) 상세 기록: 달 → 날짜 접기 · 맨 위만 펼침 ' + JSON.stringify(cacc));
+  ok(cacc[0] && cacc[1] >= 1 && cacc[2] && cacc[3] >= 1 && /7건 · 평균/.test(cacc[4]), 'C29c) 상세 기록: 달 → 날짜 접기 · 맨 위만 펼침 ' + JSON.stringify(cacc));
   await q.screenshot({ path: path.join(__dirname, 'shot_cl_rep_clim.png'), fullPage: true });
   // kW·단가 (소장)
   await q.evaluate(() => openKw()); await q.locator('input[aria-label="전력 단가"]').waitFor();

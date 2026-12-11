@@ -348,7 +348,14 @@
 
     OFF.handler('climate', (j, ctx) => rpc('ws_climate_add', { p_token: ctx.token, p_rows: j.args.rows, p_out: j.args.out, p_cid: j.id, p_at: j.enteredAt }));
     API.climateAdd = async (token, rows, out) => after(
-      await OFF.send({ kind: 'climate', token, label: '온습도 ' + (rows || []).length + '곳', args: { rows: rows || [], out: out || {} } }), 'climateGet', [], null);
+      await OFF.send({ kind: 'climate', token, label: '온습도 ' + (rows || []).length + '곳', args: { rows: rows || [], out: out || {} } }), 'climateGet', [], c => {
+        const k = new Date(Date.now() + 9 * 3600e3), at = k.toISOString().slice(11, 16);
+        c.recs = (c.recs || []).concat((rows || []).map(x => {
+          const t = Number(x.t), hm = Math.round(Number(x.h));
+          return { at, floor: x.floor, zone: x.zone, t, h: hm, di: Math.round((0.81 * t + 0.01 * hm * (0.99 * t - 14.3) + 46.3) * 10) / 10 };
+        }));
+        return c;
+      });
   }
 
   /* ── 전열기 관리대장 엑셀 → 매장·기기 (Code.gs ehParse_ · ehW_ · ehDate_ 그대로) ── */
