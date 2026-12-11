@@ -1066,7 +1066,8 @@ function renderMain() {
 }
 /* ── 지도 (결정 130): 도면 앱(fm/map)을 이 화면 안에 띄움 → 주소창은 업무지원 그대로. 자료는 PIN 로그인 표로만 (supabase/13_map.sql) ── */
 function renderMap() {
-  return '<div class="mapview">' + topbar('업무지원 ›', '지도') + '<iframe class="mapframe" src="../map/index.html?v=0.26.111" title="에비뉴엘 도면" allow="fullscreen"></iframe>' +
+  if (typeof themeDark === 'function' && themeDark()) toggleTheme();   // 어둡게 상태에서도 지도 열면 밝게 모드로 강제 전환
+  return '<div class="mapview keep-color">' + topbar('업무지원 ›', '지도') + '<iframe class="mapframe keep-color" src="../map/index.html?v=0.26.115" title="에비뉴엘 도면" allow="fullscreen"></iframe>' +
     '<button class="btn mapback" onclick="back()">' + ICON.back + '뒤로</button></div>';   // 뒤로는 왼쪽 아래 작은 버튼 (결정 160)
 }
 /** 지도 전체화면: 지도 칸을 화면 가득 + 되면 기기 전체화면 (아이폰은 기기 전체화면이 없어 화면 가득만) */
@@ -1329,7 +1330,7 @@ function menuSetHtml() {
       (open ? subs.map(x => '<div class="strow menusub"><span class="fname"><b>' + x[1] + '</b></span>' + menuSeg(k + '.' + x[0], x[1], menuOff(k + '.' + x[0])) + '</div>').join('') : '');
   }).join('');
 }
-function tile(k) { if (k === 'inspect') go('inspect'); else if (k === 'docs') go('docs'); else if (k === 'spec') { if (window.WS_API) openSpec(); else toast('시방서 검색은 바로가기 앱(Supabase)에서만 열립니다'); } else if (k === 'cad') { if (window.WS_API) go('cad'); else toast('CAD는 바로가기 앱(Supabase)에서만 열립니다'); } else if (k === 'map') { if (window.WS_API) go('map'); else toast('지도는 바로가기 앱(Supabase)에서만 열립니다'); } }
+function tile(k) { if (k === 'inspect') go('inspect'); else if (k === 'docs') go('docs'); else if (k === 'spec') { if (window.WS_API) openSpec(); else toast('시방서 검색은 바로가기 앱(Supabase)에서만 열립니다'); } else if (k === 'cad') { if (window.WS_API) go('cad'); else toast('CAD는 바로가기 앱(Supabase)에서만 열립니다'); } else if (k === 'map') { if (window.WS_API) { if (typeof themeDark === 'function' && themeDark()) toggleTheme(); go('map'); } else toast('지도는 바로가기 앱(Supabase)에서만 열립니다'); } }
 
 /* ── 환경설정 (소장만, 결정 102): 알림 시간, 직원 추가·편집·삭제·PIN ── */
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 파트 「관리」 고정 (결정 138)
