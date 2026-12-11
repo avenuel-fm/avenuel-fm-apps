@@ -175,10 +175,20 @@ button.nwdate{border:0;font-family:inherit}
 .nwdate:focus-visible{outline:3px solid var(--line);outline-offset:2px}
 .atcal button:disabled{opacity:.35;cursor:default}
 .nwmeta{font-size:var(--size-s);color:var(--muted);margin-top:var(--sp-2);line-height:1.5;font-variant-numeric:tabular-nums}
+.nwmeta-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-top:var(--sp-2)}
+.nwmeta-row .nwmeta{margin-top:0}
+.nwprev{flex:none;border-color:var(--navy);color:var(--navy);background:var(--white)}
 .nwrows{display:flex;flex-direction:column;gap:var(--sp-3)}
-.nwrow{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) 44px;grid-template-areas:"no dept dept del" "work work work work" "place place note note";gap:var(--sp-2) var(--sp-2);align-items:end;background:var(--white);border:1px solid var(--line2);border-radius:var(--radius);padding:var(--sp-3) var(--sp-4)}
+.nwrow{display:grid;grid-template-columns:30px minmax(0,1fr) minmax(0,1fr) 44px;grid-template-areas:"no dept dept del" "work work work work" "place place note note" "kw kw kw kw";gap:var(--sp-2) var(--sp-2);align-items:end;background:var(--white);border:1px solid var(--line2);border-radius:var(--radius);padding:var(--sp-3) var(--sp-4)}
 .nwrow .nwno{grid-area:no;align-self:center}.nwrow .seg{grid-area:dept}.nwrow .nwdel{grid-area:del}
-.nwrow .f-work{grid-area:work}.nwrow .f-place{grid-area:place}.nwrow .f-note{grid-area:note}
+.nwrow .f-work{grid-area:work}.nwrow .f-place{grid-area:place}.nwrow .f-note{grid-area:note}.nwrow .nwkws{grid-area:kw}
+.nwkws{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1);padding-top:var(--sp-1)}
+.nwkw-lbl{font-size:var(--size-s);color:var(--text-sub);margin-right:var(--sp-1)}
+.nwkw{min-height:32px;padding:0 var(--sp-2);border:1px solid var(--line);border-radius:var(--radius);background:var(--white);color:var(--text-sub);font-size:var(--size-s);cursor:pointer;white-space:nowrap}
+.nwkw.on{background:var(--navy);border-color:var(--navy);color:var(--white);font-weight:500}
+.nwhint{min-height:32px;padding:0 var(--sp-2);border:1px solid var(--navy);border-radius:var(--radius);background:var(--tint);color:var(--navy);font-size:var(--size-s);font-weight:500;cursor:pointer;margin-left:auto;white-space:nowrap}
+.nwcf-acts{display:flex;flex-direction:column;gap:var(--sp-2)}
+.nwcf-acts .btn{width:100%}
 .nwrow label{display:flex;flex-direction:column;gap:var(--sp-1);min-width:0}
 .nwrow label span{font-size:var(--size-s);font-weight:500;color:var(--sub)}
 .nwno{width:28px;height:28px;border-radius:var(--radius);background:var(--tint);color:var(--sub);font-weight:500;font-variant-numeric:tabular-nums;display:inline-flex;align-items:center;justify-content:center}
@@ -226,8 +236,10 @@ button.nwdate{border:0;font-family:inherit}
 .tbpb{display:flex;gap:6px}.tbpb .btn{flex:1;padding:0 6px}
 .nwimg{display:block;max-width:100%;border:1px solid var(--line2);border-radius:var(--radius)}
 @media(min-width:768px){
-  .nwrows{gap:0;border:1px solid var(--line2);border-radius:var(--radius);overflow:hidden;background:var(--white)}
-  .nwrow,.nwhd{grid-template-columns:44px 200px 170px minmax(0,1fr) 150px 44px;grid-template-areas:"no dept place work note del";align-items:center;border:0;border-top:1px solid var(--line3);border-radius:0;padding:var(--sp-1) var(--sp-2)}
+  .nwrows{gap:0;border:1px solid var(--line2);border-radius:var(--radius);overflow:visible;background:var(--white)}
+  .nwrow,.nwhd{position:relative;grid-template-columns:44px 200px 170px minmax(0,1fr) 150px 44px;grid-template-areas:"no dept place work note del";align-items:center;border:0;border-top:1px solid var(--line3);border-radius:0;padding:var(--sp-1) var(--sp-2)}
+  .nwrow .nwkws{display:none;position:absolute;right:52px;top:100%;z-index:8;background:var(--white);border:1px solid var(--navy);border-radius:var(--radius);padding:var(--sp-1) var(--sp-2);margin-top:-1px}
+  .nwrow:focus-within .nwkws,.nwrow.has-hint .nwkws{display:flex}
   .nwhd{display:grid;gap:var(--sp-2) var(--sp-2);background:var(--tint);color:var(--muted);font-size:var(--size-s);font-weight:500;text-align:center;padding:var(--sp-2) var(--sp-2);border-top:0}
   .nwrow .nwno{background:none;color:var(--muted)}
   .nwrow.danger .nwno{background:none}
@@ -291,6 +303,8 @@ button.attag{cursor:pointer;-webkit-tap-highlight-color:transparent;box-shadow:n
 .atcal .sun b{color:var(--navy)}.atcal .sat b{color:var(--blue)}
 .atcal button.on{background:var(--blue);border-color:var(--blue)}.atcal button.on b,.atcal button.on small{color:var(--white)}
 .atcal button.today{border:2px solid var(--blue)}
+.atcal .atdot{width:4px;height:4px;border-radius:var(--radius);background:var(--navy);margin-top:var(--sp-1)}
+.atcal button.on .atdot{background:var(--white)}
 .atchk{font-size:var(--size-s);line-height:1.7}.atchk svg{vertical-align:-3px;margin-right:var(--sp-1);color:var(--muted)}.atchk .w svg{color:inherit}.atchk .w{color:var(--orange);font-weight:500}
 .atimg{width:1200px;background:var(--white);padding:var(--sp-6) var(--sp-8) var(--sp-6);font-family:'Noto Sans KR',sans-serif;color:var(--ink)}
 .atimg .attl{display:flex;align-items:baseline;gap:var(--sp-3);margin-bottom:var(--sp-4)}.atimg .attl b{font-size:var(--size-xl);font-weight:600}.atimg .attl span{font-size:var(--size-m);color:var(--muted)}

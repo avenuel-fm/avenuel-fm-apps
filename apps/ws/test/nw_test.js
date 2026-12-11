@@ -45,6 +45,17 @@ const overflow = p => p.evaluate(() => document.documentElement.scrollWidth > in
   ok(await p.locator('text=그 줄이 빨간색').count() === 0, '빨간색 안내 문구 없음');
   await p.locator('.nwrow').nth(1).locator('.f-note input').fill('');
   ok(await noteColor() !== 'rgb(180, 35, 24)', '지우면 빨간색 풀림');
+  // 개선 3: 비고 위험 단어 빠른 선택 버튼 + 작업 내용 위험 단어 누락 안내
+  await p.locator('.nwrow').nth(1).locator('.nwkw[data-w="용접"]').click();
+  ok(await p.locator('.nwrow').nth(1).locator('.f-note input').inputValue() === '용접' && await noteColor() === 'rgb(180, 35, 24)', '개선3: 위험 칩 「용접」 누르면 비고 입력 + 빨간색');
+  await p.locator('.nwrow').nth(1).locator('.nwkw[data-w="용접"]').click();
+  ok(await p.locator('.nwrow').nth(1).locator('.f-note input').inputValue() === '' && await noteColor() !== 'rgb(180, 35, 24)', '개선3: 칩 다시 누르면 비고에서 빠짐');
+  await p.locator('.nwrow').nth(1).locator('.f-work input').fill('사다리 등기구 교체');
+  ok(await p.locator('.nwrow').nth(1).locator('.nwhint:not(.hide)').count() === 1, '개선3: 작업 내용에만 사다리 → 비고 누락 안내 표시');
+  await p.locator('.nwrow').nth(1).locator('.nwhint').click();
+  ok(await p.locator('.nwrow').nth(1).locator('.f-note input').inputValue() === '사다리' && await noteColor() === 'rgb(180, 35, 24)', '개선3: 누락 안내 누르면 비고에 사다리 자동 채움 + 빨간색');
+  await p.locator('.nwrow').nth(1).locator('.f-work input').fill('직무고시');
+  await p.locator('.nwrow').nth(1).locator('.f-note input').fill('');
   const box = await p.locator('.nwrow .f-work input').first().evaluate(e => [getComputedStyle(e).fontSize, e.getBoundingClientRect().height]);
   ok(box[0] === '16px' && box[1] >= 44, '입력칸 16px · 높이 ' + box[1]);
   ok(!(await overflow(p)), '휴대폰 옆으로 넘침 없음');
@@ -70,9 +81,31 @@ const overflow = p => p.evaluate(() => document.documentElement.scrollWidth > in
   await p.locator('.nwrow').nth(0).locator('.f-note input').fill('휴대폰에서 고침'); await p.click('#nwSave');
   await p.waitForFunction(() => S.nw && !S.nw.busy && !S.nw.dirty);
   await q.locator('.nwrow').nth(1).locator('.f-note input').fill('PC에서 고침'); await q.click('#nwSave');
-  await q.waitForFunction(() => S.nw && !S.nw.busy && !S.nw.dirty);
+  await q.locator('#nwCfMerge').waitFor();
   const t = await q.locator('.toast').innerText();
-  ok(/먼저 고쳤어요/.test(t) && await q.inputValue('.nwrow >> nth=0 >> .f-note input') === '휴대폰에서 고침', '겹침: 알리고 새 내용 다시 불러옴 — ' + t);
+  ok(/먼저 고쳤어요/.test(t), '겹침: 먼저 저장한 사람 알림 — ' + t);
+  // 개선 2: 동시 수정 시 내 입력 이어 붙이기 확인
+  await q.click('#nwCfMerge');
+  ok(await q.locator('.nwrow').count() === 8 && await q.inputValue('.nwrow >> nth=0 >> .f-note input') === '휴대폰에서 고침' && await q.inputValue('.nwrow >> nth=7 >> .f-note input') === 'PC에서 고침', '개선2: 겹침 시 이어 붙이기 → 서버·내 입력 둘 다 보존 (8줄)');
+  // 다시 겹침 일으켜 「내 입력 버리고 새 내용 불러오기」도 확인
+  await p.locator('.nwrow').nth(0).locator('.f-note input').fill('휴대폰 2차'); await p.click('#nwSave');
+  await p.waitForFunction(() => S.nw && !S.nw.busy && !S.nw.dirty);
+  await q.click('#nwSave');
+  await q.locator('#nwCfReload').waitFor();
+  await q.click('#nwCfReload');
+  await q.waitForFunction(() => S.nw && !S.nw.busy && !S.nw.dirty);
+  ok(await q.locator('.nwrow').count() === 7 && await q.inputValue('.nwrow >> nth=0 >> .f-note input') === '휴대폰 2차', '개선2: 겹침 시 새 내용 불러오기 → 서버 내용 반영');
+  // 개선 1: 달력 저장일 점 표시 + 빈 다음 날에서 「이전 작업 불러오기」
+  await q.click('.nwdate');
+  ok(await q.locator('.dialog .atcal button[data-d="' + date + '"].has .atdot').count() === 1, '개선1: 달력에 저장된 날짜 점 표시');
+  const nextDay = new Date(Date.parse(date + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+  await q.evaluate(ds => { closeDialog(); loadNw(ds); }, nextDay);
+  await q.locator('.nwprev').waitFor();
+  await q.click('.nwprev');
+  await q.waitForFunction(() => S.nw && S.nw.dirty && S.nw.rows.length === 7);
+  ok(await q.locator('.nwrow').count() === 7 && await q.inputValue('.nwrow >> nth=0 >> .f-note input') === '휴대폰 2차', '개선1: 빈 날에서 이전 작업 불러오기 → 7줄 그대로 채움');
+  await q.evaluate(ds => loadNw(ds), date);
+  await q.waitForFunction(d => S.nw && S.nw.date === d && !S.nw.dirty, date);
   // 3) 줄 지우기 → 순번 다시
   await q.locator('.nwdel').first().click(); await q.click('#nwSave'); await q.waitForFunction(() => S.nw && !S.nw.busy && !S.nw.dirty);
   ok(await q.locator('.nwrow').count() === 6 && (await q.locator('.nwno').first().innerText()) === '1', '줄 지우고 저장 → 6줄, 순번 1부터');

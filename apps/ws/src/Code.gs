@@ -981,7 +981,12 @@ function nextWorkGet(token, date) {
   const def = nwDefaultDate_(Date.now());
   const d = date || def;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, error: '일자 형식이 맞지 않습니다' };
-  return Object.assign({ ok: true, defaultDate: def, workDay: workDay_(Date.now()) }, nwSheet_(d));
+  const all = readTable_('명일작업').rows;
+  const seen = {};
+  all.forEach(function (r) { if (r['일자']) seen[r['일자']] = true; });
+  const dates = Object.keys(seen).sort().reverse().slice(0, 120);
+  const prevDate = dates.filter(function (x) { return x < d; })[0] || '';
+  return Object.assign({ ok: true, defaultDate: def, workDay: workDay_(Date.now()), prevDate: prevDate, dates: dates }, nwSheet_(d));
 }
 
 /** 저장 — 그 일자 줄을 모두 지우고 새로 씀. ver(불러올 때의 마지막 고친시각)가 다르면 덮어쓰지 않고 새 내용을 돌려줌 */

@@ -6,7 +6,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 let fail = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
 const FM = path.join(__dirname, '..', '..', '..', 'fm');
-const PORT = 8132;
+const PORT = Number(process.env.TEST_PORT) || 8132;
 const TK = 'S001.' + (Date.now() + 3600e3) + '.abc';   // 화면이 보는 표 모양 (staff_id.만료ms.무작위)
 const kst = () => new Date(Date.now() + 3 * 3600e3);   // 근무일 = 한국 시각 − 6시간
 const D = kst().toISOString().slice(0, 10), T = new Date(Date.parse(D) + 864e5).toISOString().slice(0, 10);
@@ -45,7 +45,12 @@ const CSITE = { id: 'WS-CS-1', name: '5F 리모와', work: '인테리어', co: '
 const feData = () => ({ ok: true, items: FE, execUrl: '', label: { w: 50, h: 50, dpi: 203 } });
 const RPC = {
   ws_bootstrap: () => ({ ok: true, user: ME, toastSec: 1, needSign: false, docs: { day: D, signs: 1 }, fire: { counts: { ok: 0, bad: 0, wait: 0, miss: 0, total: 0 }, window: { start: 1, end: 5 }, day: 14, ym: D.slice(0, 7) } }),
-  ws_next_work_get: a => Object.assign({ ok: true, defaultDate: T, workDay: D }, nwData(a.p_date || T)),
+  ws_next_work_get: a => {
+    const dt = a.p_date || T;
+    const dates = Object.keys(NW).filter(k => NW[k] && NW[k].rows && NW[k].rows.length).sort().reverse();
+    const prevDate = dates.filter(k => k < dt)[0] || '';
+    return Object.assign({ ok: true, defaultDate: T, workDay: D, prevDate, dates }, nwData(dt));
+  },
   ws_next_work_save: a => {
     const cur = nwData(a.p_date);
     if (a.p_ver !== cur.ver) return Object.assign({ ok: false, conflict: true, error: cur.by + '님이 먼저 고쳤어요. 새 내용을 불러왔습니다.' }, cur);
@@ -257,7 +262,8 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(/저장됨/.test(await p.locator('#nwState').innerText()), '4) 화면에 「저장됨」');
   NW[T].ver = ver() + 'x'; NW[T].by = '김철수';   // 다른 사람이 먼저 고침
   await p.fill('.nwrow .f-note input', '오전'); await p.click('#nwSave');
-  ok(await toast('김철수님이 먼저 고쳤어요'), '5) 겹치면 안내하고 새 내용을 불러옴');
+  ok(await toast('김철수님이 먼저 고쳤어요') && await p.locator('#nwCfMerge').isVisible(), '5) 겹치면 안내하고 선택 창 표시');
+  await p.click('#nwCfReload');
 
   // ── TBM ──
   NW[D] = { ver: ver(), by: ME.name, rows: [{ dept: '전방파트', place: '1층', work: '등 교체', note: '' }] };

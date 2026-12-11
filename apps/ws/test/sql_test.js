@@ -181,6 +181,8 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(n.ok === false && /30줄/.test(n.error), '명일 작업: 31줄 → 안내');
   n = await call('ws_next_work_save', [tk, D, J([rows1[0], { dept: '기건파트', place: 'B1', work: '펌프 점검', note: '오전' }]), v1]);
   ok(n.ok && n.rows.length === 2 && n.ver > v1, '명일 작업: 새 ver로 다시 저장 (2줄)');
+  n = await call('ws_next_work_get', [tk, tomorrow]);
+  ok(n.ok && n.prevDate === D && Array.isArray(n.dates) && n.dates.indexOf(D) !== -1, '명일 작업: 최근 저장일(prevDate) 및 저장일 목록(dates) 반환');
 
   // TBM
   let t = await call('ws_tbm_get', [tk, '']);

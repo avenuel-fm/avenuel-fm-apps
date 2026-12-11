@@ -74,11 +74,16 @@ returns jsonb language plpgsql stable security definer set search_path = public 
 declare
   def date := public.ws_work_day() + 1;   -- 기본 = 작성일(근무일) 다음 날
   d date;
+  prev text;
+  dts jsonb;
 begin
   perform public.ws_auth(p_token);
   d := case when coalesce(p_date, '') = '' then def else public.ws_date(p_date) end;
   if d is null then return jsonb_build_object('ok', false, 'error', '일자 형식이 맞지 않습니다'); end if;
-  return jsonb_build_object('ok', true, 'defaultDate', def, 'workDay', public.ws_work_day()) || public.ws_nw_data(d);
+  select coalesce(max(work_date)::text, '') into prev from public.next_work where work_date < d;
+  select coalesce(jsonb_agg(work_date::text order by work_date desc), '[]'::jsonb) into dts
+  from (select distinct work_date from public.next_work order by work_date desc limit 120) t;
+  return jsonb_build_object('ok', true, 'defaultDate', def, 'workDay', public.ws_work_day(), 'prevDate', prev, 'dates', dts) || public.ws_nw_data(d);
 end $$;
 
 -- 그 일자 줄을 모두 새로 씀. ver가 다르면 덮어쓰지 않고 새 내용을 돌려줌
