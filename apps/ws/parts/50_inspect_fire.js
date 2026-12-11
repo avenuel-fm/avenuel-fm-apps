@@ -8,6 +8,7 @@ function renderInspect() {
     R('meter', 'openMeter()', 'var(--blue-bg)', 'var(--blue)', ICON.meter, '계량기 검침', '전기 · 수도 수검침 · 월말') +
     R('cs', 'openCs()', 'var(--green-bg)', 'var(--green)', ICON.hat, '공사장 점검', '공사 현장 안전 순찰 · 사진 · 날짜별 현장별 PDF') +
     R('defect', 'openDf()', 'var(--green-bg)', 'var(--green)', ICON.file, '매장 하자 점검', '현장·하자내용 · 사진 · 서명 · 인쇄 A4 · PDF') +
+    R('storecmp', 'openScmp()', 'var(--blue-bg)', 'var(--blue)', ICON.search, '매장명 비교·수정', '지도 엑셀 · 전열필증 · 열화상 매장명 대조 및 수정 · PC 전용') +
     '</div>';
 }
 
