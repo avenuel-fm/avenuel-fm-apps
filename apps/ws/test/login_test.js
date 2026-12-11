@@ -58,5 +58,27 @@ const fmFile = require('./fm_serve.js');
   // 다른 사이트가 표를 달라고 하면 답하지 않음
   const leaked = await p.evaluate(() => new Promise(ok => { let got = false; window.addEventListener('message', e => { if (e.data && e.data.fm === 'ws-token') got = true; }); window.postMessage({ fm: 'ws-token-get' }, '*'); setTimeout(() => ok(got), 500); }));
   console.log('7) 구글 칸이 아닌 곳의 요청에는 답 안 함:', !leaked);
+  // 8) 모바일에서는 자동 로그아웃 남은 시간 미표시, PC(1280x800)에서는 로그아웃 버튼 바로 위에 표시 + 활동 시 초기화 + 만료 시 자동 로그아웃 (결정 482)
+  const cPc = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  await cPc.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
+  await cPc.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ contentType: 'application/javascript', body: QRLIB }));
+  const pPc = await cPc.newPage(); pPc.on('pageerror', e => errs.push(e.message));
+  await pPc.addInitScript(() => { window.__WS_IDLE_MS = 2500; });
+  await pPc.goto('http://localhost:8123/index'); await pPc.locator('.key').first().waitFor();
+  for (const k of '1234') await pPc.click(`.key:text-is("${k}")`);
+  await pPc.waitForSelector('.grid6');
+  const tBox = await pPc.locator('#idleTime').boundingBox();
+  const loBox = await pPc.locator('.lo-wrap button:has-text("로그아웃")').boundingBox();
+  const tTxt = await pPc.locator('#idleTime').innerText();
+  const above = !!(tBox && loBox && tBox.y + tBox.height <= loBox.y + 1 && /^\d{2}:\d{2}$/.test(tTxt));
+  console.log((above ? '' : 'FAIL ') + '8-1) PC 로그아웃 버튼 위 남은 시간 표시:', tTxt, above);
+  await pPc.waitForTimeout(1300);
+  await pPc.keyboard.press('Shift');
+  const afterReset = await pPc.locator('#idleTime').innerText();
+  console.log((afterReset === '00:03' ? '' : 'FAIL ') + '8-2) PC 입력 시 남은 시간 초기화:', afterReset);
+  await pPc.locator('.key').first().waitFor({ timeout: 5000 });
+  const idleMsg = await pPc.locator('#pinMsg').innerText();
+  console.log((/10분간 입력이 없어 자동 로그아웃/.test(idleMsg) ? '' : 'FAIL ') + '8-3) PC 무입력 만료 시 자동 로그아웃 및 안내:', idleMsg);
+  await cPc.close();
   console.log('오류:', errs.length ? errs : '없음'); await b.close();
 })().catch(e => { console.error('ERR', e.message); process.exit(1); });

@@ -133,11 +133,13 @@ function back() { if (S.view === 'pdf') return go((S.pdf && S.pdf.from) || 'main
 
 function topbar(sub, title) {
   const u = S.user || {}, ver = window.WS_VERSION || S.ver;   // 메뉴 이름 오른쪽 판 번호 (사용자 11-27): 바로가기 화면 파일 번호, 없으면 서버 번호
+  const idleHtml = (typeof isPcIdleTarget === 'function' && isPcIdleTarget() && S.token && S.user)
+    ? '<span class="idle-t" id="idleTime" aria-label="자동 로그아웃 남은 시간">' + idleText() + '</span>' : '';
   return '<header class="top"><div class="top-in">' +
     '<div class="ttl"><small>' + h(sub) + '</small><b>' + h(title) + (ver ? '<span class="ttlv">v' + h(ver) + '</span>' : '') + '</b></div>' +
     '<span class="me">' + h(u.name) + ' · ' + h(u.part) + '</span>' +
     (window.WS_OFFLINE ? WS_OFFLINE.chip() : '') +   // 「저장 대기 n건」 (오프라인 임시 저장, 결정 222) — 없으면 숨김
-    '<button class="btn sm" onclick="logoutAsk()">로그아웃</button>' +
+    '<span class="lo-wrap">' + idleHtml + '<button class="btn sm" onclick="logoutAsk()">로그아웃</button></span>' +
     '</div></header>';
 }
 

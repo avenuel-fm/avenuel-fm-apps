@@ -34,11 +34,31 @@ function afterLogin() {
   try { const u = new URL(a, location.href); if (u.origin === location.origin && /\/eq\.html$/.test(u.pathname) && /^[2-9a-km-np-z]{12}$/.test(u.searchParams.get('eq') || '')) { location.href = u.href; return true; } } catch (e) {}
   return false;
 }
-function loggedIn(r) { S.token = r.token; store('ws_token', r.token); SHELL.set(r.token); S.user = r.user; S.pin = ''; S.sign = null; }
+function loggedIn(r) { S.token = r.token; store('ws_token', r.token); SHELL.set(r.token); S.user = r.user; S.pin = ''; S.sign = null; idleStart(); }
 const OFFMSG = '이 기기에 저장했습니다. 신호가 잡히면 자동으로 보냅니다';   // 서버에 들어가기 전에는 「저장되었습니다」라고 하지 않음 (결정 222)
 function logoutAsk() { if (window.WS_OFFLINE && WS_OFFLINE.count() && !confirm('아직 전송되지 않은 저장 대기 ' + WS_OFFLINE.count() + '건이 있습니다. 로그아웃해도 이 기기에 남아 있다가, 본인이 다시 로그인하면 보냅니다. 로그아웃할까요?')) return; logout(); }
 if (window.WS_OFFLINE) { WS_OFFLINE.tokenFn = () => S.token; WS_OFFLINE.onSent = n => toast('저장 대기 ' + n + '건을 전송했습니다'); }
-function logout(expired) { store('ws_token', null); store('ws_main', null); SHELL.set(''); bootSeq++; S.token = ''; S.user = null; S.sign = null; S.pin = ''; S.view = 'login'; histReset(); render(); if (expired === true) toast('다시 로그인해 주세요.'); }
+function logout(expired) { idleStop(); store('ws_token', null); store('ws_main', null); SHELL.set(''); bootSeq++; S.token = ''; S.user = null; S.sign = null; S.pin = ''; S.view = 'login'; histReset(); render(); if (expired === 'idle') { const m = '10분간 입력이 없어 자동 로그아웃되었습니다.'; if ($('pinMsg')) $('pinMsg').textContent = m; toast(m); } else if (expired === true) toast('다시 로그인해 주세요.'); }
+
+/* ── PC 10분 무입력 자동 로그아웃 (결정 482) — 마우스 PC 화면에서만 동작, 휴대폰·태블릿은 미적용 ── */
+const IDLE_DEFAULT_MS = 10 * 60 * 1000;
+let idleAt = 0, idleTick = null, idleLastTouch = 0;
+function isPcIdleTarget() { return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches && window.innerWidth >= 769; }
+function idleLimitMs() { return (typeof window !== 'undefined' && Number(window.__WS_IDLE_MS) > 0) ? Number(window.__WS_IDLE_MS) : IDLE_DEFAULT_MS; }
+function idleFmt(ms) { const s = Math.ceil(Math.max(0, ms) / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+function idleText() { return idleAt ? idleFmt(idleAt - Date.now()) : idleFmt(idleLimitMs()); }
+function idleDraw() { const el = $('idleTime'); if (el) el.textContent = idleText(); }
+function idleReset() { if (!isPcIdleTarget() || !S.token || !S.user) return; idleAt = Date.now() + idleLimitMs(); idleDraw(); }
+function idleTouch(force) { if (!idleAt) return; const now = Date.now(); if (!force && now - idleLastTouch < 500) return; idleLastTouch = now; idleReset(); }
+function idleCheck() { if (!S.token || !S.user || !isPcIdleTarget()) { idleStop(); return; } const rem = idleAt - Date.now(); if (rem <= 0) { idleStop(); logout('idle'); return; } idleDraw(); }
+function idleStart() { if (!isPcIdleTarget() || !S.token || !S.user) { idleStop(); return; } idleReset(); if (!idleTick) idleTick = setInterval(idleCheck, 1000); }
+function idleStop() { if (idleTick) { clearInterval(idleTick); idleTick = null; } idleAt = 0; }
+function idleWatchFrame(f) { try { const w = f && f.contentWindow; if (!w || w.__wsIdleHooked) return; w.__wsIdleHooked = true; ['pointerdown', 'keydown', 'wheel'].forEach(ev => w.addEventListener(ev, () => idleTouch(true), { passive: true, capture: true })); w.addEventListener('pointermove', () => idleTouch(false), { passive: true, capture: true }); } catch (e) {} }
+if (typeof window !== 'undefined') {
+  ['pointerdown', 'keydown', 'wheel', 'scroll', 'touchstart'].forEach(ev => window.addEventListener(ev, () => idleTouch(true), { passive: true, capture: true }));
+  window.addEventListener('pointermove', () => idleTouch(false), { passive: true, capture: true });
+  window.addEventListener('message', e => { if (e && e.data && e.data.type === 'ws-activity') idleTouch(false); });
+}
 
 /* ── 근무일 첫 서명 (결정 56·60) — 서명하지 않으면 로그인되지 않음 ── */
 function renderSign() {
@@ -142,6 +162,7 @@ async function boot(fromStart) {
   if (!r.needSign) store('ws_main', JSON.stringify({ sid: r.user.staff_id, user: r.user, fire: r.fire, docs: r.docs, menuOff: S.menuOff }));   // 다음 접속 때 먼저 보여 줄 메인 화면
   if (r.needSign) { S.sign = { mode: 'token', name: r.user.name, part: r.user.part, busy: false, msg: '' }; S.view = 'sign'; render(); return; }   // 표는 있는데 오늘 서명이 없음
   if (afterLogin()) return;
+  idleStart();
   if (['login', 'loading', 'retry', 'sign'].indexOf(S.view) !== -1) go('main');
   else if (S.view === 'main') render();   // 먼저 보여 준 지난번 화면을 새 숫자로
 }
