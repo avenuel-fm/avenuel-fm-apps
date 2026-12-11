@@ -43,17 +43,29 @@
     return { path, url: sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl };
   }
 
-  /** 작업내역 사진 칸: 이미 있는 것은 {id}, 새 것({data})은 버킷에 올려 {file} */
-  async function dwRest(list) {   // 야간 식당가 점검: 매장마다 사진 올리기
+  /** 작업내역 사진 칸: 이미 있는 것은 {id}, 앞서 올린 것은 {file}, 새 것({data})은 버킷에 올려 {file} */
+  function dwProg(arrs) {
+    let total = 0;
+    arrs.forEach(L => (Array.isArray(L) ? L : []).forEach(p => { if (p && p.data && !p.file) total++; }));
+    const cb = typeof window.WS_WH_PROG === 'function' ? window.WS_WH_PROG : null;
+    return { done: 0, total, cb };
+  }
+  async function dwRest(list, prog) {   // 야간 식당가 점검: 매장마다 사진 올리기
     const out = [];
-    for (const s of Array.isArray(list) ? list : []) out.push({ name: s.name, pics: await dwPics(s.pics) });
+    for (const s of Array.isArray(list) ? list : []) out.push({ name: s.name, pics: await dwPics(s.pics, prog) });
     return out;
   }
-  async function dwPics(list) {
+  async function dwPics(list, prog) {
     const out = [];
     for (const p of Array.isArray(list) ? list : []) {
-      if (p && p.data) { let blob; try { blob = dataUrlToBlob(p.data); } catch (e) { throw new Error('사진을 읽지 못했습니다. 다시 찍어 주세요.'); } out.push({ file: await upload('dw_photo', blob, 'jpg') }); }
-      else if (p && p.id) out.push({ id: p.id });
+      if (p && p.file) out.push({ file: p.file });
+      else if (p && p.data) {
+        if (prog && prog.cb) { prog.done++; prog.cb(prog.done, prog.total, false); }
+        let blob; try { blob = dataUrlToBlob(p.data); } catch (e) { throw new Error('사진을 읽지 못했습니다. 다시 찍어 주세요.'); }
+        const file = await upload('dw_photo', blob, 'jpg');
+        p.file = file;
+        out.push({ file });
+      } else if (p && p.id) out.push({ id: p.id });
     }
     return out;
   }
@@ -248,13 +260,29 @@
 
     /* ── 주간/야간 작업내역 (supabase/26_workhist.sql): 사진은 버킷 dw_photo/ 에 먼저 — 화면이 이미 줄여 보내므로 그대로 ── */
     dwList: (token, q, from, to) => rpc('ws_dw_list', { p_token: token, p_q: q || '', p_from: from || '', p_to: to || '' }),
-    dwSave: async (token, d) => rpc('ws_dw_save', { p_token: token, p_d: Object.assign({}, d, { before: await dwPics(d.before), after: await dwPics(d.after) }) }),
+    dwSave: async (token, d) => {
+      const prog = dwProg([d.before, d.after]);
+      const p_d = Object.assign({}, d, { before: await dwPics(d.before, prog), after: await dwPics(d.after, prog) });
+      if (prog.cb) prog.cb(prog.total, prog.total, true);
+      return rpc('ws_dw_save', { p_token: token, p_d });
+    },
     dwDelete: (token, id) => rpc('ws_dw_delete', { p_token: token, p_id: String(id || '') }),
     dnList: (token, q, from, to) => rpc('ws_dn_list', { p_token: token, p_q: q || '', p_from: from || '', p_to: to || '' }),
-    dnSave: async (token, d) => rpc('ws_dn_save', { p_token: token, p_d: Object.assign({}, d, { photos: await dwPics(d.photos), fire: await dwPics(d.fire), pledge: await dwPics(d.pledge), rest: Array.isArray(d.rest) ? await dwRest(d.rest) : undefined }) }),   // rest 안 보내면 서버가 옛 식당가 칸 그대로 (결정 358)
+    dnSave: async (token, d) => {
+      const rArr = Array.isArray(d.rest) ? d.rest.map(s => s && s.pics) : [];
+      const prog = dwProg([d.photos, d.fire, d.pledge, ...rArr]);
+      const p_d = Object.assign({}, d, { photos: await dwPics(d.photos, prog), fire: await dwPics(d.fire, prog), pledge: await dwPics(d.pledge, prog), rest: Array.isArray(d.rest) ? await dwRest(d.rest, prog) : undefined });   // rest 안 보내면 서버가 옛 식당가 칸 그대로 (결정 358)
+      if (prog.cb) prog.cb(prog.total, prog.total, true);
+      return rpc('ws_dn_save', { p_token: token, p_d });
+    },
     dnDelete: (token, id) => rpc('ws_dn_delete', { p_token: token, p_id: String(id || '') }),
     drList: (token, q, from, to) => rpc('ws_dr_list', { p_token: token, p_q: q || '', p_from: from || '', p_to: to || '' }),
-    drSave: async (token, d) => rpc('ws_dr_save', { p_token: token, p_d: Object.assign({}, d, { pics: await dwPics(d.pics), cold: await dwPics(d.cold) }) }),
+    drSave: async (token, d) => {
+      const prog = dwProg([d.pics, d.cold]);
+      const p_d = Object.assign({}, d, { pics: await dwPics(d.pics, prog), cold: await dwPics(d.cold, prog) });
+      if (prog.cb) prog.cb(prog.total, prog.total, true);
+      return rpc('ws_dr_save', { p_token: token, p_d });
+    },
     drDelete: (token, id) => rpc('ws_dr_delete', { p_token: token, p_id: String(id || '') }),
 
     /* ── 하자점검 (supabase/27_defect.sql): 사진·서명은 버킷 dw_photo/ 에 먼저 올리고 {file} 로 넘김 ── */

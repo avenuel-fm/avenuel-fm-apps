@@ -708,7 +708,7 @@ select.lgin{text-align:center;padding:0}
 .rwvb{flex:1;overflow:auto;background:var(--tint)}.rwvb img{display:block;margin:0 auto}.rwvf{display:flex;align-items:center;justify-content:center;gap:var(--sp-3);padding:var(--sp-2) var(--sp-3) calc(var(--sp-2) + env(safe-area-inset-bottom));border-top:1px solid var(--line2)}
 @media (max-width:599px){.rwg{gap:var(--sp-1);padding:var(--sp-2)}}
 /* 주간/야간 작업내역 (결정 240) */
-.whf{padding:var(--sp-3)}.whpic{min-width:0;margin-top:var(--sp-3)}.whpt{display:flex;align-items:baseline;gap:var(--sp-2);margin-bottom:var(--sp-1)}.whpt b{font-size:var(--size-s);font-weight:600;color:var(--sub)}.whpt small{color:var(--muted);font-size:var(--size-s)}
+.whf{padding:var(--sp-3)}.whmode{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-2);background:var(--tint);border:1px solid var(--line);border-radius:var(--radius);font-size:var(--size-s);color:var(--ink)}.whpic{min-width:0;margin-top:var(--sp-3)}.whpt{display:flex;align-items:baseline;gap:var(--sp-2);margin-bottom:var(--sp-1)}.whpt b{font-size:var(--size-s);font-weight:600;color:var(--sub)}.whpt small{color:var(--muted);font-size:var(--size-s)}
 .whpc{border:1px solid var(--line2);border-radius:var(--radius);padding:var(--sp-2);margin-top:var(--sp-2);min-width:0}.whpc h4{margin:0 0 var(--sp-1);font-size:var(--size-m);font-weight:600;color:var(--navy)}.whpc h4 small{margin-left:var(--sp-2);font-weight:400;color:var(--muted);font-size:var(--size-s)}
 .whg,.whg2{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--sp-1)}.whg2{margin-top:var(--sp-2)}.whg .whpc{margin-top:0}.whsec{margin-top:var(--sp-2)}.whsec>h4{margin:0 0 var(--sp-1);font-size:var(--size-m);font-weight:600;color:var(--navy)}.whsec>h4 small{margin-left:var(--sp-2);font-weight:400;color:var(--muted);font-size:var(--size-s)}.whfp{margin-top:var(--sp-2)}.whfp:first-of-type{margin-top:0}.whfp>b{display:block;font-size:var(--size-s);color:var(--navy);margin-bottom:2px}.whg.whfg>.whpc{grid-column:span 2}
 /* 방염집기·식당가 매장 사이 구분선: 주간 작업 사진 짝과 같은 남색 2px (결정 344) */
@@ -996,7 +996,7 @@ window.addEventListener('popstate', () => {
   back();
 });
 const PARENT = { inspect: 'main', fire: 'inspect', eh: 'inspect', cs: 'inspect', df: 'inspect', meter: 'inspect', mt: 'meter', csck: 'cs', qr: 'fire', hyd: 'fire', hydfl: 'hyd', status: 'fire', floor: 'status', docs: 'main', set: 'main', risk: 'set', map: 'main', cad: 'main', spec: 'main', tbm: 'docs', nw: 'docs', log: 'docs', rw: 'docs', wh: 'docs', ahu: 'docs', clim: 'docs', use: 'docs', rep: 'docs', kw: 'set', uhr: 'use', att: 'docs', attup: 'att' };
-function back() { if (S.view === 'pdf') return go((S.pdf && S.pdf.from) || 'main'); if (S.view === 'mt') { if (!mtLeaveOk()) return; S.mt.dirty = false; } if (S.view === 'csck') return csLeave(); if (S.view === 'risk' && S.rk && S.rk.dirty && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; if (S.view === 'wh' && S.wh && (S.wh.d.dirty || S.wh.n.dirty) && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; if (S.view === 'df' && S.df && S.df.dirty && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; if (S.view === 'nw' && !nwLeaveOk()) return; if (S.view === 'log' && !lgLeaveOk()) return; if (S.view === 'ahu' && !ahuLeaveOk()) return; if ((S.view === 'clim' || S.view === 'use') && !clLeaveOk()) return; if (S.view === 'rep') return repBack(); if (S.view === 'uhr') return uhBack(); if (S.view === 'tbm' && S.tbm && S.tbm.dirty && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; go(PARENT[S.view] || 'main'); }
+function back() { if (S.view === 'pdf') return go((S.pdf && S.pdf.from) || 'main'); if (S.view === 'mt') { if (!mtLeaveOk()) return; S.mt.dirty = false; } if (S.view === 'csck') return csLeave(); if (S.view === 'risk' && S.rk && S.rk.dirty && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; if (S.view === 'wh' && S.wh && (S.wh.d.dirty || S.wh.n.dirty || S.wh.r.dirty) && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; if (S.view === 'df' && S.df && S.df.dirty && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; if (S.view === 'nw' && !nwLeaveOk()) return; if (S.view === 'log' && !lgLeaveOk()) return; if (S.view === 'ahu' && !ahuLeaveOk()) return; if ((S.view === 'clim' || S.view === 'use') && !clLeaveOk()) return; if (S.view === 'rep') return repBack(); if (S.view === 'uhr') return uhBack(); if (S.view === 'tbm' && S.tbm && S.tbm.dirty && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; go(PARENT[S.view] || 'main'); }
 
 function topbar(sub, title) {
   const u = S.user || {}, ver = window.WS_VERSION || S.ver;   // 메뉴 이름 오른쪽 판 번호 (사용자 11-27): 바로가기 화면 파일 번호, 없으면 서버 번호
@@ -5160,15 +5160,15 @@ async function whLoad(k) {
 }
 function whTab(k) { const w = S.wh; if (w.tab === k) return; w.tab = k; if (!w[k].list) whLoad(k); render(); }
 function whSearch() { const o = S.wh[S.wh.tab]; o.q = o.qv.trim(); whLoad(S.wh.tab); }
-function whNewForm() { const k = S.wh.tab, o = S.wh[k]; if (o.dirty && !confirm('저장하지 않은 내용이 있습니다. 새로 쓸까요?')) return; o.f = whNew(k); o.sl = {}; o.dirty = false; render(); window.scrollTo(0, 0); }
+function whNewForm() { const k = S.wh.tab, o = S.wh[k]; if (o.dirty && !confirm('저장하지 않은 내용이 있습니다. 새로 쓸까요?')) return; o.f = whNew(k); o.sl = {}; o.keys = []; o.prog = ''; o.dirty = false; render(); window.scrollTo(0, 0); }
 function whEdit(id) {
   const k = S.wh.tab, o = S.wh[k], x = o.list.find(y => y.id === id); if (!x) return;
   if (o.dirty && !confirm('저장하지 않은 내용이 있습니다. 다른 작업을 열까요?')) return;
-  o.sl = {}; o.f = JSON.parse(JSON.stringify(x)); if (k === 'r') o.f.cold = o.f.cold || []; if (k === 'd' && !o.f.mats.length) o.f.mats.push({ n: '', q: '', u: '' });
+  o.sl = {}; o.keys = []; o.prog = ''; o.f = JSON.parse(JSON.stringify(x)); if (k === 'r') o.f.cold = o.f.cold || []; if (k === 'd' && !o.f.mats.length) o.f.mats.push({ n: '', q: '', u: '' });
   o.dirty = false; render(); window.scrollTo(0, 0);
 }
 function whDirty() { const o = S.wh[S.wh.tab]; o.dirty = true; const e = $('whState'); if (e) e.innerHTML = whState(); }
-function whState() { const o = S.wh[S.wh.tab]; return o.dirty ? '<span class="nwstate dirty"><i class="dot"></i>저장 안 함</span>' : o.f && o.f.id ? '<span class="nwstate">' + ICON.ok + '저장됨</span>' : ''; }
+function whState() { const o = S.wh[S.wh.tab]; if (o.busy && o.prog) return '<span class="nwstate">' + h(o.prog) + '</span>'; return o.dirty ? '<span class="nwstate dirty"><i class="dot"></i>저장 안 함</span>' : o.f && o.f.id ? '<span class="nwstate">' + ICON.ok + '저장됨</span>' : ''; }
 function whIn(fld, el) { S.wh[S.wh.tab].f[fld] = el.value; whDirty(); }
 function whPart(key, el) { const f = S.wh.d.f, i = f.parts.indexOf(key); if (el.checked && i < 0) f.parts.push(key); if (!el.checked && i >= 0) f.parts.splice(i, 1); whDirty(); }
 function whFloorList(f) { return f.floor ? f.floor.split(', ') : []; }   // 여러 층 = 「3F, 4F」 (결정 402)
@@ -5218,8 +5218,9 @@ function whFire(k) {   // 방염집기 1곳 = 집기사진 + 방염서류 (각�
 function whFirePairs(L) { const r = []; for (let j = 0; j * 2 < L.length; j++) if (L[2 * j] || L[2 * j + 1]) r.push([L[2 * j] || null, L[2 * j + 1] || null]); return r; }
 function whPlus(k, fld) { const o = S.wh[k]; o.sl = o.sl || {}; o.sl[fld] = fld === 'fire' ? Math.min(WH_MAX, whFireN(o.f, o.sl[fld]) + 1) : Math.min(whCap(k, fld), Math.max(whMin(fld), o.f[fld].length, o.sl[fld] || 0) + 1); render(); }
 function whFloors(f) { const L = whFloorList(f); return '<div class="rwfls">' + RW_FLOORS.map(x => '<button type="button" class="rwfl' + (L.indexOf(x) >= 0 ? ' on' : '') + '" aria-pressed="' + (L.indexOf(x) >= 0) + '" onclick="whFloor(\'' + x + '\')">' + x + '</button>').join('') + '</div>'; }
+function whMode(f) { return f.id ? '<div class="whmode"><span>기존 작업 수정 중 (' + h(f.day.slice(5).replace('-', '/')) + ')</span><button type="button" class="btn sm" onclick="whNewForm()">새 작업 쓰기</button></div>' : ''; }
 function whFormD(f) {
-  return '<div class="card whf"><label class="rwlb">일자</label><input class="inp" type="date" max="' + rwToday() + '" value="' + h(f.day) + '" onchange="whIn(\'day\',this)" aria-label="일자">' +
+  return '<div class="card whf">' + whMode(f) + '<label class="rwlb">일자</label><input class="inp" type="date" max="' + rwToday() + '" value="' + h(f.day) + '" onchange="whIn(\'day\',this)" aria-label="일자">' +
     '<div class="rwlb">파트 (일지 금일작업에 들어갈 곳)</div><div class="whck">' + WH_PARTS.map(p => '<label><input type="checkbox"' + (f.parts.indexOf(p[0]) >= 0 ? ' checked' : '') + ' onchange="whPart(\'' + p[0] + '\',this)"> ' + p[1] + '</label>').join('') + '</div>' +
     '<label class="rwlb">작업자</label><input class="inp" maxlength="60" placeholder="예: 홍길동, 김철수" value="' + h(f.workers) + '" oninput="whIn(\'workers\',this)">' +
     '<div class="rwlb">작업위치 (여러 개 선택 가능)</div>' + whFloors(f) +
@@ -5232,7 +5233,7 @@ function whFormD(f) {
     '<label class="rwlb">비고</label><textarea class="inp" rows="2" maxlength="300" oninput="whIn(\'note\',this)">' + h(f.note) + '</textarea>' + whDelBtn(f) + '</div>';
 }
 function whFormN(f) {
-  return '<div class="card whf">' + whMulti('n', 'photos', '현장 사진') +
+  return '<div class="card whf">' + whMode(f) + whMulti('n', 'photos', '현장 사진') +
     '<div class="whtwo"><div><label class="rwlb">일자</label><input class="inp" type="date" max="' + rwToday() + '" value="' + h(f.day) + '" onchange="whIn(\'day\',this)" aria-label="일자"></div>' +
     '<div><label class="rwlb">업체명 (직접 입력)</label><input class="inp" maxlength="30" placeholder="예: OO인테리어" value="' + h(f.co) + '" oninput="whIn(\'co\',this)"></div></div>' +
     '<div class="rwlb">작업위치 (여러 개 선택 가능)</div>' + whFloors(f) +
@@ -5242,7 +5243,7 @@ function whFormN(f) {
     '<label class="rwlb">기타사항</label><textarea class="inp" rows="2" maxlength="300" oninput="whIn(\'note\',this)">' + h(f.note) + '</textarea>' + whDelBtn(f) + '</div>';
 }
 function whFormR(f) {
-  return '<div class="card whf"><label class="rwlb">일자</label><input class="inp" type="date" max="' + rwToday() + '" value="' + h(f.day) + '" onchange="whIn(\'day\',this)" aria-label="일자">' +
+  return '<div class="card whf">' + whMode(f) + '<label class="rwlb">일자</label><input class="inp" type="date" max="' + rwToday() + '" value="' + h(f.day) + '" onchange="whIn(\'day\',this)" aria-label="일자">' +
     whMulti('r', 'pics', '식당가 점검 사진', '사진') + whMulti('r', 'cold', '5층 냉동창고 판넬', '사진') +
     '<label class="rwlb">기타사항</label><textarea class="inp" rows="2" maxlength="300" placeholder="예: 3층 OO식당 경보기 점검등 꺼짐" oninput="whIn(\'note\',this)">' + h(f.note) + '</textarea>' + whDelBtn(f) + '</div>';
 }
@@ -5340,7 +5341,7 @@ function renderWh() {
   const w = S.wh, k = w.tab, o = w[k];
   const tabs = '<div class="seg cltabs" role="tablist" aria-label="작업내역 종류">' + [['d', '주간작업'], ['n', '야간작업'], ['r', '야간 식당가 점검']].map(t => '<button type="button" role="tab" aria-selected="' + (t[0] === k) + '" class="' + (t[0] === k ? 'on' : '') + '" onclick="whTab(\'' + t[0] + '\')">' + t[1] + '</button>').join('') + '</div>';
   const srch = '<div class="cssec"><label class="cssrch"><input id="whQ" type="search" enterkeyhint="search" placeholder="' + ({ d: '일자 · 위치 · 내용 · 작업자', n: '층 · 업체 · 작업내용', r: '일자 · 기타사항' }[k]) + '" aria-label="검색" value="' + h(o.qv) + '" oninput="S.wh.' + k + '.qv=this.value" onkeydown="if(event.key===\'Enter\')whSearch()"></label>' +
-    '<button class="btn pri" onclick="whSearch()">검색하기</button>' + (k !== 'd' ? '<button class="btn" onclick="whNewForm()">신규작성</button>' : '') + '</div>';
+    '<button class="btn pri" onclick="whSearch()">검색하기</button><button class="btn" onclick="whNewForm()">신규작성</button></div>';
   const form = o.f ? ({ d: whFormD, n: whFormN, r: whFormR }[k])(o.f) : '';
   const bar = o.f ? '<div class="nwbar" id="whBar"><span id="whState">' + whState() + '</span><button class="btn" onclick="whPrint()">' + ICON.print + '인쇄 A4</button>' +
     '<button class="btn" onclick="whPdf()"' + (o.pdfBusy ? ' disabled' : '') + '>' + (o.pdfBusy ? '<span class="spin"></span>' : ICON.file + 'PDF 보기') + '</button>' +
@@ -5364,6 +5365,7 @@ function whQuality(uri) {
     im.onerror = () => ok(''); im.src = uri;
   });
 }
+function whKeyRm(o, p) { if (p && p.key) { const j = o.keys.indexOf(p.key); if (j >= 0) o.keys.splice(j, 1); } }
 async function whAdd(k, fld, el, at) {
   const fs = Array.from(el.files || []); el.value = ''; if (!fs.length) return;
   const o = S.wh[k], L = whL(k, fld), max = whCap(k, fld), doc = fld === 'pledge' || (fld === 'fire' && at % 2 === 1); let dup = 0, cut = 0, bad = '';
@@ -5373,7 +5375,10 @@ async function whAdd(k, fld, el, at) {
     if (o.keys.indexOf(key) !== -1) { dup++; continue; }
     try {
       const data = await (doc ? shrinkJpeg(f, 2400, 0.85) : shrinkJpeg(f, 1600, 0.7));
-      if (whPos(fld)) { while (L.length < at) L.push(null); L[at] = { data, src: data }; } else if (at >= 0 && at < L.length) L[at] = { data, src: data }; else L.push({ data, src: data }); o.keys.push(key);
+      if (whPos(fld)) { while (L.length < at) L.push(null); whKeyRm(o, L[at]); L[at] = { data, src: data, key }; }
+      else if (at >= 0 && at < L.length) { whKeyRm(o, L[at]); L[at] = { data, src: data, key }; }
+      else L.push({ data, src: data, key });
+      o.keys.push(key);
       if (whPos(fld)) { do at++; while (at < max && L[at]); } else at = -1;   // 여러 장: 다음 빈 칸으로 (결정 358)
       if (o.keys.length > 80) o.keys.shift();
       if (doc && !bad) bad = await whQuality(data);
@@ -5384,7 +5389,7 @@ async function whAdd(k, fld, el, at) {
   if (bad) toast('서류 사진이 ' + bad + '. 다시 찍어 주세요');
   whDirty(); render();
 }
-function whRm(k, fld, i) { if (!confirm('이 사진을 지울까요?')) return; const L = whL(k, fld); if (whPos(fld)) { L[i] = null; while (L.length && !L[L.length - 1]) L.pop(); } else L.splice(i, 1); whDirty(); render(); }
+function whRm(k, fld, i) { if (!confirm('이 사진을 지울까요?')) return; const o = S.wh[k], L = whL(k, fld); whKeyRm(o, L[i]); if (whPos(fld)) { L[i] = null; while (L.length && !L[L.length - 1]) L.pop(); } else L.splice(i, 1); whDirty(); render(); }
 function whView(k, fld, i) { const L = whL(k, fld), ix = L.map((p, j) => p ? j : -1).filter(j => j >= 0); S.wh.v = { list: ix.map(j => L[j].src), i: ix.indexOf(i), z: 1 }; whVDraw(); }
 function whVDraw() {
   const v = S.wh.v;
@@ -5397,7 +5402,7 @@ function whVNav(d) { const v = S.wh.v; v.i = Math.max(0, Math.min(v.list.length 
 function whVZoom(d) { const v = S.wh.v; v.z = Math.max(1, Math.min(4, v.z + d)); whVDraw(); }
 
 /* 저장 / 삭제 */
-function whPics4(l) { return l.map(p => p.id ? { id: p.id } : { data: p.data }); }
+function whPics4(l) { return l.map(p => p.id ? { id: p.id } : p.file ? { file: p.file } : { data: p.data }); }
 async function whSave() {
   const k = S.wh.tab, o = S.wh[k], f = o.f; if (o.busy) return;
   if (k === 'd' && !f.parts.length) return toast('파트를 하나 이상 골라 주세요');
@@ -5411,23 +5416,31 @@ async function whSave() {
       if (a) fire.push(a, b);
     }
   }
-  const d = k === 'r' ? { id: f.id, day: f.day, note: f.note, pics: whPics4(f.pics.filter(Boolean)), cold: whPics4(f.cold.filter(Boolean)) } : k === 'd' ? { id: f.id, day: f.day, parts: f.parts, workers: f.workers, floor: f.floor, content: f.content, mats: f.mats, note: f.note, before: whPics4(f.before.filter(Boolean)), after: whPics4(f.after.filter(Boolean)) }
-    : { id: f.id, day: f.day, co: f.co, floor: f.floor, content: f.content, note: f.note, photos: whPics4(f.photos), fire: whPics4(fire), pledge: whPics4(f.pledge) };   // 식당가는 따로 탭 — rest 안 보내면 옛 칸 그대로 (결정 358)
-  o.busy = true; render();
+  const pairs = [], pack = refs => { const sent = whPics4(refs); pairs.push([refs, sent]); return sent; };
+  const d = k === 'r' ? { id: f.id, day: f.day, note: f.note, pics: pack(f.pics.filter(Boolean)), cold: pack(f.cold.filter(Boolean)) }
+    : k === 'd' ? { id: f.id, day: f.day, parts: f.parts, workers: f.workers, floor: f.floor, content: f.content, mats: f.mats, note: f.note, before: pack(f.before.filter(Boolean)), after: pack(f.after.filter(Boolean)) }
+    : { id: f.id, day: f.day, co: f.co, floor: f.floor, content: f.content, note: f.note, photos: pack(f.photos), fire: pack(fire), pledge: pack(f.pledge) };   // 식당가는 따로 탭 — rest 안 보내면 옛 칸 그대로 (결정 358)
+  const syncUp = () => { let n = 0; pairs.forEach(([refs, sent]) => sent.forEach((s, i) => { if (s.file) { if (!refs[i].file) refs[i].file = s.file; n++; } })); return n; };
+  const setProg = txt => { o.prog = txt; const e = $('whState'); if (e) e.innerHTML = whState(); };
+  o.busy = true; o.prog = '저장하는 중…'; render();
+  window.WS_WH_PROG = (done, total, saving) => setProg(saving ? '저장하는 중…' : '사진 올리는 중 (' + done + '/' + total + ')');
   try {
-    const r = await call(WH_API[k][1], d); o.busy = false;
-    if (!r.ok) { render(); return toast(r.error || '저장하지 못했습니다'); }
+    const r = await call(WH_API[k][1], d); o.busy = false; o.prog = '';
+    if (!r.ok) { syncUp(); render(); return toast(r.error || '저장하지 못했습니다'); }
     if (o.list) { const i = o.list.findIndex(x => x.id === r.item.id); if (i >= 0) o.list[i] = r.item; else o.list.unshift(r.item); o.list.sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : 0); }
     o.f = whNew(k); o.sl = {}; o.keys = [];   // 저장하면 빈 양식 (저장한 작업은 아래 목록에서 눌러 다시 고침)
     o.dirty = false; render(); window.scrollTo(0, 0); toast(k === 'd' ? '저장했습니다 · 종합업무일지 금일작업에도 들어갑니다' : '저장했습니다');
-  } catch (e) { o.busy = false; render(); }
+  } catch (e) {
+    const kept = syncUp(); o.busy = false; o.prog = ''; render();
+    if (kept) toast('올린 사진 ' + kept + '장은 유지됩니다. 다시 저장을 눌러 이어서 올려 주세요.');
+  } finally { delete window.WS_WH_PROG; }
 }
 async function whDel() {
   const k = S.wh.tab, o = S.wh[k]; if (!o.f.id || !confirm('이 작업을 지울까요?' + (k === 'd' ? ' (종합업무일지 금일작업에서도 빠집니다)' : ''))) return;
   try {
     const r = await call(WH_API[k][2], o.f.id); if (!r.ok) return toast(r.error);
     if (o.list) o.list = o.list.filter(x => x.id !== o.f.id);
-    o.f = whNew(k); o.dirty = false; render(); toast('지웠습니다');
+    o.f = whNew(k); o.keys = []; o.prog = ''; o.dirty = false; render(); toast('지웠습니다');
   } catch (e) { /* call() 이 알림 */ }
 }
 

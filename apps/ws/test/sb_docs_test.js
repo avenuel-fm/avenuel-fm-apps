@@ -184,14 +184,14 @@ const FAKE = `window.supabase = { createClient() {
     auth: { async getSession() { return { data: { session: { user: { email: 'team@avenuel-fm.app' } } } }; }, async signOut() { return {}; } },
     async rpc(fn, args) { const r = await post('/rpc/' + fn, args); return r.err ? { data: null, error: { message: r.err } } : { data: r.data, error: null }; },
     storage: { from() { return {
-      async upload(p, blob) { await post('/upload', { p, type: blob.type, size: blob.size }); return { error: null }; },
+      async upload(p, blob) { const r = await post('/upload', { p, type: blob.type, size: blob.size }); return r.err ? { error: { message: r.err } } : { error: null }; },
       getPublicUrl(p) { return { data: { publicUrl: location.origin + '/storage/v1/object/public/ws-files/' + p } }; } }; } }
   };
 } };`;
 const H2P = "window.html2pdf=function(){const o={set(){return o},from(){return o},outputPdf(){return Promise.resolve('data:application/pdf;filename=generated.pdf;base64,'+btoa('%PDF-1.4 '+'x'.repeat(300)))}};return o};";
 // 앱 안 PDF 보기 시험용 pdf.js 흉내: %PDF 로 시작하는 자료면 2쪽, 아니면 읽기 실패
 const PDFJS_FAKE = "window.pdfjsLib={GlobalWorkerOptions:{},getDocument(src){window.PV_SRC=src;const ok=src.data&&src.data[0]===37&&src.data[1]===80;return{promise:ok?Promise.resolve({numPages:2,getPage:async i=>({getViewport:({scale})=>({width:842*scale,height:595*scale}),render:({canvasContext})=>{canvasContext.fillRect(0,0,20,20);window.PV_DRAWN=(window.PV_DRAWN||0)+1;return{promise:Promise.resolve()}}})}):Promise.reject(new Error('Invalid PDF structure'))}}};";
-let AC_ASKED = '', WX_ASKED = '', AC_N = 0, AC_DELAY = 0, GAS_PDF = [];
+let AC_ASKED = '', WX_ASKED = '', AC_N = 0, AC_DELAY = 0, GAS_PDF = [], UP_FAIL_ONCE = 0;
 const srv = http.createServer((req, res) => {
   let body = ''; req.on('data', d => body += d); req.on('end', () => {
     const u = new URL(req.url, 'http://x');
@@ -207,7 +207,7 @@ const srv = http.createServer((req, res) => {
       }
       try { return j({ data: RPC[fn](a) }); } catch (e) { return j({ err: e.message }); }
     }
-    if (u.pathname === '/upload') { UPLOADS.push(JSON.parse(body)); return j({}); }
+    if (u.pathname === '/upload') { if (UP_FAIL_ONCE > 0 && --UP_FAIL_ONCE === 0) return j({ err: '네트워크 오류' }); UPLOADS.push(JSON.parse(body)); return j({}); }
     if (/^\/storage\/v1\/object\/public\/ws-files\/.+\.pdf$/.test(u.pathname)) {   // 버킷 공개 PDF (없는 것은 404)
       if (/missing/.test(u.pathname)) { res.statusCode = 404; return res.end(); }
       res.setHeader('content-type', 'application/pdf'); return res.end(Buffer.from('%PDF-1.4 bucket ' + 'x'.repeat(100)));
@@ -716,7 +716,36 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.click('.whrep >> text="엑셀 저장"'); await p.waitForFunction(() => window.XR);
   const xrr = await p.evaluate(() => window.XR);
   ok(xrr.f === "2026-11-22" && xrr.t === "2026-11-28" && xrr.n.join() === "X2" && xrr.ps.length === 2, 'W18) 주간보고: 기준일 주(일~토)·고른 파트의 작업만 엑셀 만들기에 넘김');
-  WD.length = 0;
+  // 개선 1: 사진 삭제 후 같은 파일 재등록 허용
+  await p.evaluate(() => { S.wh.d.f = whNew('d'); S.wh.d.keys = []; S.wh.d.dirty = false; render(); });
+  const xre = xjf('re1', 'same-content');
+  await p.locator('.whpc').nth(0).locator('.whbs input').setInputFiles([xre]);
+  await p.waitForFunction(() => !!S.wh.d.f.before[0]);
+  await p.locator('.whx').first().click();
+  await p.waitForFunction(() => !S.wh.d.f.before[0]);
+  await p.locator('.whpc').nth(1).locator('.whbs input').setInputFiles([xre]);
+  await p.waitForFunction(() => !!S.wh.d.f.after[0]);
+  ok(await p.evaluate(() => !!S.wh.d.f.after[0] && !S.wh.d.f.before[0]), 'W19) 사진 지운 뒤 같은 파일을 다른 칸에 다시 넣어도 중복 차단 없이 등록됨');
+  // 개선 2: 주간작업 수정 모드 배너 · 새 작업 쓰기 / 신규작성 버튼
+  await p.evaluate(() => { S.wh.d.dirty = false; });
+  await p.locator('.whrow').first().click(); await p.waitForFunction(() => S.wh.d.f.id === 'X2');
+  ok(await p.locator('.whmode').count() === 1 && /기존 작업 수정 중/.test(await p.locator('.whmode').innerText()) && await p.locator('button:has-text("신규작성")').count() === 1, 'W20) 주간작업 수정 중 배너 + 새 작업 쓰기 · 신규작성 버튼 표시');
+  await p.screenshot({ path: path.join(__dirname, 'shot_wh_edit_mode.png'), fullPage: true });
+  await p.click('.whmode button:has-text("새 작업 쓰기")'); await p.waitForFunction(() => !S.wh.d.f.id);
+  ok(await p.locator('.whmode').count() === 0 && await p.evaluate(() => !S.wh.d.f.id && !S.wh.d.dirty), 'W20a) 「새 작업 쓰기」 클릭 시 빈 양식으로 초기화');
+  // 개선 3: 대량 사진 저장 진행 상태 표시 + 실패 시 이미 올린 사진 유지 후 이어 올리기
+  await p.evaluate(() => { whTab('r'); S.wh.r.f = whNew('r'); S.wh.r.keys = []; S.wh.r.dirty = false; render(); });
+  await p.locator('.whf .whsec').first().locator('.whpc').nth(0).locator('.whbs input').setInputFiles(['p1', 'p2', 'p3'].map(n => xjf('res_' + n)));
+  await p.waitForFunction(() => S.wh.r.f.pics.filter(Boolean).length === 3);
+  await p.evaluate(() => { window._progs = []; const _orig = whState; window._whObs = new MutationObserver(() => { const t = ($('whState') || {}).innerText || ''; if (t && window._progs[window._progs.length - 1] !== t) window._progs.push(t); }); window._whObs.observe($('app'), { subtree: true, childList: true, characterData: true }); });
+  UP_FAIL_ONCE = 2; const xru0 = UPLOADS.length;
+  await p.click('#whBar .btn.pri'); await p.waitForFunction(() => !S.wh.r.busy);
+  const kept1 = await p.evaluate(() => S.wh.r.f.pics.filter(p => p && p.file).length);
+  ok(UPLOADS.length === xru0 + 1 && kept1 === 1 && await p.evaluate(() => S.wh.r.dirty), 'W21) 2번째 사진 업로드 실패 시 이미 올린 1장은 유지되고 저장 안 함 상태 유지');
+  await p.click('#whBar .btn.pri'); await p.waitForFunction(() => !S.wh.r.busy && !S.wh.r.dirty);
+  const progs = await p.evaluate(() => { window._whObs.disconnect(); return window._progs; });
+  ok(UPLOADS.length === xru0 + 3 && last('ws_dr_save').a.p_d.pics.length === 3 && progs.some(t => /사진 올리는 중 \(\d+\/\d+\)/.test(t)), 'W22) 재시도 시 앞 1장은 건너뛰고 나머지 2장만 이어 올림 + 진행 상태 표시 (' + progs.join(' -> ') + ')');
+  WD.length = 0; WR.length = 0;
   // ── 계량기 검침 (결정 414) ──
   await p.evaluate(() => go('inspect'));
   const mrows = await p.locator('.wrap.list .row').allInnerTexts(), mi = mrows.findIndex(x => /열화상/.test(x));
