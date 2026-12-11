@@ -43,7 +43,7 @@ function logout(expired) { idleStop(); store('ws_token', null); store('ws_main',
 /* ── PC 10분 무입력 자동 로그아웃 (결정 482) — 마우스 PC 화면에서만 동작, 휴대폰·태블릿은 미적용 ── */
 const IDLE_DEFAULT_MS = 10 * 60 * 1000;
 let idleAt = 0, idleTick = null, idleLastTouch = 0;
-function isPcIdleTarget() { return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches && window.innerWidth >= 769; }
+function isPcIdleTarget() { return typeof window !== 'undefined' && !/Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') && window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches && window.innerWidth >= 769; }
 function idleLimitMs() { return (typeof window !== 'undefined' && Number(window.__WS_IDLE_MS) > 0) ? Number(window.__WS_IDLE_MS) : IDLE_DEFAULT_MS; }
 function idleFmt(ms) { const s = Math.ceil(Math.max(0, ms) / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
 function idleText() { return idleAt ? idleFmt(idleAt - Date.now()) : idleFmt(idleLimitMs()); }
