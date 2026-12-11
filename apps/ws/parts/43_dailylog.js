@@ -2,8 +2,26 @@
 const LG_METERS = [['시수', '에비뉴엘 시수'], ['중수', '에비뉴엘 중수'], ['식당시수', '직원식당 시수'], ['식당온수', '직원식당 온수'], ['식당가스', '직원식당 가스'], ['식당분전반', '직원식당 분전반'],
   ['식기세척분전반', '식기세척실 분전반'], ['매점분전반', '직원식당 매점 분전반']];   // 급탕·환탕·급탕탱크·실온수는 안 씀 (사용자 11-13)
 const LG_FIELDS = ['영업시간', '날씨', '최저', '최고', '최고풍속', '미세먼지', '미세먼지등급', '전기', '비고'].concat(LG_METERS.map(m => m[0]));
+const LG_NUMS = ['영업시간', '최저', '최고', '최고풍속', '미세먼지', '전기'].concat(LG_METERS.map(m => m[0]));
+const LG_LABELS = Object.assign({ '영업시간': '영업시간', '최저': '최저 기온', '최고': '최고 기온', '최고풍속': '최고풍속', '미세먼지': '미세먼지', '전기': '전기 일일사용량' }, Object.fromEntries(LG_METERS));
 const LG_DEPTS = ['전기방재', '기계건축'], LG_LINES = 10, LG_MAX = 15, LG_GRADES = ['', '좋음', '보통', '나쁨', '매우나쁨'];
 const lgPc = () => window.innerWidth >= 1024;
+function lgNumOk(v) { const raw = String(v == null ? '' : v).replace(/,/g, '').trim(); return raw === '' || /^-?\d+(\.\d+)?$/.test(raw); }
+function lgBads() { const f = (S.lg && S.lg.f) || {}; return LG_NUMS.filter(k => !lgNumOk(f[k])).map(k => ({ k, label: LG_LABELS[k] || k })); }
+function lgAddDays(ds, delta) { return new Date(Date.parse(ds + 'T00:00:00Z') + delta * 86400e3).toISOString().slice(0, 10); }
+function lgShiftDay(delta) {
+  const g = S.lg; if (!g) return;
+  const next = lgAddDays(g.day, delta);
+  if (next > g.srv.workDay) return;
+  if (lgLeaveOk()) loadLog(next);
+}
+function lgWorkEst(list) {
+  return (list || []).reduce((sum, t) => sum + Math.max(1, Math.ceil(String(t || '').trim().length / 46)), 0);
+}
+function lgOvText(list) {
+  const est = lgWorkEst(list);
+  return est > 16 ? 'B4 한 장을 넘길 수 있습니다 · 내용을 줄여 주세요' : est > 13 ? '줄이 길어 인쇄 시 글자가 작아질 수 있습니다' : '';
+}
 async function openLog() { S.lg = null; go('log'); await loadLog(''); }
 async function loadLog(day) {
   const r = await call('logGet', day);
@@ -31,7 +49,31 @@ function lgSet(r) {
   if (S.view === 'log') render();
   if (r.day === r.workDay) lgAirLoad(r);
   // Supabase 판: 공조기·에어커튼은 구글을 거쳐 늦게 옴(6~9초) → 일지를 먼저 보여 주고 그 칸만 나중에 채움
-  if (r.acLater) r.acLater.then(ac => { r.ac = ac; delete r.acLater; const el = S.lg && S.lg.srv === r && document.querySelector('#app .lgac'); if (el) el.outerHTML = lgAc(ac); });
+  if (r.acLater) r.acLater.then(ac => { r.ac = ac; delete r.acLater; const el = S.lg && S.lg.srv === r && document.querySelector('#app .lgac'); if (el) el.outerHTML = lgAc(ac, true); });
+}
+async function lgWaitAc() {
+  const g = S.lg, r = g && g.srv;
+  if (!r || !r.acLater) return;
+  try {
+    const ac = await r.acLater;
+    if (S.lg === g && g.srv === r) {
+      r.ac = ac; delete r.acLater;
+      const el = document.querySelector('#app .lgac');
+      if (el) el.outerHTML = lgAc(ac, true);
+    }
+  } catch (e) {}
+}
+async function lgAcRetry() {
+  const g = S.lg, r = g && g.srv;
+  if (!r || !window.WS_API) return;
+  r.ac = null;
+  const el = document.querySelector('#app .lgac');
+  if (el) el.outerHTML = lgAc(null, true);
+  let res; try { res = await run('logAc', S.token, r.day, r.prevDay || ''); } catch (e) {}
+  if (!S.lg || S.lg.srv !== r) return;
+  r.ac = res && res.ac ? res.ac : { err: '가동시간 기록을 불러오지 못했습니다' };
+  const el2 = document.querySelector('#app .lgac');
+  if (el2) el2.outerHTML = lgAc(r.ac, true);
 }
 /* ── 대기환경정보 상자 (결정 404·406): 오늘 일지만. 미세먼지 칸이 비었으면 지금 값을 넣어 둠 (저장은 직원이 [저장]) ── */
 const LG_AIR = [['pm10', '미세먼지'], ['pm25', '초미세먼지'], ['o3', '오존'], ['dust', '황사']];
@@ -76,10 +118,11 @@ function lgBars(k) {
   }).join('');
 }
 /** 공조기·에어커튼 가동 (결정 120): 온습도 앱 기록. 막대 끝 = 12시간, 미가동 = 빨간 점선, 아직 입력 안 함 = 회색 */
-function lgAc(ac) {
+function lgAc(ac, edit) {
   const head = '<div class="lgsec">공조기 · 에어커튼 가동 <small>온습도 앱 기록 자동 · 그날 장비별 가동시간 합</small></div>';
-  if (!ac) return '<div class="lgac">' + head + '<div class="acerr">온습도 앱 기록을 불러오는 중…</div></div>';
-  if (ac.err) return '<div class="lgac">' + head + '<div class="acerr">온습도 앱 기록을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.</div></div>';
+  if (!ac) return '<div class="lgac">' + head + '<div class="acerr"><span>온습도 앱 기록을 불러오는 중…</span></div></div>';
+  if (ac.err) return '<div class="lgac">' + head + '<div class="acerr"><span>온습도 앱 기록을 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.</span>' +
+    (edit && window.WS_API ? '<button type="button" class="btn sm" onclick="lgAcRetry()">다시 불러오기</button>' : '') + '</div></div>';
   const v = x => x == null ? '—' : lgF(x);
   const blk = k => '<div class="acb" data-ac="' + k.name + '"><div class="ach"><b>' + k.name + '</b><span>입력 ' + k.entered + '/' + k.total + '대 · 미가동 ' + k.off + '대</span></div>' +
     '<div class="acs">' + [['일일', 'd'], ['월누계', 'm'], ['년누계', 'y']].map(([l, x]) => '<div><small>' + l + ' (시간)</small><em>' + v(k.c[x]) + '</em><i>전년 ' + v(k.p[x]) + '</i></div>').join('') + '</div>' +
@@ -88,17 +131,25 @@ function lgAc(ac) {
     '<div class="aclg"><span><i style="background:#1F5FA8"></i>가동시간 (막대 끝 = 12시간)</span><span><i style="border:1px dashed #C0261A"></i>미가동</span><span><i style="background:#E3E7EC"></i>아직 입력 안 함</span></div></div>';
 }
 function lgSheet(edit) {
-  const g = S.lg, s = g.srv, f = g.f, pv = s.prev || {};
-  const inp = (k, w) => edit ? '<input class="lgin" data-k="' + k + '" value="' + h(f[k]) + '" oninput="lgIn(this)" inputmode="' + (k === '날씨' ? 'text' : 'decimal') + '"' + (w ? ' style="text-align:center"' : '') + ' aria-label="' + k + '">' : h(f[k]);
+  const g = S.lg, s = g.srv, f = g.f, pv = s.prev || {}, yv = (s.vals && s.vals.y) || {};
+  const inp = (k, w) => {
+    if (!edit) return h(f[k]);
+    const bad = LG_NUMS.indexOf(k) !== -1 && !lgNumOk(f[k]) ? ' bad' : '';
+    const ttl = k === '영업시간' && yv[k] != null ? ' title="전일 ' + h(lgF(yv[k])) + '"' : '';
+    return '<input class="lgin' + bad + '" data-k="' + k + '" value="' + h(f[k]) + '" oninput="lgIn(this)" inputmode="' + (k === '날씨' ? 'text' : 'decimal') + '"' + (w ? ' style="text-align:center"' : '') + ttl + ' aria-label="' + k + '">';
+  };
   const grade = edit ? '<select class="lgin" data-k="미세먼지등급" onchange="lgIn(this)" aria-label="미세먼지 등급">' + LG_GRADES.map(x => '<option' + (x === f['미세먼지등급'] ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' : h(f['미세먼지등급']);
   const dd = s.day, wd = '일월화수목금토'[new Date(dd + 'T12:00:00+09:00').getDay()], pwd = '일월화수목금토'[new Date(s.prevDay + 'T12:00:00+09:00').getDay()];
   const ko = d => Number(d.slice(0, 4)) + '년 ' + Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일';
-  const pE = s.vals.p['전기'], cE = lgCur('전기'), yE = s.vals.y['전기'], r1 = lgRate(cE, pE), r2 = lgRate(cE, yE);
+  const pE = s.vals.p['전기'], cE = lgCur('전기'), yE = yv['전기'], r1 = lgRate(cE, pE), r2 = lgRate(cE, yE);
   // 10줄 넘으면 줄 높이를 줄여 B4 한 장에 그대로 들어가게 함
   const lh = n => n > LG_LINES ? Math.max(18, Math.floor(LG_LINES * 28 / n)) : 28;
-  const work = d => '<div class="lgwork"><div class="lgsec">금일작업 · ' + d + '</div><ol style="--lh:' + lh(g.works[d].length) + 'px;--fs:' + (g.works[d].length > LG_LINES ? 12.5 : 13.5) + 'px">' + g.works[d].map((t, i) => '<li><span class="n">' + (i + 1) + '</span>' +
-    (edit ? '<input class="lgin" maxlength="100" data-d="' + d + '" data-i="' + i + '" value="' + h(t) + '" placeholder=" " oninput="lgWork(this)" aria-label="' + d + ' ' + (i + 1) + '번">' : '<span>' + h(t) + '</span>') + '</li>').join('') + '</ol>' +
-    (edit && g.works[d].length < LG_MAX ? '<button class="btn sm lgadd" onclick="lgAddLine(\'' + d + '\')">+ 줄 추가</button>' : '') + '</div>';
+  const work = d => {
+    const list = g.works[d], ov = edit ? lgOvText(list) : '';
+    return '<div class="lgwork"><div class="lgsec">금일작업 · ' + d + (edit ? '<span class="lgov" id="lgOv_' + d + '"' + (ov ? '' : ' hidden') + '>' + h(ov) + '</span>' : '') + '</div><ol style="--lh:' + lh(list.length) + 'px;--fs:' + (list.length > LG_LINES ? 12.5 : 13.5) + 'px">' + list.map((t, i) => '<li><span class="n">' + (i + 1) + '</span>' +
+      (edit ? '<input class="lgin" maxlength="100" data-d="' + d + '" data-i="' + i + '" value="' + h(t) + '" placeholder=" " oninput="lgWork(this)" aria-label="' + d + ' ' + (i + 1) + '번">' : '<span>' + h(t) + '</span>') + '</li>').join('') + '</ol>' +
+      (edit && list.length < LG_MAX ? '<button class="btn sm lgadd" onclick="lgAddLine(\'' + d + '\')">+ 줄 추가</button>' : '') + '</div>';
+  };
   return '<div class="lgs">' +
     '<div class="lghead"><div><h1>에비뉴엘 종합업무일지</h1><div class="d">' + ko(dd) + ' (' + wd + ') · 잠실점 에비뉴엘 시설관리</div></div>' + lgAir(s.air) +
     '<table class="lgsign"><tr><th>전방책임자</th><th>기건책임자</th><th>시설부소장</th><th>시설소장</th></tr><tr>' +
@@ -110,8 +161,8 @@ function lgSheet(edit) {
     '<div><div class="lgsec">전기 일일사용량 <small>kWh</small></div><table class="lgt"><thead><tr><th>' + s.prevDay.slice(0, 4) + '</th><th>' + dd.slice(0, 4) + '</th><th>전년대비</th><th>전일대비</th></tr></thead>' +
     '<tr><td class="p">' + lgF(pE) + '</td><td class="c">' + inp('전기') + '</td><td id="lgE1" class="' + r1[1] + '">' + r1[0] + '</td><td id="lgE2" class="' + r2[1] + '">' + r2[0] + '</td></tr></table></div></div>' +
     '<div><div class="lgsec">에너지 사용량 <small>막대 = 같은 줄 안에서 전년과 비교<span class="lglg"><i style="background:#CBD2DB"></i>' + s.prevDay.slice(0, 4) + '</span><span class="lglg"><i style="background:#1F5FA8"></i>' + dd.slice(0, 4) + '</span> · 증감율 빨강 = 늘어남</small></div>' +
-    '<div class="lgegrid">' + LG_METERS.map(([k, nm]) => '<div class="lgmc"><div class="lgmh"><b>' + nm + '</b>' + (edit ? inp(k) : '') + '</div><div data-bars="' + k + '">' + lgBars(k) + '</div></div>').join('') + '</div></div>' +
-    lgAc(s.ac) +
+    '<div class="lgegrid">' + LG_METERS.map(([k, nm]) => '<div class="lgmc"><div class="lgmh"><b>' + nm + '</b>' + (edit ? '<span class="lgmh-r">' + (yv[k] != null ? '<span class="lgprev">전일 ' + lgF(yv[k]) + '</span>' : '') + inp(k) + '</span>' : '') + '</div><div data-bars="' + k + '">' + lgBars(k) + '</div></div>').join('') + '</div></div>' +
+    lgAc(s.ac, edit) +
     '<div class="lgworks"><div class="lgwk2">' + work('전기방재') + work('기계건축') + '</div></div>' +
     '<div class="lgfoot">- 1 / 1 -</div></div>';
 }
@@ -126,7 +177,10 @@ function renderLog() {
   if (!g) return topbar('서류작업 ›', '종합업무일지') + '<div class="wrap list"><div class="banner b-gray">불러오는 중…</div></div>';
   const md = d => Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일 (' + '일월화수목금토'[new Date(d + 'T12:00:00+09:00').getDay()] + ')';
   return topbar('서류작업 ›', '종합업무일지') + '<div class="lgwrap">' +
-    '<div style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)"><button class="nwdate" data-date="' + h(g.day) + '" onclick="lgCal()" aria-label="일자 바꾸기">' + ICON.cal + md(g.day) + '</button>' +
+    '<div style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)">' +
+    '<button type="button" class="lgnav" onclick="lgShiftDay(-1)" aria-label="이전 날">‹ 이전 날</button>' +
+    '<button class="nwdate" data-date="' + h(g.day) + '" onclick="lgCal()" aria-label="일자 바꾸기">' + ICON.cal + md(g.day) + '</button>' +
+    '<button type="button" class="lgnav" onclick="lgShiftDay(1)"' + (g.day >= g.srv.workDay ? ' disabled' : '') + ' aria-label="다음 날">다음 날 ›</button>' +
     (g.day < g.srv.workDay ? '<span style="font-size:var(--size-s);color:var(--muted)">지난 날짜입니다 · 고치면 저장할 수 있습니다</span>' : '') + '</div>' +
     '<div id="lgSheet" style="zoom:' + lgZoom() + '">' + lgSheet(true) + '</div>' +
     '<div class="nwbar" id="lgBar">' + docBar(lgDoc()) + '</div></div>';
@@ -135,7 +189,9 @@ function lgDoc() { const g = S.lg; return { sid: 'lgState', state: lgState(), pr
 function lgDirty() { S.lg.dirty = true; const e = $('lgState'); if (e) e.innerHTML = lgState(); docSlotSet(lgDoc()); }
 // 입력 중에는 다시 그리지 않음 (초점 유지) — 계산 칸만 바꿈
 function lgIn(el) {
-  const k = el.dataset.k; S.lg.f[k] = el.value; lgDirty();
+  const k = el.dataset.k; S.lg.f[k] = el.value;
+  if (LG_NUMS.indexOf(k) !== -1) el.classList.toggle('bad', !lgNumOk(el.value));
+  lgDirty();
   const s = S.lg.srv;
   document.querySelectorAll('[data-bars]').forEach(b => { const m = b.dataset.bars; if (m === k) b.innerHTML = lgBars(m); });
   if (k === '영업시간') $('lgHours').textContent = lgF(lgSum('month', '영업시간'));
@@ -146,26 +202,70 @@ function lgAddLine(d) {
   w.push(''); $('lgSheet').innerHTML = lgSheet(true);
   const e = document.querySelector('.lgin[data-d="' + d + '"][data-i="' + (w.length - 1) + '"]'); if (e) e.focus();
 }
-function lgWork(el) { S.lg.works[el.dataset.d][Number(el.dataset.i)] = el.value; lgDirty(); }
+function lgWork(el) {
+  const d = el.dataset.d;
+  S.lg.works[d][Number(el.dataset.i)] = el.value;
+  const ov = $('lgOv_' + d), msg = lgOvText(S.lg.works[d]);
+  if (ov) { ov.textContent = msg; ov.hidden = !msg; }
+  lgDirty();
+}
+function lgFitPrint(sheet) {
+  if (!sheet || sheet.scrollHeight <= 1120) return;
+  const steps = [[12.5, 22, 12], [12, 20, 10], [11.5, 18, 10], [11, 16, 8], [10.5, 14, 8]];
+  for (let i = 0; i < steps.length && sheet.scrollHeight > 1120; i++) {
+    const [fs, lh, gap] = steps[i];
+    sheet.style.gap = gap + 'px';
+    sheet.querySelectorAll('.lgwork ol').forEach(ol => {
+      ol.style.setProperty('--fs', fs + 'px');
+      ol.style.setProperty('--lh', lh + 'px');
+      ol.style.lineHeight = '1.2';
+    });
+  }
+}
+function lgFittedSheet() {
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;z-index:-1';
+  const box = document.createElement('div');
+  box.style.cssText = 'width:1587px;background:#fff';
+  box.innerHTML = lgSheet(false);
+  wrap.appendChild(box); document.body.appendChild(wrap);
+  lgFitPrint(box.firstChild);
+  const html = box.innerHTML;
+  wrap.remove();
+  return html;
+}
 function lgPayload() {
   const g = S.lg, d = Object.assign({}, g.f, { works: {} });
   LG_DEPTS.forEach(x => { d.works[x] = g.works[x].map(t => t.trim()).filter(Boolean); });
   return d;
 }
 /* 인쇄 = B4 가로 한 장. 종이 틀(1587×1120)을 0.867배 → 364×257mm */
-function lgPrint() {
-  $('print').innerHTML = '<style>@page{size:364mm 257mm;margin:0}</style><div style="zoom:.8668">' + lgSheet(false) + '</div>';
+async function lgPrint() {
+  if (S.lg && S.lg.srv && S.lg.srv.acLater) {
+    toast('가동시간을 불러온 뒤 인쇄합니다');
+    await lgWaitAc();
+  }
+  $('print').innerHTML = '<style>@page{size:364mm 257mm;margin:0}</style><div style="zoom:.8668">' + lgFittedSheet() + '</div>';
   setTimeout(() => window.print(), 300);
 }
 // [저장] = 일지 저장 + PDF 만들기 한 번에 (결정 176)
 async function lgSave() {
   const g = S.lg; if (g.busy) return;
+  const bads = lgBads();
+  if (bads.length) {
+    const el = document.querySelector('#app .lgin[data-k="' + bads[0].k + '"]');
+    if (el) el.focus();
+    toast(bads[0].label + ' 칸에는 숫자만 넣어 주세요');
+    return;
+  }
   g.busy = true; g.pdfBusy = true; render();
   try {
+    if (g.srv && g.srv.acLater) await lgWaitAc();
     await loadH2p();
     const wrap = document.createElement('div'); wrap.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;z-index:-1';
     const box = document.createElement('div'); box.style.cssText = 'width:1587px;background:#fff'; box.innerHTML = lgSheet(false);
     wrap.appendChild(box); document.body.appendChild(wrap);
+    lgFitPrint(box.firstChild);
     let uri;
     try {
       try { if (document.fonts) await document.fonts.ready; } catch (e) {}

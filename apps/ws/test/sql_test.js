@@ -181,6 +181,8 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(n.ok === false && /30줄/.test(n.error), '명일 작업: 31줄 → 안내');
   n = await call('ws_next_work_save', [tk, D, J([rows1[0], { dept: '기건파트', place: 'B1', work: '펌프 점검', note: '오전' }]), v1]);
   ok(n.ok && n.rows.length === 2 && n.ver > v1, '명일 작업: 새 ver로 다시 저장 (2줄)');
+  n = await call('ws_next_work_get', [tk, tomorrow]);
+  ok(n.ok && n.prevDate === D && Array.isArray(n.dates) && n.dates.indexOf(D) !== -1, '명일 작업: 최근 저장일(prevDate) 및 저장일 목록(dates) 반환');
 
   // TBM
   let t = await call('ws_tbm_get', [tk, '']);
@@ -435,11 +437,13 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(eh.count === 1 && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(d1.printed), '인쇄함 표시');
   eh = await call('ws_eh_save', [tk, J({ id: d1.id, name: '커피머신2', w: '1500', maker: 'LG', m1: '김정', m2: '박부', date: '2026-01-02' })]);
   ok(eh.saved === '2F-1-1' && eh.stores[0].items[0].printed !== '' && eh.stores[0].items[0].name === '커피머신2', '이름만 바꿈 → 인쇄 표시 그대로');
-  eh = await call('ws_eh_save', [tk, J({ id: d1.id, name: '커피머신2', w: '2000', maker: 'LG', m1: '김정', m2: '박부', date: '2026-01-02' })]);
-  ok(eh.stores[0].items[0].printed === '' && eh.stores[0].items[0].w === '2000', '용량 바꿈 → 「미출력」으로');
+  eh = await call('ws_eh_save', [tk, J({ id: d1.id, name: '커피머신2', w: '2000', maker: 'LG', m1: '김정', m2: '박부', date: '2026-01-02', li: true })]);
+  ok(eh.stores[0].items[0].printed === '' && eh.stores[0].items[0].w === '2000' && eh.stores[0].items[0].li === true, '용량·리튬배터리 바꿈 → 「미출력」으로 · li=true');
+  const allEh = await call('ws_eh_all', [tk]);
+  ok(allEh.ok && allEh.stores.length === 2 && allEh.stores[0].items[0].li === true, 'ws_eh_all: 전체 층 매장·기기·리튬 반환');
   const anonOne = async (fn, args) => (await as('anon', 'select ' + fn + '(' + args.map((_, i) => '$' + (i + 1)).join(',') + ') r', args))[0].r;
   const vw = await anonOne('ws_eh_view', [d1.token]);
-  ok(vw.ok && vw.item.no === '2F-1-1' && vw.item.floor === '2F' && vw.item.store === '샤넬' && vw.item.w === '2000' && vw.item.token === undefined && vw.item.printed === undefined, '필증 QR 보기: 비로그인도 읽음 (QR·인쇄 정보는 안 보냄)');
+  ok(vw.ok && vw.item.no === '2F-1-1' && vw.item.floor === '2F' && vw.item.store === '샤넬' && vw.item.w === '2000' && vw.item.li === true && vw.item.token === undefined && vw.item.printed === undefined, '필증 QR 보기: 비로그인도 읽음 (리튬배터리 포함, QR·인쇄 정보는 안 보냄)');
   ok((await anonOne('ws_eh_view', ['bad'])).error === '필증 QR 주소가 올바르지 않습니다.', '필증 QR: 틀린 모양 → 안내');
   ok(/permission denied/.test(await asErr('anon', 'select * from eh_devices')), '비로그인: 전열 표는 못 읽음');
   eh = await call('ws_eh_store_save', [tk, J({ id: s1.id, name: '샤넬뷰티' })]);
@@ -757,6 +761,8 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(ss1.entries.length === 1 && ss1.entries[0].p === 12 && ss1.counts.G1 === 1 && !('G0' in ss1.counts), '외부용 검색(결정 146): 서버에서 찾음 · 띄어쓰기 무시 · 이전 판은 고르더라도 안 줌');
   ok(ss2.entries.length === 1 && ss2.entries[0].p === 12, '외부용 검색: 비슷한 말 묶음(방화벽 → 방화구획)도 찾음');
   ok(ss3.entries.length === 0 && ss3.counts.G1 === 1 && ss4.entries.length === 0, '외부용 검색: 고른 지침이 없으면 결과 없이 건수만 · 빈 검색어는 빈 답');
+  const ss5 = await ps(['방화벽 관통', ['G1']]), ss6 = await ps(['방화구획 없는말', ['G1']]);
+  ok(ss5.entries.length === 1 && ss5.entries[0].p === 12 && ss6.entries.length === 0, '외부용 검색: 단어 2개 이상 띄어 써도 함께 찾음(비슷한 말 포함) · 하나라도 없으면 0건');
   ok(/does not exist/.test(await asErr('anon', 'select ws_spec_pub_index()')), '외부용: 색인 통째로 주던 함수는 없앰');
   ok(pp.img === 'https://b/g1/12.jpg' && pp.pdf === '' && po.ok === false, '외부용: 쪽 그림만 (원본 PDF 주소 없음 · 이전 판 쪽은 안 줌)');
   // ══ CAD 변환 도면 (18_cad.sql) — 전 직원이 보고 올림, 지우기는 소장만 ══
@@ -993,9 +999,12 @@ alter default privileges in schema public grant all on sequences to anon, authen
     const w4 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('c', 'C매장', '1')], removed: ['a'] })]);
     ok(w3.stores.length === 34 && by(w3, 'a').name === 'A매장' && !by(w4, 'a') && by(w4, 'c') && by(w4, 'b').meters[0].v === '60' && w4.stores.length === 34, '검침: 고친 매장만 보내도 합쳐짐 · 지운 매장 빠짐');
     ok(/숫자만/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', 'D', 'abc')] })])) && /매장명/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', ' ', '1')] })])) && (await call('ws_mt_save', [tk, J({ kind: 'water', ym: '2099-01', stores: [] })])).ok === false, '검침: 숫자 아님·매장명 없음·미래 달 거부');
-    const e1 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', sign: { file: MP('s2', 'png') }, meters: [{ k: 'em', t: '비상', v: '7', photo: { file: MP('p1', 'jpg') } }] }] })]);
+    const e0 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: prevYm, stores: [{ k: 'e', name: 'E', meters: [{ k: 'em', t: '비상', v: '120', photo: null }] }] })]);
+    const eNext = await call('ws_mt_get', [tk, 'elec', now]);
+    ok(e0.ok && eNext.ok && !eNext.saved && eNext.stores[0].meters[0].prev === '120' && eNext.stores[0].meters[0].v === '', '검침: 전기 새 달에도 전월 값 이월');
+    const e1 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', sign: { file: MP('s2', 'png') }, meters: [{ k: 'em', t: '비상', prev: '120', v: '7', photo: { file: MP('p1', 'jpg') } }] }] })]);
     const e2 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', meters: e1.stores[0].meters }] })]);
-    ok(e1.stores[0].meters[0].t === '비상' && e1.stores[0].sign === null && e2.stores[0].meters[0].photo.id === e1.stores[0].meters[0].photo.id && e2.stores[0].meters[0].photo.src.endsWith('p1.jpg'), '검침: 전기 이름·사진 유지 · 전기는 서명 안 받음');
+    ok(e1.stores[0].meters[0].t === '비상' && e1.stores[0].meters[0].prev === '120' && e1.stores[0].sign === null && e2.stores[0].meters[0].photo.id === e1.stores[0].meters[0].photo.id && e2.stores[0].meters[0].photo.src.endsWith('p1.jpg'), '검침: 전기 이름·전월·사진 유지 · 전기는 서명 안 받음');
     ok((await call('ws_admin_set_menu', [tk, ['inspect.meter']])).ok && /사용 중지/.test(await callErr('ws_mt_get', ['emp', 'elec', now])), '검침: 메뉴를 끄면 직원은 서버에서도 막힘');
     await call('ws_admin_set_menu', [tk, []]);
     await db.query("update meter_reads set stores = '[{\"k\":\"z\",\"name\":\"옛\",\"meters\":[]}]'::jsonb where kind = 'water' and ym = $1", [now]);

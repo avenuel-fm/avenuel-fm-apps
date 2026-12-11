@@ -29,10 +29,12 @@ const RPC = {
   ws_spec_boot() { return { ok: true, guides: GUIDES, synonyms: [['방화구획', '방화 구획', '방화벽']] }; },
   ws_spec_index() { return { ok: true, entries: ENTRIES }; },
   ws_spec_pub_boot() { return { ok: true, guides: GUIDES.filter(g => !g.archived), synonyms: [['방화구획', '방화 구획', '방화벽']] }; },
-  ws_spec_pub_search(a) {   // 14_spec.sql 과 같은 규칙의 가짜: 지금 판만 · 띄어쓰기 무시 · 비슷한 말 · 건수는 전부, 결과는 고른 지침만
-    SEARCH.push(a); const c = w => String(w).toLowerCase().replace(/\s+/g, ''), cq = c(a.p_q), syn = [['방화구획', '방화 구획', '방화벽']];
-    const terms = [cq].concat(...syn.filter(g => g.some(w => c(w) === cq)).map(g => g.map(c)));
-    const hit = ENTRIES.filter(e => e.d !== 'G0' && terms.some(w => c(e.t).includes(w) || c((e.h || '') + (e.l || '')).includes(w))), counts = {};
+  ws_spec_pub_search(a) {   // 14_spec.sql 과 같은 규칙의 가짜: 지금 판만 · 띄어쓰기 무시 · 비슷한 말 · 다중 단어 AND · 건수는 전부, 결과는 고른 지침만
+    SEARCH.push(a); const c = w => String(w).toLowerCase().replace(/\s+/g, ''), raw = String(a.p_q || '').trim(), cq = c(raw), syn = [['방화구획', '방화 구획', '방화벽']];
+    const exp = w => { const cw = c(w); return [cw].concat(...syn.filter(g => g.some(x => c(x) === cw)).map(g => g.map(c))); };
+    const terms = exp(raw), parts = raw ? raw.split(/\s+/).filter(Boolean) : [], groups = parts.length > 1 ? parts.map(exp) : [];
+    const has = (e, ws) => ws.some(w => c(e.t).includes(w) || c((e.h || '') + (e.l || '')).includes(w));
+    const hit = ENTRIES.filter(e => e.d !== 'G0' && (has(e, terms) || (groups.length > 1 && groups.every(g => has(e, g))))), counts = {};
     hit.forEach(e => counts[e.d] = (counts[e.d] || 0) + 1);
     return { ok: true, counts, entries: hit.filter(e => a.p_guides.includes(e.d)).slice(0, 80) };
   },
@@ -107,6 +109,14 @@ const texts = (p, sel) => p.locator(sel).allInnerTexts();
   ok(await p.locator('#spRes .mk').first().evaluate(e => getComputedStyle(e).color === 'rgb(255, 255, 255)'), '6-5) 검색어 글자는 흰색');
   await p.click('#spPv [aria-label="작게"]');
   ok(await p.locator('#spPv .hl').count() >= 1 && await p.locator('#spPv .spo').isVisible() && /3\.4 방화구획/.test(await p.locator('#spPv .spttl').innerText()), '6) PC: 첫 결과의 쪽이 오른쪽에 바로 · 노란 표시 · PDF 원본 단추');
+  await p.click('#spPv [aria-label="다음 쪽"]');
+  await p.waitForFunction(() => /p\.13 \/ 86/.test(document.querySelector('#spPv .spnav').textContent));
+  await p.locator('#spPv .sppv-b img').waitFor();
+  ok(PAGES.includes('G1:13') && (await p.locator('#spPv .hl').count()) === 0 && (await p.locator('#spPv .spnav button:has-text("검색 쪽")').isVisible()), '6-6) PC: 다음 쪽 넘기기 → p.13 표시 · 노란 상자 숨김 · 검색 쪽 돌아가기 버튼');
+  await p.click('#spPv .spnav button:has-text("검색 쪽")');
+  await p.waitForFunction(() => /p\.12 \/ 86/.test(document.querySelector('#spPv .spnav').textContent));
+  await p.locator('#spPv .sppv-b img').waitFor();
+  ok((await p.locator('#spPv .hl').count()) >= 1, '6-7) PC: 검색 쪽 버튼 → 원래 p.12 복귀 · 노란 상자 복원');
   await p.locator('#spRes .sphit').nth(1).click();
   await p.waitForFunction(() => /방화벽/.test(document.querySelector('#spPv .spttl').textContent));
   await p.locator('#spPv .sppv-b img').waitFor();
@@ -123,6 +133,12 @@ const texts = (p, sel) => p.locator(sel).allInnerTexts();
   await p.locator('#spGL .spck.old input').uncheck();
   await p.fill('#spQ', '방 화구 획');
   ok((await texts(p, '#spRes .sphit')).length >= 1, '10) 띄어쓰기가 달라도 찾음');
+  await p.fill('#spQ', '천장 감지기');
+  ok((await texts(p, '#spRes .sphit')).length === 1 && (await p.locator('#spRes .sphit .mk').count()) === 2, '10-1) 단어 2개 띄어 쓰기(천장 감지기) → 두 단어 모두 들어간 항목 찾음 · 둘 다 강조');
+  await p.fill('#spQ', '방화벽 관통');
+  ok((await texts(p, '#spRes .sphit')).length === 1 && /방화구획/.test((await texts(p, '#spRes .sphit'))[0]), '10-2) 다중 단어 + 비슷한 말(방화벽 관통 → 방화구획 관통부)');
+  await p.fill('#spQ', '천장 없는말');
+  ok((await texts(p, '#spRes .sphit')).length === 0, '10-3) 다중 단어 중 하나라도 없으면 0건');
   await p.fill('#spQ', '방화구획');
   await p.locator('#spRes .sphit').first().locator('.btn.pri').click();
   ok(await p.evaluate(() => navigator.clipboard.readText()) === '(시설공사 소방, p.12)', '11) 참조 복사 → (시설공사 소방, p.12)');
@@ -189,6 +205,12 @@ const texts = (p, sel) => p.locator(sel).allInnerTexts();
   const mv = await m.evaluate(() => { const b = document.querySelector('.spsheet .sppv-b'); return [b.scrollLeft, b.scrollTop]; });
   ok(mv[0] > 0 && mv[1] > 0, '22-3) 휴대폰: 한 손가락으로 쪽 이동 ' + mv);
   for (let k = 0; k < 6; k++) await m.tap('.spsheet [aria-label="작게"]');
+  await m.tap('.spsheet [aria-label="다음 쪽"]');
+  await m.waitForFunction(() => /p\.13 \/ 86/.test(document.querySelector('.spsheet .spnav').textContent));
+  await m.locator('.spsheet .sppv-b img').waitFor();
+  await m.tap('.spsheet [aria-label="이전 쪽"]');
+  await m.waitForFunction(() => /p\.12 \/ 86/.test(document.querySelector('.spsheet .spnav').textContent));
+  ok(true, '22-4) 휴대폰: 쪽 크게 보기에서 다음 쪽 / 이전 쪽 이동');
   await m.tap('.spsheet [aria-label="닫기"]');
   ok(await m.locator('.spsheet').count() === 0 && !m.errs.length, '23) 닫기 · 휴대폰 화면 오류 없음 ' + m.errs.join(' / '));
 
@@ -235,9 +257,14 @@ const texts = (p, sel) => p.locator(sel).allInnerTexts();
   await x.waitForFunction(() => document.querySelectorAll('#spRes .sphit').length === 1);
   ok(JSON.stringify(SEARCH[SEARCH.length - 1].p_guides) === '["G2"]' && /1$/.test((await texts(x, '#spGL .spck'))[0]), '25-2) 외부용: 체크 끈 지침은 서버에도 빼고 물음 · 건수는 그대로');
   await x.locator('#spGL .spck').nth(0).locator('input').check(); await x.waitForFunction(() => document.querySelectorAll('#spRes .sphit').length === 2);
+  await x.fill('#spQ', '천장 감지기');
+  await x.waitForFunction(() => document.querySelectorAll('#spRes .sphit').length === 1 && /감지기/.test(document.querySelector('#spRes .sphit').textContent));
+  await x.click('#spPv [aria-label="다음 쪽"]');
+  await x.waitForFunction(() => /p\.31 \/ 86/.test(document.querySelector('#spPv .spnav').textContent));
+  ok(PAGES.includes('pub:G1:31:false'), '25-4) 외부용: 다중 단어 검색(천장 감지기) · 다음 쪽 넘기기(p.31) 동작');
   const blocked = await x.evaluate(() => ['contextmenu', 'F12', 'u'].map(k => { const e = k === 'contextmenu' ? new MouseEvent('contextmenu', { bubbles: true, cancelable: true }) : new KeyboardEvent('keydown', { key: k, ctrlKey: k === 'u', bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; }));
   const src = fs.readFileSync(path.join(FM, 'ws', 'spec.html'), 'utf8');
-  ok(blocked.every(Boolean) && !/renderTbm|renderLogin|ws-api\.js|ws_login/.test(src) && src.length < 120e3, '25-3) 외부용: 오른쪽 버튼·F12·Ctrl+U 막음 · 시방서 코드만 담은 가벼운 파일 (' + Math.round(src.length / 1024) + 'KB)');
+  ok(blocked.every(Boolean) && !/renderTbm|renderLogin|ws-api\.js|ws_login/.test(src) && src.length < 150e3, '25-3) 외부용: 오른쪽 버튼·F12·Ctrl+U 막음 · 시방서 코드만 담은 가벼운 파일 (' + Math.round(src.length / 1024) + 'KB)');
   ok(/문의: 에비뉴엘 시설팀/.test(await x.locator('.spside').innerText()) && !x.errs.length, '26) 외부용: 안내 글 · 화면 오류 없음 ' + x.errs.join(' / '));
   await x.screenshot({ path: path.join(__dirname, 'shot_spec_pub.png') });
 

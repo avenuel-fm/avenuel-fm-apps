@@ -88,7 +88,37 @@ async function open(b, opt) {
   ok(await p.locator('#lgBar a:has-text("PDF 보기")').count() === 1 && await p.locator('#lgBar button.pri').count() === 0, '저장 뒤 [저장] 자리가 [PDF 보기]');
   await p.locator('.lgin[data-k="중수"]').fill('64');
   ok(await p.locator('#lgBar a:has-text("PDF 보기")').count() === 0 && await p.locator('#lgSave').innerText() === '저장', '고치면 다시 [저장] (남색은 저장 하나)');
+  // 숫자 오타 즉시 표시 + PDF 생성 전 차단
+  await p.locator('.lgin[data-k="시수"]').fill('10톤');
+  ok(await p.locator('.lgin[data-k="시수"].bad').count() === 1, '숫자 오타: 즉시 빨간 테두리(.bad)');
+  await p.evaluate(() => { window.__pdfEl = null; });
+  await p.click('#lgSave');
+  ok(await p.evaluate(() => !window.__pdfEl && !S.lg.busy && ((document.querySelector('.toast') && document.querySelector('.toast').textContent.indexOf('숫자만 넣어 주세요') !== -1) || TOASTQ.some(m => m.indexOf('숫자만 넣어 주세요') !== -1))), '숫자 오타: PDF 만들기 전에 바로 차단');
+  await p.locator('.lgin[data-k="시수"]').fill('102');
+  ok(await p.locator('.lgin[data-k="시수"].bad').count() === 0, '숫자 고치면 빨간 테두리 해제');
+  // 긴 금일작업 문장: 넘침 안내 + 인쇄/PDF B4 한 장 자동 맞춤
+  for (let i = 0; i < 4; i++) await p.locator('.lgadd').first().click();
+  const longTxt = 'B2층 공조실 순찰 및 필터 청소 점검 완료, 배수 트랩 이상 없음 확인, 전층 환기구 점검 진행함';
+  for (let i = 0; i < 14; i++) await p.locator('.lgin[data-d="전기방재"][data-i="' + i + '"]').fill((i + 1) + ' ' + longTxt);
+  ok(await p.locator('#lgOv_전기방재').isVisible(), '긴 금일작업: 화면에 B4 넘침/축소 안내 표시');
+  await p.evaluate(() => { window.__printed = false; });
+  await p.click('#lgBar button:has-text("인쇄")'); await p.waitForFunction(() => window.__printed);
+  await p.emulateMedia({ media: 'print' });
+  const szLong = await p.evaluate(() => { const r = $('print').querySelector('.lgs').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+  ok(szLong[1] <= 972, '긴 금일작업 14줄도 B4 인쇄 한 장 안에 자동 맞춤 (' + szLong.join('×') + 'px)');
+  await p.emulateMedia({ media: 'screen' });
   await p.click('#lgSave'); await p.waitForFunction(() => S.lg && !S.lg.busy && !S.lg.dirty && S.lg.pdf);
+  // 이전 날 / 다음 날 빠른 이동 + 어제 값(전일) 참고 표시
+  ok(await p.locator('.lgnav[aria-label="다음 날"]').isDisabled(), '오늘 일지: 「다음 날 ›」 비활성');
+  await p.click('.lgnav[aria-label="이전 날"]');
+  await p.waitForFunction(d => S.lg && S.lg.day < d, day);
+  const prevDay = await p.evaluate(() => S.lg.day);
+  ok(prevDay < day && !(await p.locator('.lgnav[aria-label="다음 날"]').isDisabled()), '「‹ 이전 날」 클릭 → 어제 일지로 이동 (' + prevDay + ')');
+  await p.locator('.lgin[data-k="시수"]').fill('95');
+  await p.click('#lgSave'); await p.waitForFunction(() => S.lg && !S.lg.busy && !S.lg.dirty);
+  await p.click('.lgnav[aria-label="다음 날"]');
+  await p.waitForFunction(d => S.lg && S.lg.day === d, day);
+  ok((await p.locator('.lgmc').first().innerText()).indexOf('전일 95') !== -1, '오늘 일지 계량기 카드에 「전일 95」 참고 표시');
   // 지난 날짜 · 앞날 막힘
   await p.click('.nwdate');
   ok(await p.locator('.dialog .atcal button:disabled').count() > 0 || day.slice(8) >= '28', '달력: 앞날은 못 고름');

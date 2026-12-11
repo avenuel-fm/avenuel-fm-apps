@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.26.115', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.26.116', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -32,7 +32,7 @@ const SHEETS = {
   '기본휴일': ['이름', '요일', '바꾼사람', '바꾼시각'],
   '위험성목록': ['순서', '낱말', '위험요인', '재해형태', '가능성', '중대성', '개선조치1', '개선조치2', '개선조치3', '개선조치4', '사용여부'],
   '전열매장': ['es_id', '층', '매장번호', '매장명', '사용여부', '등록일시', '등록자', '삭제일시'],
-  '전열기기': ['eh_id', 'es_id', '층', '매장명', '관리번호', '기기명', '용량W', '제조사', '책임자정', '책임자부', '승인일자', 'qr_token', '출력일시', '사용여부', '등록일시', '등록자', '수정일시', '삭제일시'],
+  '전열기기': ['eh_id', 'es_id', '층', '매장명', '관리번호', '기기명', '용량W', '제조사', '책임자정', '책임자부', '승인일자', '리튬배터리', 'qr_token', '출력일시', '사용여부', '등록일시', '등록자', '수정일시', '삭제일시'],
   '공사현장': ['cs_id', '현장명', '공사내용', '업체', '사용여부', '등록일시', '등록자', '끝낸일시'],
   '공사점검항목': ['순서', '항목', '설명', '사용여부', '바꾼사람', '바꾼시각', '점검사용'],
   '공사점검': ['ck_id', '점검일', 'cs_id', '현장명', '공사내용', '업체', '점검자_id', '점검자', '점검시각', '항목', '양호', '미흡', '해당없음', '사진번호', 'pdf_id', 'PDF만든시각', '수정시각', '고친사람', '삭제여부', '회차'],
@@ -981,7 +981,12 @@ function nextWorkGet(token, date) {
   const def = nwDefaultDate_(Date.now());
   const d = date || def;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, error: '일자 형식이 맞지 않습니다' };
-  return Object.assign({ ok: true, defaultDate: def, workDay: workDay_(Date.now()) }, nwSheet_(d));
+  const all = readTable_('명일작업').rows;
+  const seen = {};
+  all.forEach(function (r) { if (r['일자']) seen[r['일자']] = true; });
+  const dates = Object.keys(seen).sort().reverse().slice(0, 120);
+  const prevDate = dates.filter(function (x) { return x < d; })[0] || '';
+  return Object.assign({ ok: true, defaultDate: def, workDay: workDay_(Date.now()), prevDate: prevDate, dates: dates }, nwSheet_(d));
 }
 
 /** 저장 — 그 일자 줄을 모두 지우고 새로 씀. ver(불러올 때의 마지막 고친시각)가 다르면 덮어쓰지 않고 새 내용을 돌려줌 */
@@ -1802,7 +1807,21 @@ function ehOut_(T, floor) {
     empty: !T.dv.rows.length, execUrl: publicUrl_(), dpi: labelSize_().dpi };
 }
 function ehItem_(r) {
-  return { id: r['eh_id'], no: r['관리번호'], name: r['기기명'], w: r['용량W'], maker: r['제조사'], m1: r['책임자정'], m2: r['책임자부'], date: r['승인일자'], printed: r['출력일시'], token: r['qr_token'] };
+  return { id: r['eh_id'], no: r['관리번호'], name: r['기기명'], w: r['용량W'], maker: r['제조사'], m1: r['책임자정'], m2: r['책임자부'], date: r['승인일자'], li: r['리튬배터리'] === 'Y', printed: r['출력일시'], token: r['qr_token'] };
+}
+/** 전체 층 매장·기기 (리튬배터리 집계 · 엑셀 내려받기 · 지도 비교) */
+function ehAll(token) {
+  auth_(token);
+  const T = ehTables_(), stores = T.st.rows.filter(ehLive_), items = T.dv.rows.filter(ehLive_), by = {};
+  items.forEach(function (r) { (by[r['es_id']] = by[r['es_id']] || []).push(r); });
+  const list = stores.slice().sort(function (a, b) {
+    const fi = EH_FLOORS.indexOf(a['층']) - EH_FLOORS.indexOf(b['층']);
+    return fi !== 0 ? fi : (Number(a['매장번호']) || 0) - (Number(b['매장번호']) || 0);
+  }).map(function (x) {
+    return { id: x['es_id'], floor: x['층'], no: Number(x['매장번호']) || 0, name: x['매장명'],
+      items: (by[x['es_id']] || []).sort(function (a, b) { const pa = a['관리번호'].replace(/-\d+$/, ''), pb = b['관리번호'].replace(/-\d+$/, ''); return pa < pb ? -1 : pa > pb ? 1 : ehSeq_(a['관리번호']) - ehSeq_(b['관리번호']); }).map(ehItem_) };
+  });
+  return { ok: true, floors: EH_FLOORS, stores: list, mapStores: {} };
 }
 
 /* 매장 추가·이름 바꾸기. 매장번호 = 그 층에서 쓴 가장 큰 번호 + 1 (지운 매장·기기 번호도 셈 — 다시 쓰지 않음) */
@@ -1874,7 +1893,8 @@ function ehSave(token, d) {
   const v = {
     '기기명': cleanText_(d.name, 40), '제조사': cleanText_(d.maker, 40),
     '책임자정': cleanText_(d.m1, 30), '책임자부': cleanText_(d.m2, 30),
-    '용량W': String(d.w == null ? '' : d.w).replace(/[,\sWw]/g, ''), '승인일자': String(d.date || '')
+    '용량W': String(d.w == null ? '' : d.w).replace(/[,\sWw]/g, ''), '승인일자': String(d.date || ''),
+    '리튬배터리': d.li ? 'Y' : ''
   };
   if (!v['기기명']) return { ok: false, error: '기기명을 넣어 주세요.' };
   if (!/^\d{1,5}(\.\d)?$/.test(v['용량W']) || !(Number(v['용량W']) > 0)) return { ok: false, error: '용량은 W 숫자로 넣어 주세요 (예: 1500).' };
@@ -1891,7 +1911,7 @@ function ehSave(token, d) {
       const changed = Object.keys(v).some(function (k) { return r[k] !== v[k]; });
       if (!changed) return ehOut_(T, r['층']);
       // 필증에 찍힌 값이 바뀌면 다시 인쇄해야 하므로 「미출력」으로
-      v['출력일시'] = ['책임자정', '승인일자', '용량W'].some(function (k) { return r[k] !== v[k]; }) ? '' : r['출력일시'];
+      v['출력일시'] = ['책임자정', '승인일자', '용량W', '리튬배터리'].some(function (k) { return (r[k] || '') !== (v[k] || ''); }) ? '' : r['출력일시'];
       v['수정일시'] = now_();
       updateRow_('전열기기', r._row, v);
       Object.assign(r, v);
@@ -1962,7 +1982,8 @@ function ehViewPage_(qr) {
   const row = function (k, x) { return '<tr><th>' + k + '</th><td>' + esc(x) + '</td></tr>'; };
   const body = v.ok
     ? '<table class="eht">' + row('관리번호', i.no) + row('사용장소', i.floor + ' · ' + i.store) + row('기기명', i.name) + row('용량', i.w ? Number(i.w).toLocaleString() + ' W' : '') +
-      row('제조사', i.maker) + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) + row('승인', '시설소장') + '</table>'
+      row('제조사', i.maker) + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) +
+      (i.li ? row('배터리', '리튬배터리 사용') : '') + row('승인', '시설소장') + '</table>'
     : '<div class="banner">' + esc(v.error) + (v.no ? '<br><small>' + esc(v.no) + '</small>' : '') + '</div>';
   return include('Styles') + '<style>.w{max-width:520px;margin:0 auto;padding:20px 16px}.eht{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line2);border-radius:12px;overflow:hidden;font-size:16px}' +
     '.eht th{width:96px;text-align:left;background:var(--blue-bg);color:var(--blue-d);padding:12px;font-size:14px;border-top:1px solid var(--line3)}.eht td{padding:12px;border-top:1px solid var(--line3);font-weight:700}' +
@@ -1988,7 +2009,7 @@ function ehImport(token, sheets, save) {
     const dv = P.items.map(function (x, i) {
       const k = shortToken_(used); used[k] = 1;
       return { 'eh_id': 'WS-EH-' + day + '-' + pad3_(i + 1), 'es_id': st[x.store]['es_id'], '층': x.floor, '매장명': st[x.store]['매장명'], '관리번호': x.no, '기기명': x.name, '용량W': x.w, '제조사': x.maker,
-        '책임자정': x.m1, '책임자부': x.m2, '승인일자': x.date, 'qr_token': k, '출력일시': '', '사용여부': x.gone ? 'N' : 'Y', '등록일시': t, '등록자': '엑셀 가져오기', '수정일시': '', '삭제일시': x.gone ? t : '' };
+        '책임자정': x.m1, '책임자부': x.m2, '승인일자': x.date, '리튬배터리': x.li ? 'Y' : '', 'qr_token': k, '출력일시': '', '사용여부': x.gone ? 'N' : 'Y', '등록일시': t, '등록자': '엑셀 가져오기', '수정일시': '', '삭제일시': x.gone ? t : '' };
     });
     appendRows_('전열매장', st);
     appendRows_('전열기기', dv);

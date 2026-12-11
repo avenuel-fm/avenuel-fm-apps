@@ -61,7 +61,7 @@ async function openClim() {
   climPhClear(); S.clim = { srv: null, v: {}, out: { t: '', h: '', auto: false }, fi: S.climFi || 0, busy: false, err: '', ph: {}, oc: {}, q: [] };
   go('clim');
   const r = await call('climateGet'); if (!r.ok) { toast(r.error); return; }
-  S.clim.srv = r; if (S.view === 'clim') render();
+  S.clim.srv = r; if (S.docs && r.day && (!S.docs.day || r.day > S.docs.day)) S.docs.day = r.day; if (S.view === 'clim') render();
   const w = await clWeather(), g = S.clim;
   if (w && g && g.out.t === '' && g.out.h === '') { g.out = { t: w.t, h: w.h, auto: true }; if (S.view === 'clim') render(); }
 }
@@ -72,7 +72,7 @@ function climFloors() {
 }
 function climLast(f, z) { const a = S.clim.srv.recs.filter(r => r.floor === f && r.zone === z); return a[a.length - 1]; }
 function climBase(k) { const p = k.split('|'), l = climLast(p[0], p[1]); return l ? { t: String(l.t), h: String(l.h) } : { t: '', h: '' }; }   // 오늘 마지막 저장값 (결정 226)
-function climNew(k) { const v = S.clim.v[k], b = climBase(k); return !!v && (v.t !== '' || v.h !== '') && (v.t !== b.t || v.h !== b.h); }   // 고쳐서 새로 저장할 구역
+function climNew(k) { const v = S.clim.v[k], b = climBase(k); return !!v && (v.t !== '' || v.h !== '') && (v.t !== b.t || v.h !== b.h || !!S.clim.oc[k]); }   // 고쳐서 새로 저장할 구역 (사진으로 다시 넣은 구역도 포함)
 function climDirty() { return Object.keys(S.clim.v).some(climNew); }
 function climLeaveOk() { return !(S.clim && S.clim.srv && climDirty()) || confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?'); }
 function climGo(i) { const fl = climFloors(); S.clim.fi = S.climFi = Math.max(0, Math.min(fl.length - 1, i)); render(); window.scrollTo(0, 0); }
@@ -148,7 +148,7 @@ async function climSave() {
     const r = await call('climateAdd', rows, { t: g.out.t, h: g.out.h });
     g.busy = false;
     if (!r.ok) { g.err = r.error; render(); toast(r.error); return; }
-    g.srv = r; g.v = {}; g.err = ''; climPhClear(); render(); toast(r.queued ? OFFMSG : rows.length + '곳 저장했습니다');
+    g.srv = r; if (S.docs && r.day && (!S.docs.day || r.day > S.docs.day)) S.docs.day = r.day; g.v = {}; g.err = ''; climPhClear(); render(); toast(r.queued ? OFFMSG : rows.length + '곳 저장했습니다');
   } catch (e) { g.busy = false; g.err = '서버에 닿지 않았습니다. 다시 눌러 주세요'; render(); }
 }
 
@@ -273,6 +273,7 @@ async function loadUse(day) {
 }
 function useSet(r) {
   const g = S.use; g.srv = r; g.day = r.day; g.v = {}; g.ch = {}; g.err = '';
+  if (S.docs && r.workDay && (!S.docs.day || r.workDay > S.docs.day)) S.docs.day = r.workDay;
   r.units.forEach(u => { const x = r.recs[u.u]; g.v[u.u] = x ? { s: x.s, e: x.e, off: !!x.off, saved: true } : { s: u.s, e: r.wkend ? u.ew : u.e, off: false, saved: false }; });
   if (S.view === 'use') render();
 }
@@ -404,13 +405,17 @@ async function openRep(kind) {
   go('rep'); await loadRep();
 }
 async function loadRep() {
-  const p = S.rep, wd = (S.docs && S.docs.day) || new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10), per = REP_PER.find(x => x[0] === p.per);
+  const p = S.rep, nowWd = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+  const wd = [nowWd, S.clim && S.clim.srv && S.clim.srv.day, S.use && S.use.srv && S.use.srv.workDay, S.docs && S.docs.day].filter(Boolean).sort().pop();
+  if (S.docs && (!S.docs.day || wd > S.docs.day)) S.docs.day = wd;
+  const per = REP_PER.find(x => x[0] === p.per);
   let from = per[2] ? repDay(wd, -(per[2] - 1)) : '';
   if (p.kind !== 'climate' && from) { const pm = repDay(wd.slice(0, 8) + '01', -1).slice(0, 8) + '01'; if (pm < from) from = pm; }   // 지난달 대비용
   p.srv = null; p.busy = true; if (S.view === 'rep') render();
   const r = p.kind === 'climate' ? await call('climateReport', from, wd) : await call('usageReport', p.kind, from, wd);
   p.busy = false; if (!r.ok) { toast(r.error); return; }
-  p.srv = r; p.day = wd; p.from0 = per[2] ? repDay(wd, -(per[2] - 1)) : r.from;
+  const day = r.workDay && r.workDay > wd ? r.workDay : r.to && r.to > wd ? r.to : wd;
+  p.srv = r; p.day = day; p.from0 = per[2] ? repDay(day, -(per[2] - 1)) : r.from;
   if (S.view === 'rep') { render(); repChart(); }
 }
 function repBack() { const p = S.rep; if (p.from === 'use') openUse(p.fromKind); else if (p.from === 'clim') openClim(); else go(p.from || 'docs'); }
@@ -488,13 +493,13 @@ function repClimHtml() {
     repKpi('실내외 평균 온도차', dT == null ? '—' : (dT > 0 ? '+' : '') + dT.toFixed(1) + '℃') + '</div>';
   const fl = []; r.zones.forEach(([f, z]) => { let x = fl.find(a => a.f === f); if (!x) fl.push(x = { f, zs: [] }); x.zs.push(z); });
   const adv = [];
-  html += '<h3>층·구역별 평균 불쾌지수</h3><div class="scroll"><table class="cltbl rep"><thead><tr><th class="l">층</th><th>1구역</th><th>2구역</th><th>3구역</th></tr></thead><tbody>' +
+  html += '<h3>층·구역별 평균 불쾌지수</h3><div class="scroll"><table class="cltbl rep cldi"><thead><tr><th class="l">층</th><th>1구역</th><th>2구역</th><th>3구역</th></tr></thead><tbody>' +
     fl.map(f => '<tr><td class="l">' + clName(CL_FL[f.f][0], CL_FL[f.f][1]) + '</td>' + ['1구역', '2구역', '3구역'].map(z => {
       if (f.zs.indexOf(z) === -1) return '<td class="clmuted">해당 없음</td>';
       const g = rows.filter(x => x[1] === f.f && x[2] === z); if (!g.length) return '<td>—</td>';
       const t = avg(g.map(x => Number(x[3]))), hm = avg(g.map(x => Number(x[4]))), d = avg(g.map(x => Number(x[5]))), l = clLv(d)[1];
       clAdvice(t, hm).forEach(a => adv.push([CL_FL[f.f][0], z + ' (평균 ' + t.toFixed(1) + '℃, ' + hm.toFixed(0) + '%): ' + a]));
-      return '<td><b class="ditag' + (l === '주의' ? ' c' : l === '불쾌' ? ' d' : '') + '">' + d.toFixed(1) + ' ' + l + '</b><br><small>' + t.toFixed(1) + '℃ · ' + hm.toFixed(0) + '% · ' + g.length + '건</small></td>';
+      return '<td><b class="ditag' + (l === '주의' ? ' c' : l === '불쾌' ? ' d' : '') + '">' + d.toFixed(1) + ' ' + l + '</b><br><small class="clsub"><span>' + t.toFixed(1) + '℃ · ' + hm.toFixed(0) + '%</span><span class="clcnt">' + g.length + '건</span></small></td>';
     }).join('') + '</tr>').join('') + '</tbody></table></div>';
   html += '<h3>조치 권고</h3>' + (adv.length ? '<div class="cladv">' + [...new Set(adv.map(a => a[0]))].map((fn, i) => { const a = adv.filter(x => x[0] === fn);
     return '<details' + (i ? '' : ' open') + '><summary><b>' + fn + '</b><small>' + a.length + '건</small></summary><ul>' + a.map(x => '<li>' + h(x[1]) + '</li>').join('') + '</ul></details>'; }).join('') + '</div>' : '<p class="clnote">평균 기준으로 조정이 필요한 구역이 없습니다.</p>');
@@ -504,7 +509,7 @@ function repClimHtml() {
   const grp = (a, k) => { const o = {}; a.forEach(x => { (o[k(x)] = o[k(x)] || []).push(x); }); return o; }, byM = grp(rows.slice().reverse(), x => x[0].slice(0, 7));
   html += '<h3>상세 기록 <small>달 · 날짜를 누르면 펼침</small></h3><div class="repacc">' + Object.keys(byM).map((m, i) => { const byD = grp(byM[m], x => x[0].slice(0, 10));
     return '<details' + (i ? '' : ' open') + ' data-m="' + m + '"><summary><b>' + repMon(m) + '</b><small>' + sm(byM[m]) + '</small></summary><div class="repday">' + Object.keys(byD).map((d, j) =>
-      '<details' + (i || j ? '' : ' open') + ' data-d="' + d + '"><summary><b>' + Number(d.slice(5, 7)) + '/' + Number(d.slice(8)) + '</b><small>' + sm(byD[d]) + '</small></summary><div class="scroll"><table class="cltbl rep"><thead><tr><th class="l">시각</th><th>층</th><th>구역</th><th>온도</th><th>습도</th><th>불쾌지수</th><th>실외 온도</th><th>실외 습도</th></tr></thead><tbody>' +
+      '<details' + (i || j ? '' : ' open') + ' data-d="' + d + '"><summary><b>' + Number(d.slice(5, 7)) + '/' + Number(d.slice(8)) + '</b><small>' + sm(byD[d]) + '</small></summary><div class="scroll"><table class="cltbl rep cllog"><thead><tr><th class="l">시각</th><th>층</th><th>구역</th><th>온도</th><th>습도</th><th>불쾌지수</th><th>실외 온도</th><th>실외 습도</th></tr></thead><tbody>' +
       byD[d].map(x => '<tr><td class="l">' + h(x[0]) + '</td><td>' + h(CL_FL[x[1]] ? CL_FL[x[1]][0] : x[1]) + '</td><td>' + h(x[2]) + '</td><td>' + x[3] + '</td><td>' + x[4] + '</td><td>' + x[5] + ' ' + clLv(Number(x[5]))[1] + '</td><td>' + (x[6] == null ? '—' : x[6]) + '</td><td>' + (x[7] == null ? '—' : x[7]) + '</td></tr>').join('') + '</tbody></table></div></details>').join('') + '</div></details>';
   }).join('') + '</div>' +
     '<p class="clnote">불쾌지수 = 0.81×T + 0.01×H×(0.99×T−14.3) + 46.3 · 쾌적 74 미만 · 주의 78 미만 · 불쾌 78 이상 · 쾌적 범위 23~26℃, 40~60%</p>';

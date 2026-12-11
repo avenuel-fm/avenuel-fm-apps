@@ -8,6 +8,8 @@
 --  · 엑셀 가져오기는 화면 통로(ws-api.js)가 엑셀을 나눠 읽고(Code.gs ehParse_ 와 같은 규칙) 매장·기기 목록만 넘김
 -- ============================================================================
 
+alter table public.eh_devices add column if not exists lithium boolean not null default false;
+
 create or replace function public.ws_eh_floors()
 returns text[] language sql immutable set search_path = public as $$
   select array['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', '팝업'];
@@ -23,7 +25,7 @@ create or replace function public.ws_eh_item(d public.eh_devices)
 returns jsonb language sql stable set search_path = public as $$
   select jsonb_build_object('id', d.eh_id, 'no', coalesce(d.mgmt_no, ''), 'name', coalesce(d.device_name, ''), 'w', coalesce(trim_scale(d.watts)::text, ''),
     'maker', coalesce(d.maker, ''), 'm1', coalesce(d.owner_main, ''), 'm2', coalesce(d.owner_sub, ''), 'date', coalesce(d.approved_on::text, ''),
-    'printed', public.ws_kst(d.printed_at), 'token', d.qr_token);
+    'li', coalesce(d.lithium, false), 'printed', public.ws_kst(d.printed_at), 'token', d.qr_token);
 $$;
 
 -- 층 하나 + 모든 층 개수 + 검색용 매장 이름 (Code.gs ehOut_)
@@ -146,6 +148,7 @@ declare
   v_m2 text := public.ws_clean(p_d->>'m2', 30);
   v_w text := regexp_replace(coalesce(p_d->>'w', ''), '[,\sWw]', '', 'g');
   v_date date := public.ws_date(p_d->>'date');
+  v_li boolean := coalesce((p_d->>'li')::boolean, false);
   r public.eh_devices;
   s public.eh_stores;
   head text;
@@ -161,12 +164,12 @@ begin
   if coalesce(p_d->>'id', '') <> '' then
     select * into r from public.eh_devices where eh_id = p_d->>'id' and active;
     if r.eh_id is null then return jsonb_build_object('ok', false, 'error', '기기를 찾지 못했습니다. 새로고침해 주세요.'); end if;
-    if (r.device_name, r.maker, r.owner_main, r.owner_sub, r.watts, r.approved_on) is not distinct from (v_name, v_maker, v_m1, v_m2, v_w::numeric, v_date) then
+    if (r.device_name, r.maker, r.owner_main, r.owner_sub, r.watts, r.approved_on, r.lithium) is not distinct from (v_name, v_maker, v_m1, v_m2, v_w::numeric, v_date, v_li) then
       return public.ws_eh_out(r.floor);
     end if;
-    -- 필증에 찍힌 값(책임자정·승인일자·용량)이 바뀌면 다시 인쇄해야 하므로 「미출력」으로
-    update public.eh_devices set device_name = v_name, maker = v_maker, owner_main = v_m1, owner_sub = v_m2, watts = v_w::numeric, approved_on = v_date,
-      printed_at = case when (owner_main, approved_on, watts) is distinct from (v_m1, v_date, v_w::numeric) then null else printed_at end,
+    -- 필증에 찍힌 값(책임자정·승인일자·용량·리튬배터리)이 바뀌면 다시 인쇄해야 하므로 「미출력」으로
+    update public.eh_devices set device_name = v_name, maker = v_maker, owner_main = v_m1, owner_sub = v_m2, watts = v_w::numeric, approved_on = v_date, lithium = v_li,
+      printed_at = case when (owner_main, approved_on, watts, lithium) is distinct from (v_m1, v_date, v_w::numeric, v_li) then null else printed_at end,
       updated_at = clock_timestamp()
     where eh_id = r.eh_id;
     perform public.ws_log(me.name, '전열기기 편집', r.eh_id, r.mgmt_no || ' · ' || v_name);
@@ -178,8 +181,8 @@ begin
   select coalesce(max(public.ws_eh_seq(mgmt_no)), 0) into seq from public.eh_devices where starts_with(mgmt_no, head);
   v_id := public.ws_next_id('EH', array(select eh_id from public.eh_devices));
   v_no := head || (seq + 1);
-  insert into public.eh_devices (eh_id, es_id, floor, store_name, mgmt_no, device_name, watts, maker, owner_main, owner_sub, approved_on, qr_token, active, created_at, created_by)
-  values (v_id, s.es_id, s.floor, s.store_name, v_no, v_name, v_w::numeric, v_maker, v_m1, v_m2, v_date, public.ws_new_qr(), true, clock_timestamp(), me.name);
+  insert into public.eh_devices (eh_id, es_id, floor, store_name, mgmt_no, device_name, watts, maker, owner_main, owner_sub, approved_on, lithium, qr_token, active, created_at, created_by)
+  values (v_id, s.es_id, s.floor, s.store_name, v_no, v_name, v_w::numeric, v_maker, v_m1, v_m2, v_date, v_li, public.ws_new_qr(), true, clock_timestamp(), me.name);
   perform public.ws_log(me.name, '전열기기 추가', v_id, v_no || ' · ' || v_name);
   return public.ws_eh_out(s.floor) || jsonb_build_object('saved', v_no);
 end $$;
@@ -251,7 +254,7 @@ begin
   perform pg_advisory_xact_lock(hashtext('ws_eh'));
   if exists (select 1 from public.eh_devices) or exists (select 1 from public.eh_stores) then
     if not re then return jsonb_build_object('ok', false, 'error', '이미 전열기기가 들어 있어 가져오지 않습니다 (처음 한 번만).'); end if;
-    select coalesce(jsonb_object_agg(mgmt_no, jsonb_build_object('qr', qr_token, 'p', printed_at, 'm1', owner_main, 'd', approved_on, 'w', watts)), '{}'::jsonb)
+    select coalesce(jsonb_object_agg(mgmt_no, jsonb_build_object('qr', qr_token, 'p', printed_at, 'm1', owner_main, 'd', approved_on, 'w', watts, 'li', lithium)), '{}'::jsonb)
       into old from public.eh_devices where active and mgmt_no is not null;
     delete from public.eh_devices where eh_id is not null;   -- where 없는 delete 는 Supabase가 막음
     delete from public.eh_stores where es_id is not null;
@@ -265,15 +268,17 @@ begin
     gone := coalesce(x->>'gone', '') in ('true', '1');
     pv := case when gone then null else old->(x->>'no') end;
     if pv is not null then kept := kept + 1; end if;
-    insert into public.eh_devices (eh_id, es_id, floor, store_name, mgmt_no, device_name, watts, maker, owner_main, owner_sub, approved_on, qr_token, printed_at, active, created_at, created_by, deleted_at)
+    insert into public.eh_devices (eh_id, es_id, floor, store_name, mgmt_no, device_name, watts, maker, owner_main, owner_sub, approved_on, lithium, qr_token, printed_at, active, created_at, created_by, deleted_at)
     select 'WS-EH-' || day_key || '-' || public.ws_pad3(i), sid, s.floor, s.store_name, x->>'no', coalesce(nullif(public.ws_clean(x->>'name', 40), ''), '(이름 없음)'),
       case when coalesce(x->>'w', '') ~ '^\d+(\.\d+)?$' then (x->>'w')::numeric end, public.ws_clean(x->>'maker', 40), public.ws_clean(x->>'m1', 30), public.ws_clean(x->>'m2', 30),
       public.ws_date(x->>'date'),
+      coalesce(case when x ? 'li' then (x->>'li')::boolean else (pv->>'li')::boolean end, false),
       -- shortcut: 새 QR이 아직 안 넣은 전 QR과 겹칠 확률은 거의 0 — 겹치면 unique 로 통째 취소(지운 것도 되돌아감)
       coalesce(pv->>'qr', public.ws_new_qr()),
-      -- 필증에 찍히는 칸(책임자정·승인일자·용량)이 같을 때만 「출력함」 그대로
+      -- 필증에 찍히는 칸(책임자정·승인일자·용량·리튬배터리)이 같을 때만 「출력함」 그대로
       case when pv is not null and pv->>'m1' is not distinct from public.ws_clean(x->>'m1', 30) and pv->>'d' is not distinct from public.ws_date(x->>'date')::text
-                and (pv->>'w')::numeric is not distinct from case when coalesce(x->>'w', '') ~ '^\d+(\.\d+)?$' then (x->>'w')::numeric end then (pv->>'p')::timestamptz end,
+                and (pv->>'w')::numeric is not distinct from case when coalesce(x->>'w', '') ~ '^\d+(\.\d+)?$' then (x->>'w')::numeric end
+                and coalesce((pv->>'li')::boolean, false) is not distinct from coalesce(case when x ? 'li' then (x->>'li')::boolean else (pv->>'li')::boolean end, false) then (pv->>'p')::timestamptz end,
       not gone, t, '엑셀 가져오기', case when gone then t end
     from public.eh_stores s where s.es_id = sid;
   end loop;
@@ -281,14 +286,49 @@ begin
   return public.ws_eh_out('1F') || jsonb_build_object('kept', kept);
 end $$;
 
+-- 전체 층 매장·기기 + 지도 매장명 목록 (리튬배터리 집계 · 지도 매장명 비교 · 엑셀 내려받기)
+create or replace function public.ws_eh_all(p_token text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  v_map jsonb := '{}'::jsonb;
+begin
+  perform public.ws_auth(p_token);
+  if to_regclass('public.map_kv') is not null then
+    execute $q$
+      select coalesce(jsonb_object_agg(fl, names), '{}'::jsonb)
+      from (
+        select substring(k from '^lotte_store_book_(B[1-3]|[1-6]F)$') as fl,
+               coalesce((
+                 select jsonb_agg(distinct btrim(val->>'name') order by btrim(val->>'name'))
+                 from jsonb_each(coalesce((v::jsonb)->'items', '{}'::jsonb)) e(ik, val)
+                 where coalesce(val->>'type', 'store') <> 'utility'
+                   and coalesce(btrim(val->>'name'), '') <> ''
+               ), '[]'::jsonb) as names
+        from public.map_kv
+        where k ~ '^lotte_store_book_(B[1-3]|[1-6]F)$'
+      ) t
+    $q$ into v_map;
+  end if;
+  return jsonb_build_object('ok', true,
+    'floors', to_jsonb(public.ws_eh_floors()),
+    'stores', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', s.es_id, 'floor', s.floor, 'no', coalesce(case when s.store_no ~ '^\d+$' then s.store_no::int end, 0), 'name', s.store_name,
+        'items', coalesce((select jsonb_agg(public.ws_eh_item(d) order by regexp_replace(d.mgmt_no, '-\d+$', '') collate "C", public.ws_eh_seq(d.mgmt_no))
+                           from public.eh_devices d where d.es_id = s.es_id and d.active), '[]'::jsonb)
+      ) order by array_position(public.ws_eh_floors(), s.floor), coalesce(case when s.store_no ~ '^\d+$' then s.store_no::int end, 0))
+      from public.eh_stores s where s.active), '[]'::jsonb),
+    'mapStores', coalesce(v_map, '{}'::jsonb));
+end $$;
+
 -- ---------------------------------------------------------------------------
--- 권한: 도우미는 막음. 로그인 기기 7개, 필증 보기 1개는 비로그인도
+-- 권한: 도우미는 막음. 로그인 기기 8개, 필증 보기 1개는 비로그인도
 -- ---------------------------------------------------------------------------
 revoke all on function public.ws_pad3(int), public.ws_eh_floors(), public.ws_eh_seq(text), public.ws_eh_item(public.eh_devices), public.ws_eh_out(text), public.ws_eh_list(text, text),
   public.ws_next_id(text, text[]), public.ws_new_qr(), public.ws_eh_store_save(text, jsonb), public.ws_eh_store_delete(text, text), public.ws_eh_save(text, jsonb),
   public.ws_eh_bulk_(text, jsonb, text, boolean), public.ws_eh_delete(text, jsonb, text), public.ws_eh_printed(text, jsonb, text), public.ws_eh_view(text),
-  public.ws_eh_import(text, jsonb)
+  public.ws_eh_import(text, jsonb), public.ws_eh_all(text)
   from public, anon, authenticated;
 grant execute on function public.ws_eh_list(text, text), public.ws_eh_store_save(text, jsonb), public.ws_eh_store_delete(text, text), public.ws_eh_save(text, jsonb),
-  public.ws_eh_delete(text, jsonb, text), public.ws_eh_printed(text, jsonb, text), public.ws_eh_import(text, jsonb) to authenticated;
+  public.ws_eh_delete(text, jsonb, text), public.ws_eh_printed(text, jsonb, text), public.ws_eh_import(text, jsonb), public.ws_eh_all(text) to authenticated;
 grant execute on function public.ws_eh_view(text) to anon, authenticated;

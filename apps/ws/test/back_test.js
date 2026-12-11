@@ -54,6 +54,13 @@ const srv = http.createServer((req, res) => {
   await p.evaluate(() => go('cad')); await settle();
   ok(await p.locator('button:has-text("뒤로")').count() === 1 && await p.locator('.mapback').count() === 1, '8-2) CAD 화면: 뒤로 단추는 왼쪽 아래 하나만');
   await back();
+  await p.evaluate(() => { go('docs'); S.wh = { tab: 'r', v: null, d: { f: whNew('d'), dirty: false, list: [] }, n: { f: whNew('n'), dirty: false, list: [] }, r: { f: whNew('r'), dirty: true, list: [] } }; go('wh'); }); await settle();
+  let whAsked = 0; p.once('dialog', d => { whAsked++; d.dismiss(); });
+  await back();
+  ok(whAsked === 1 && await view() === 'wh', '8-3) 야간 식당가 점검 작성 중 뒤로가기 → 확인창 → 취소 시 머묾');
+  p.once('dialog', d => { whAsked++; d.accept(); }); await back();
+  ok(whAsked === 2 && await view() === 'docs', '8-4) 야간 식당가 점검 뒤로가기 확인 시 위 화면으로 이동');
+  await back();
   ok(!errs.length, '9) 화면 오류 없음 ' + errs.join(' / '));
   await b.close(); srv.close();
   console.log(fail ? '\n뒤로가기 시험 실패 ' + fail + '개' : '\n뒤로가기 시험 통과'); process.exit(fail ? 1 : 0);

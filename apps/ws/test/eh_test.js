@@ -14,7 +14,7 @@ const XL = {
   'B1F': blk('B1', '고디바', [['B1F-13-1', '온수기', '', '3200W', 'FETCO', '지하1층파트리더', '매장관리자', '2019.11.30']]),
   '팝업': blk('5', '필리포 피아나', [['5F-1', '스팀다리미', '', '1600', '', '5F 파트리더', '매장관리자', '25.11.01']])
 };
-const FAKE_XLSX = 'window.XLSX={read:()=>({SheetNames:' + JSON.stringify(Object.keys(XL)) + ',Sheets:' + JSON.stringify(XL) + '}),utils:{sheet_to_json:ws=>ws}};';
+const FAKE_XLSX = 'window.__xlsxOut=[];window.XLSX={read:()=>({SheetNames:' + JSON.stringify(Object.keys(XL)) + ',Sheets:' + JSON.stringify(XL) + '}),utils:{sheet_to_json:ws=>ws,book_new:()=>({sheets:{}}),aoa_to_sheet:a=>a,book_append_sheet:(wb,ws,n)=>{wb.sheets[n]=ws;}},writeFile:(wb,fn)=>{window.__xlsxOut.push({fn,wb});}};';
 (async () => {
   await fetch('http://localhost:8123/seed');
   const b = await chromium.launch();
@@ -96,6 +96,45 @@ const FAKE_XLSX = 'window.XLSX={read:()=>({SheetNames:' + JSON.stringify(Object.
   await pc.evaluate(() => { const pr = document.getElementById('print'); pr.style.cssText = 'display:flex;flex-wrap:wrap;gap:4mm;padding:4mm;background:#ccc'; });
   await pc.locator('#print').screenshot({ path: 'shot_eh_label.png' });
   await pc.emulateMedia({ media: 'screen' });
+
+  // ── 리튬배터리 체크 → 50×50 필증 문구 · 매장 리스트 A4 출력 · 집계/지도비교 · 엑셀 내려받기
+  await pc.click('.ehsrow:has-text("발렌티노")');
+  await pc.locator('.ehtbl tbody .ehed').first().click();
+  await pc.waitForSelector('#eiL');
+  await pc.check('#eiL');
+  await pc.click('#eiS');
+  await pc.waitForSelector('.ehtbl .ehli-tag');
+  ok((await pc.locator('.ehtbl tbody tr').first().locator('.ehli-tag').innerText()) === '리튬배터리', '리튬배터리 체크 저장 → 목록에 딱지 표시');
+  ok((await pc.locator('.ehtbl tbody tr').first().locator('.c-bad').count()) === 1, '리튬배터리 변경 → 「미출력」으로 초기화');
+  // 리튬 필증 50×50 라벨 검증
+  await pc.evaluate(() => { S.ehSel = {}; render(); });
+  await pc.locator('.ehtbl tbody input[type=checkbox]').first().check();
+  await pc.click('button:has-text("필증 출력")'); await pc.waitForSelector('.ehpv .ehl.ehli .ehlibar');
+  const liLab = await pc.$eval('.ehpv .ehl.ehli', l => {
+    const r = l.getBoundingClientRect(), mm = r.width / 50, q = l.querySelector('.q img').getBoundingClientRect(), g = l.querySelector('.ehlogo').getBoundingClientRect();
+    const cut = [...l.querySelectorAll('.v,.k')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent);
+    const qrIn = q.bottom <= l.querySelector('.ehg').getBoundingClientRect().bottom + 0.5;
+    return { w: Math.round(r.width), h: Math.round(r.height), qr: +(q.width / mm).toFixed(1), logo: +(g.width / mm).toFixed(1), cut, qrIn, bar: l.querySelector('.ehlibar').textContent };
+  });
+  ok(liLab.bar === '리튬배터리 사용' && liLab.w === liLab.h && liLab.logo === 6 && liLab.qr >= 15 && liLab.qrIn && !liLab.cut.length, '리튬 필증 50×50 검증 ' + JSON.stringify(liLab));
+  await pc.click('.dialog .back');
+  // 매장 전열기기 리스트 A4 출력
+  await pc.click('button:has-text("리스트 출력")'); await pc.waitForSelector('#ehLpGo');
+  const lpTxt = await pc.locator('.dialog .ehlp').innerText();
+  ok(/매장 전열기기 관리 리스트/.test(lpTxt) && /리튬배터리 1대 사용/.test(lpTxt) && /리튬배터리 사용/.test(lpTxt), '매장 전열기기 리스트 미리보기 (리튬배터리 사용 문구 기입)');
+  await pc.click('#ehLpGo'); await pc.waitForTimeout(400);
+  ok((await pc.locator('#print .ehlp .ehlp-li').count()) === 1, '매장 전열기기 리스트 A4 인쇄 DOM 생성');
+  // 리튬배터리 집계 & 지도 매장명 비교
+  await pc.click('button:has-text("리튬배터리 집계")'); await pc.waitForSelector('.ehtabs');
+  ok(/1곳/.test(await pc.locator('.ehkpi').innerText()) && /발렌티노/.test(await pc.locator('.dialog').innerText()), '리튬배터리 사용 매장 집계 (발렌티노 1곳)');
+  await pc.click('.ehtabs button:has-text("지도 매장명 비교")'); await pc.waitForTimeout(150);
+  ok(/전열필증만\/이름 다름/.test(await pc.locator('.ehkpi').innerText()), '지도 매장명 비교 탭 표시');
+  await pc.click('.dialog .back');
+  // 엑셀 내려받기 (.xlsx)
+  await pc.click('button:has-text("엑셀 내려받기")'); await pc.waitForSelector('#ehExB');
+  await pc.click('#ehExB'); await pc.waitForTimeout(300);
+  const xout = await pc.evaluate(() => window.__xlsxOut);
+  ok(xout.length === 1 && /^전열기_관리대장_\d{8}\.xlsx$/.test(xout[0].fn) && !!xout[0].wb.sheets['요약'] && xout[0].wb.sheets['1F'].some(r => r[9] === '리튬배터리 사용'), '엑셀 내려받기: 요약+층 시트 · 리튬배터리 사용 기입 ' + (xout[0] && xout[0].fn));
 
   // ── 휴대폰: 검색 · 매장 추가 · 기기 추가·편집 · 선택 삭제
   const ph = await open(await ctx({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2 }));

@@ -60,21 +60,52 @@ end $$;
 drop function if exists public.ws_spec_pub_index();
 create or replace function public.ws_spec_pub_search(p_q text, p_guides text[])
 returns jsonb language plpgsql stable security definer set search_path = public as $$
-declare cq text := lower(regexp_replace(left(coalesce(p_q, ''), 40), '\s+', '', 'g')); terms text[]; r jsonb;
+declare
+  raw_q text := btrim(left(coalesce(p_q, ''), 40));
+  cq text := lower(regexp_replace(raw_q, '\s+', '', 'g'));
+  parts text[];
+  terms text[];
+  r jsonb;
 begin
   if cq = '' then return jsonb_build_object('ok', true, 'counts', '{}'::jsonb, 'entries', '[]'::jsonb); end if;
+  parts := regexp_split_to_array(raw_q, '\s+');
   select array_agg(distinct w) into terms from (
     select cq w
     union select lower(regexp_replace(x, '\s+', '', 'g')) from jsonb_array_elements(public.dw_synonyms_()) grp cross join lateral jsonb_array_elements_text(grp) x
       where exists (select 1 from jsonb_array_elements_text(grp) y where lower(regexp_replace(y, '\s+', '', 'g')) = cq)) t where w <> '';
-  with hit as (
-    select g.id, g.ord, x.e, x.o from public.dw_guides g cross join lateral jsonb_array_elements(g.entries) with ordinality x(e, o)
-    where not g.archived and exists (select 1 from unnest(terms) w where
-      strpos(lower(regexp_replace(coalesce(x.e->>'t', ''), '\s+', '', 'g')), w) > 0
-      or strpos(lower(regexp_replace(coalesce(x.e->>'h', '') || coalesce(x.e->>'l', ''), '\s+', '', 'g')), w) > 0))
+  with syn_groups as (
+    select s.g_ord, array_agg(lower(regexp_replace(x, '\s+', '', 'g'))) as grp
+    from jsonb_array_elements(public.dw_synonyms_()) with ordinality s(g, g_ord)
+    cross join lateral jsonb_array_elements_text(s.g) x
+    group by s.g_ord
+  ),
+  part_terms as (
+    select ord, array_agg(distinct w) as ws from (
+      select p.ord, lower(p.pw) as w from unnest(parts) with ordinality p(pw, ord)
+      union
+      select p.ord, sw as w from unnest(parts) with ordinality p(pw, ord)
+      join syn_groups sg on lower(p.pw) = any(sg.grp)
+      cross join lateral unnest(sg.grp) sw
+    ) u where w <> '' group by ord
+  ),
+  hit as (
+    select g.id, g.ord, x.e, x.o,
+      lower(regexp_replace(coalesce(x.e->>'t', ''), '\s+', '', 'g')) as ct,
+      lower(regexp_replace(coalesce(x.e->>'h', '') || coalesce(x.e->>'l', ''), '\s+', '', 'g')) as cm
+    from public.dw_guides g cross join lateral jsonb_array_elements(g.entries) with ordinality x(e, o)
+    where not g.archived
+  ),
+  matched as (
+    select id, ord, e, o from hit
+    where exists (select 1 from unnest(terms) w where strpos(ct, w) > 0 or strpos(cm, w) > 0)
+       or (array_length(parts, 1) > 1 and not exists (
+             select 1 from part_terms pt
+             where not exists (select 1 from unnest(pt.ws) w where strpos(ct, w) > 0 or strpos(cm, w) > 0)
+           ))
+  )
   select jsonb_build_object('ok', true,
-    'counts', coalesce((select jsonb_object_agg(id, n) from (select id, count(*) n from hit group by id) c), '{}'::jsonb),
-    'entries', coalesce((select jsonb_agg(e order by ord, id desc, o) from (select * from hit where id = any(coalesce(p_guides, '{}'::text[])) order by ord, id desc, o limit 80) z), '[]'::jsonb))
+    'counts', coalesce((select jsonb_object_agg(id, n) from (select id, count(*) n from matched group by id) c), '{}'::jsonb),
+    'entries', coalesce((select jsonb_agg(e order by ord, id desc, o) from (select * from matched where id = any(coalesce(p_guides, '{}'::text[])) order by ord, id desc, o limit 80) z), '[]'::jsonb))
     into r;
   return r;
 end $$;
