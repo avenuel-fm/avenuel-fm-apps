@@ -1060,6 +1060,27 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const ex2 = await call('ws_check_init', [pqr]);
   ok(ex1.expired && ex2.expired && /배치기간이 지난 소화기/.test(ex2.error) && !pm().length, '기간 지남: QR은 만료 안내(삭제 처리 전·후), 목록에서 빠짐');
   ok(!(await call('ws_fe_status', [tk, ''])).items.some(x => x.store === '시험팝업') && /permission denied/.test(await asErr('authenticated', 'select ws_fe_expire_()')), '현황에서도 빠짐 · 삭제 도우미는 직접 못 부름');
+  // ══ 공용 계정 표 직접 접근 및 저장소 수정·삭제 차단 (33_lock_direct_tables.sql) ══
+  await db.exec(SQL('33_lock_direct_tables.sql')); await db.exec(SQL('33_lock_direct_tables.sql'));
+  ok(true, '33_lock_direct_tables.sql 두 번 실행해도 오류 없음');
+  ok(/permission denied/.test(await asErr('authenticated', "update staff set role = '소장' where staff_id = 'S003'")), '로그인 기기: staff 직접 수정 막힘');
+  ok(/permission denied/.test(await asErr('authenticated', 'select staff_id, name from staff')), '로그인 기기: staff 직접 읽기도 막힘');
+  ok(/permission denied/.test(await asErr('authenticated', "delete from change_log where id = 1")), '로그인 기기: change_log 직접 삭제 막힘');
+  ok(/permission denied/.test(await asErr('authenticated', "insert into settings (key, value) values ('hack', '1')")), '로그인 기기: settings 직접 입력 막힘');
+  ok(/permission denied/.test(await asErr('authenticated', 'select * from signs')), '로그인 기기: signs 직접 읽기 막힘');
+  const lockTables = ['files','settings','staff','change_log','signs','next_work','tbm','risk_list','daily_log','roster','roster_changes','default_holidays','fire_ext','fire_checks','eh_stores','eh_devices','cs_sites','cs_items','cs_checks'];
+  const openTables = [];
+  for (const t of lockTables) if (!/permission denied/.test(await asErr('authenticated', 'select 1 from public.' + t + ' limit 1'))) openTables.push(t);
+  ok(!openTables.length, '로그인 기기: 19개 표 전체 직접 접근 차단 ' + openTables.join(','));
+  // 저장소 ws-files: 올리기(insert)는 유지, 보기·고치기·지우기 차단
+  ok(!(await asErr('authenticated', "insert into storage.objects (bucket_id, name) values ('ws-files', 'sign/lock_test.png')")), '저장소 ws-files: 로그인 올리기는 그대로 가능');
+  await as('authenticated', "update storage.objects set name = 'sign/hacked.png' where bucket_id = 'ws-files' and name = 'sign/lock_test.png'");
+  await as('authenticated', "delete from storage.objects where bucket_id = 'ws-files' and name = 'sign/lock_test.png'");
+  const stSeen = await as('authenticated', "select name from storage.objects where bucket_id = 'ws-files' and name = 'sign/lock_test.png'");
+  const stReal = await one("select name from storage.objects where bucket_id = 'ws-files' and name = 'sign/lock_test.png'");
+  ok(stSeen.length === 0 && stReal && stReal.name === 'sign/lock_test.png', '저장소 ws-files: 로그인 보기·고치기·지우기 모두 막힘');
+  // 표 직접 접근을 막아도 기존 앱 RPC는 정상 동작
+  ok((await call('ws_bootstrap', [tk])).ok, '표 직접 접근 차단 후에도 ws_bootstrap(RPC) 정상 동작');
   await db.close();
   console.log(fail ? '\nSQL 시험 실패 ' + fail + '개' : '\nSQL 시험 통과');
   process.exit(fail ? 1 : 0);
