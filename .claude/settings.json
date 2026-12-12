@@ -15,15 +15,22 @@
   },
   "permissions": {
     "deny": [
-      "Read(./.env)",
-      "Read(./.env.*)",
       "Read(./**/credentials*)",
       "Edit(./apps/ws/src/Index.html)",
       "Edit(./fm/ws/app.html)",
       "Edit(./fm/ws/spec.html)",
-      "Bash(git push --force*)",
-      "Bash(git reset --hard*)",
-      "Bash(git stash*)"
+      "Bash(git stash*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Edit(./fm/ws/check.html)",
+      "Bash(git push*--force*)",
+      "Bash(git push* -f*)",
+      "Bash(git push* +*)",
+      "Bash(git*reset --hard*)",
+      "Bash(git*clean -f*)",
+      "Bash(git checkout .*)",
+      "Bash(git restore .*)",
+      "Bash(cat*.env*)"
     ]
   }
 }
