@@ -29,7 +29,7 @@
 | `apps/ws/test/` | 시험 도구 (가짜 구글 시트 서버 시험 + 휴대폰 화면 시험) |
 | `apps/ws/parts/` · `apps/ws/tools/build_index.py` | **`src/Index.html`은 자동 생성물 — 직접 고치지 않고 `parts/`의 조각(기능별)을 고친 뒤 `npm run build:index`.** 조각은 파일 이름 순서대로 이어 붙임 |
 | `apps/ws/tools/build_fm.py` | `src/Check.html` → `fm/ws/check.html` 만들기 |
-| `apps/dw/` | 도면협의 앱 (운영 v1.8.8). 자세한 안내는 `apps/dw/CLAUDE.md` (DW 폴더에서 일할 때 저절로 읽힘) |
+| `apps/dw/` | 도면협의 앱. 자세한 안내는 `apps/dw/CLAUDE.md` (DW 폴더에서 일할 때 저절로 읽힘) |
 | `apps/dw/src/` | Apps Script에 올리는 파일 (`Code.gs`, `Index.html`, `App.html`, `Styles.html`, `appsscript.json`) |
 | `apps/dw/test/` | 시험 도구 (`gas_test.js` 서버 시험, `e2e*.py`·`ui_audit.py` 화면 시험) |
 | `docs/블럭_연동규칙.md` | 앱 사이 통로(`?api=`) 규칙 |
@@ -64,7 +64,7 @@
 - `fm/` 파일이 바뀌면 바로가기 페이지 저장소(GitHub Pages)에도 올려야 한다고 알려 줍니다.
 
 ## 도면협의(DW) — `apps/dw`
-- 운영 **v1.8.10** (11-11 배포, 버전 16) → **v1.8.12** (11-11 배포, 버전 18, 어두운 화면 결정 98) → **v1.8.13** (11-13 배포, 버전 19, 화면 다듬기 결정 110) → **v1.8.14** (11-13 배포, 버전 20, 아래 버튼 줄 고정 결정 113) → **v1.9.0 Supabase 이관** (11-14 배포 버전 21 · **같은 날 Supabase 로 바꿔 탐**, 결정 115) → **v1.9.1** (11-17, 서명창 동영상 뺌 · 펜만 인식 · SQL 조건, 결정 137) → **v1.9.3** (11-19 배포 버전 24, 공통 디자인, 결정 150) → **v1.9.4** (11-19 배포 버전 25, 출력 양식 1쪽 정리, 결정 151) → **v1.9.6** (11-23 배포 버전 27, 결정 153) → **v1.9.7** (11-26 배포 버전 28, 대시보드 퇴점일, 결정 155) ← **v1.9.2** (11-17, 서명란 연락처 자동 · 날짜 한 줄, 결정 139, `docs/설계/DW_Supabase이관.md`, 갈래 `dw-supabase`; 시험 `node sb_sql_test.js`·`node sb_ui_test.js`). 소장·부소장만 쓰는 단독 앱 (결정 32). DW 결정은 홀수, 마지막은 결정 41 → 다음은 **43**. v1.8.5(PIN 전체 잠금, 결정 39) 11-06 배포(버전 11). v1.8.6(저장소 점검, 결정 41) 코드·시험 완료, 배포 전.
+- 소장·부소장만 쓰는 단독 앱 (결정 32). DW 결정은 홀수. 운영 판과 다음 번호는 `apps/dw/DEPLOY.md`와 90 결정표에서 확인합니다. Supabase 이관 설계: `docs/설계/DW_Supabase이관.md` (갈래 `dw-supabase`, 시험 `node sb_sql_test.js`·`node sb_ui_test.js`).
 - 화면이 바뀌는 일은 **시안(이미지)을 먼저** 보여 줍니다 (`test/build_preview.py` 미리보기 위에 그려 찍음).
 - 수정 요청은 `docs/수정요청_대기목록.md`의 **DW 구역**(DW-n)에 모으고, 「한 번에」라고 하면 한 판으로 묶습니다.
 - 이 앱의 `Styles.html`이 모든 앱 디자인 기준입니다 (06 문서 12장).
