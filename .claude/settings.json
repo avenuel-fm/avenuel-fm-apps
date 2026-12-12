@@ -12,5 +12,18 @@
         ]
       }
     ]
+  },
+  "permissions": {
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(./**/credentials*)",
+      "Edit(./apps/ws/src/Index.html)",
+      "Edit(./fm/ws/app.html)",
+      "Edit(./fm/ws/spec.html)",
+      "Bash(git push --force*)",
+      "Bash(git reset --hard*)",
+      "Bash(git stash*)"
+    ]
   }
 }
