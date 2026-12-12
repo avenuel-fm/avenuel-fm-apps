@@ -154,9 +154,9 @@ async function open(b, opts) {
   await shot(p, 'shot_map_hvac_legend.png');
   await f.evaluate(() => hvacToggleAll(false));
   ok(/1F #25/.test(lg.t) && lg.rows.length === 2 && lg.rows[0][1] === '#25' && lg.rows[0][3] === '1F' && lg.rows[1][3] === '' && await f.evaluate(() => !document.getElementById('hvac-legend')), '9) 전체 보기 → 안내표 · 목록 2줄 · 끄면 사라짐 ' + JSON.stringify(lg));
-  // 10) 공조실 누르면 깜빡임 · 점선은 시계방향
-  const pu = await f.evaluate(id => { selectAndHighlightStore(currentStores.find(s => s.id === id)); const g = document.querySelector('.hvac-zone'), a = getComputedStyle(g.querySelector('polygon')).animationName; const ring = g.querySelector('polygon').getAttribute('points').split(' ').map(q => q.split(',').map(Number)); const area = ring.reduce((s, q, i) => { const r = ring[(i + 1) % ring.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0); closeAllPopovers(); return { a, cw: area > 0, after: g.classList.contains('pulse') }; }, room);
-  ok(/hvac-breath/.test(pu.a) && /hvac-march/.test(pu.a) && pu.cw && !pu.after, '10) 숨쉬듯 깜빡임 + 시계방향 점선, 닫으면 멈춤 ' + JSON.stringify(pu));
+  // 10) 공조실 누르면 담당 공조존 정적 표시 (브레스 점멸·이동 선 연출 없음)
+  const pu = await f.evaluate(id => { selectAndHighlightStore(currentStores.find(s => s.id === id)); const g = document.querySelector('.hvac-zone'), cs = getComputedStyle(g.querySelector('polygon')); const shown = g.style.display === 'inline', a = cs.animationName, dash = cs.strokeDasharray, pulse = g.classList.contains('pulse'); closeAllPopovers(); return { shown, a, dash, pulse }; }, room);
+  ok(pu.shown && pu.a === 'none' && pu.dash === 'none' && !pu.pulse, '10) 공조실 선택 시 브레스 점멸·이동 선 없이 정적 표시 ' + JSON.stringify(pu));
   // 11) 새 공조존은 기존 공조존에 자석 · 변을 따라감
   await f.evaluate(() => { toggleAddZoneMode(); setZoneCategory('hvac'); focusStoreAt(10700, 5450); });
   await p.waitForTimeout(500);
@@ -218,6 +218,29 @@ async function open(b, opts) {
     return { names, shown, after, back };
   });
   ok(r16.names.includes('zb') && !r16.names.includes('za') && r16.shown !== 'none' && r16.after === '10000-10100 10100-10300' && r16.back === '10000-10100 10105-10300', '16) 공조존끼리 맞춤 · 되돌리기 ' + JSON.stringify(r16));
+  // 17) 지하1층(B1) 기능실 자동 이름 B1 형식 · 공조존 드로잉 시 B1 공조기 조회
+  const r17 = await f.evaluate(async () => {
+    const b1Idx = FLOORS.findIndex(fl => fl.code === 'B1');
+    await selectFloor(b1Idx);
+    toggleAddStoreMode();
+    drawingPoints = [{ x: 9500, y: 4000 }, { x: 9700, y: 4000 }, { x: 9700, y: 4200 }, { x: 9500, y: 4200 }];
+    finishDrawingPolygon();
+    const st = currentStores[currentStores.length - 1];
+    openEditModalForStore(st);
+    setEditType('utility');
+    document.getElementById('edit-name').value = '';
+    document.querySelector('input[name="util-type-opt"][value="공조실"]').click();
+    const radioName = document.getElementById('edit-name').value;
+    document.getElementById('edit-name').value = '지하1층 1번 공조실';
+    document.getElementById('hvac-ahu-no').value = '1'; hvacFormAdd();
+    saveStoreEdit();
+    const savedName = currentStores.find(s => s.id === st.id).name;
+    openHvacDialog(null, [[{ x: 9500, y: 4300 }, { x: 9700, y: 4300 }, { x: 9700, y: 4500 }]]);
+    const chips = Array.from(document.querySelectorAll('#hvac-dialog .hvac-chip')).map(b => b.textContent.trim());
+    closeHvacDialog();
+    return { radioName, savedName, chips };
+  });
+  ok(r17.radioName === 'B1 공조실' && r17.savedName === 'B1 1번 공조실' && r17.chips.includes('B1 #1 (B1 1번 공조실)'), '17) B1 공조실 자동 이름 및 공조존 드로잉 공조기 조회 ' + JSON.stringify(r17));
   ok(!p.errs.length, '7) 화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
   console.log(fail ? `\n${fail}개 실패` : '\n지도 공조존 시험 모두 통과');
