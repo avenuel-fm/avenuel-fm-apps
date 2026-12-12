@@ -200,7 +200,7 @@ const called = async (fn, n0) => { for (let i = 0; i < 80; i++) { if (count(fn) 
       txt: document.querySelector('#repBody').innerText
     };
   });
-  ok(last('ws_climate_report').a.p_to === D && /측정 건수\s*7건/.test(mobRep.txt) && /26\.5/.test(mobRep.txt), 'C20l) 기존 입력값에서 새로 고쳐 저장한 데이터가 리포트 통계에 즉시 반영 (S.docs.day가 어제여도 오늘 포함)');
+  ok(last('ws_climate_report').a.p_to === D && /측정 건수\s*7건/.test(mobRep.txt) && /금일 층·구역별 온도·습도 현황/.test(mobRep.txt) && /26\.5℃ · 52%/.test(mobRep.txt) && /14:05/.test(mobRep.txt) && /미입력/.test(mobRep.txt), 'C20l) 금일 층·구역별 온도·습도 현황(수집시간 포함) 및 새로 저장한 값 즉시 반영');
   ok(mobRep.diFit && mobRep.logFit, 'C20m) 모바일(390px) 온습도 리포트 표가 좌우 스크롤 없이 화면에 맞춰짐');
   await p.screenshot({ path: path.join(__dirname, 'shot_cl_rep_clim_mob.png'), fullPage: true });
   await p.click('.nwbar button:has-text("뒤로")'); await p.locator('.zr').first().waitFor();
