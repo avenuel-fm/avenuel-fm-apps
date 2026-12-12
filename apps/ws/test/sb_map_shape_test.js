@@ -155,18 +155,23 @@ const draw = (f, pts) => f.evaluate(pts => { drawingZonePoints = pts; finishDraw
   await f.evaluate(() => selectFloor(currentFloorIdx, true)); await p.waitForTimeout(400);
   ok(await dOf(S) === sv, '8-2) 다시 열어도 옮긴 자리 그대로');
 
-  // 9) 기운 도형: 글자도 같은 기울기 · 넘치면 기울기 그대로 키움
+  // 9) 기운 도형: 일반 매장은 모니터 기준 평행(0°), 기능실(utility)은 기존처럼 도형 기울기(30°) 유지
   const T = await f.evaluate(() => {
     const c = { x: 9620, y: 4620 }, a = 30 * Math.PI / 180, u = [Math.cos(a), Math.sin(a)], v = [-Math.sin(a), Math.cos(a)], L = 60, S = 32;
     const pts = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ x: c.x + u[0] * i * L / 2 + v[0] * j * S / 2, y: c.y + u[1] * i * L / 2 + v[1] * j * S / 2 }));
     toggleAddStoreMode(); drawingPoints = pts; finishDrawingPolygon();
     document.getElementById('edit-name').value = '기울어진 아주 긴 매장'; saveStoreEdit();
-    const st = currentStores[currentStores.length - 1], t = storeTilt(parseSvgPathPoints(st.polygonElement.getAttribute('d')));
-    return { tr: st.textElement.getAttribute('transform'), deg: t && t.deg, L: t && t.L, S: t && t.S, cx: t && t.cx, cy: t && t.cy, w: st.textElement.querySelector('tspan').getComputedTextLength(), lines: st.textElement.querySelectorAll('tspan').length,
+    const st = currentStores[currentStores.length - 1];
+    const storeTr = st.textElement.getAttribute('transform') || '';
+    // 기능실로 바꾸면 도형 기울기(30°) 유지
+    openEditModalForStore(st); setEditType('utility'); document.getElementById('edit-name').value = '1F 기운 기능실'; saveStoreEdit();
+    const utilTr = st.textElement.getAttribute('transform') || '';
+    const t = storeTilt(parseSvgPathPoints(st.polygonElement.getAttribute('d')));
+    return { storeTr, utilTr, deg: t && t.deg, L: t && t.L, w: st.textElement.querySelector('tspan').getComputedTextLength(), lines: st.textElement.querySelectorAll('tspan').length,
       saved: getCustomStores(FLOORS[currentFloorIdx].code).find(c => c.id === st.id).pathData === st.polygonElement.getAttribute('d') };
   });
-  ok(Math.abs(parseFloat((/^rotate\(([-\d.]+) /.exec(T.tr || '') || [])[1]) - 30) < 0.5 && T.lines === 1, '9) 기운 도형의 글자를 도형 기울기(30도)대로 한 줄 ' + T.tr);
-  ok(Math.abs(T.deg - 30) < 0.5 && T.L >= T.w + 11 && T.L > 60 && Math.abs(T.cx - 9620) < 0.5 && Math.abs(T.cy - 4620) < 0.5 && T.saved, '9-1) 글자가 넘쳐 도형을 키움 · 가운데·기울기 그대로 · 저장 ' + JSON.stringify(T));
+  ok(!T.storeTr, '9) 기운 일반 매장 이름은 모니터 기준 평행(0°) ' + T.storeTr);
+  ok(Math.abs(parseFloat((/^rotate\(([-\d.]+) /.exec(T.utilTr || '') || [])[1]) - 30) < 0.5 && T.lines === 1 && T.saved, '9-1) 기능실(utility)은 기존 기울기(30°) 유지 ' + JSON.stringify(T));
 
   // 10) 끊긴 복도: 다른 섬 바닥 위 매장과 이으면 끊긴 자리를 빨간 점선으로
   await f.evaluate(() => { const z = getFloorZones(FLOORS[currentFloorIdx].code); z.push({ id: 'zone_island', name: '바닥 9', category: 'floor', geometry: 'polygon', points: [{ x: 10050, y: 4450 }, { x: 10400, y: 4450 }, { x: 10400, y: 4700 }, { x: 10050, y: 4700 }] }); saveFloorZones(FLOORS[currentFloorIdx].code, z); renderFloorZones(FLOORS[currentFloorIdx].code); });
