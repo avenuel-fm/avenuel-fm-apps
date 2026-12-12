@@ -81,7 +81,7 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
 
   // 1) 처음 열면 업체 회색 후방 구역 → 후방복도 도형 (작은 것·지도 밖 것은 뺌)
   const c1 = await cor(f);
-  ok(c1.length === 2 && c1.every(c => /층 후방복도$/.test(c.name) && c.color === '#b4bfcc') && c1.map(c => c.src).sort().join() === 'sa1,sa2', '1) 후방복도 2곳 · 이름 「층 후방복도」 · 후방복도 색 ' + JSON.stringify(c1));
+  ok(c1.length === 2 && c1.every(c => /(?:F|B\d+) 후방복도$/.test(c.name) && c.color === '#b4bfcc') && c1.map(c => c.src).sort().join() === 'sa1,sa2', '1) 후방복도 2곳 · 이름 「층 후방복도」 · 후방복도 색 ' + JSON.stringify(c1));
   const A = c1.find(c => c.src === 'sa1').id, B = c1.find(c => c.src === 'sa2').id;
   const lay = await f.evaluate(() => {
     const svg = document.querySelector('#map-container svg'), kids = Array.from(svg.children).map(e => e.id);

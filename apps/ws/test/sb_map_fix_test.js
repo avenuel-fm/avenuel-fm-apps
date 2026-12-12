@@ -309,8 +309,8 @@ const bbox = (f, id) => f.evaluate(id => { const el = currentStores.find(s => s.
   ok(v19.before > 300 && v19.after < 5 && v19.shown === 'block' && v19.hidden === 'none', '19) 얇은 겹침 나눔 · 심벌명 바로 숨김 ' + JSON.stringify(v19));
 
   // 15) 다른 층에서 온 선의 이름표에 층 · 후방복도는 연결선 끝이 아님
-  const v15 = await f.evaluate(() => [utilDefaultLabel({ subTypeLabel: '전기 비상', specText: '75A', originName: '2번 EPS', originFloor: '1F' }), utilDefaultLabel({ subTypeLabel: '전기', originName: '1층 2번 EPS', originFloor: '1F' })]);
-  ok(v15[0] === '전기 비상 (75A)/1층 2번 EPS' && v15[1] === '전기/1층 2번 EPS', '15) 이름표에 층 ' + JSON.stringify(v15));
+  const v15 = await f.evaluate(() => [utilDefaultLabel({ subTypeLabel: '전기 비상', specText: '75A', originName: '2번 EPS', originFloor: '1F' }), utilDefaultLabel({ subTypeLabel: '전기', originName: '1F 2번 EPS', originFloor: '1F' })]);
+  ok(v15[0] === '전기 비상 (75A)/1F 2번 EPS' && v15[1] === '전기/1F 2번 EPS', '15) 이름표에 층 ' + JSON.stringify(v15));
 
   ok(!p.errs.length, '5)화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
