@@ -492,17 +492,18 @@ function repClimHtml() {
     repKpi('최고 / 최저 온도', Math.max(...T).toFixed(1) + ' / ' + Math.min(...T).toFixed(1) + '℃') + repKpi('쾌적 비율', Math.round(cnt[0] / rows.length * 100) + '%', '주의 ' + cnt[1] + '건 · 불쾌 ' + cnt[2] + '건') +
     repKpi('실내외 평균 온도차', dT == null ? '—' : (dT > 0 ? '+' : '') + dT.toFixed(1) + '℃') + '</div>';
   const fl = []; r.zones.forEach(([f, z]) => { let x = fl.find(a => a.f === f); if (!x) fl.push(x = { f, zs: [] }); x.zs.push(z); });
-  const adv = [];
-  html += '<h3>층·구역별 평균 불쾌지수</h3><div class="scroll"><table class="cltbl rep cldi"><thead><tr><th class="l">층</th><th>1구역</th><th>2구역</th><th>3구역</th></tr></thead><tbody>' +
+  const adv = [], td = rows.filter(x => x[0].slice(0, 10) >= p.day);
+  html += '<h3>금일 층·구역별 온도·습도 현황 <small>' + Number(p.day.slice(5, 7)) + '월 ' + Number(p.day.slice(8)) + '일 · 최신 측정값 · 수집시간</small></h3><div class="scroll"><table class="cltbl rep cldi"><thead><tr><th class="l">층</th><th>1구역</th><th>2구역</th><th>3구역</th></tr></thead><tbody>' +
     fl.map(f => '<tr><td class="l">' + clName(CL_FL[f.f][0], CL_FL[f.f][1]) + '</td>' + ['1구역', '2구역', '3구역'].map(z => {
       if (f.zs.indexOf(z) === -1) return '<td class="clmuted">해당 없음</td>';
-      const g = rows.filter(x => x[1] === f.f && x[2] === z); if (!g.length) return '<td>—</td>';
-      const t = avg(g.map(x => Number(x[3]))), hm = avg(g.map(x => Number(x[4]))), d = avg(g.map(x => Number(x[5]))), l = clLv(d)[1];
-      clAdvice(t, hm).forEach(a => adv.push([CL_FL[f.f][0], z + ' (평균 ' + t.toFixed(1) + '℃, ' + hm.toFixed(0) + '%): ' + a]));
-      return '<td><b class="ditag' + (l === '주의' ? ' c' : l === '불쾌' ? ' d' : '') + '">' + d.toFixed(1) + ' ' + l + '</b><br><small class="clsub"><span>' + t.toFixed(1) + '℃ · ' + hm.toFixed(0) + '%</span><span class="clcnt">' + g.length + '건</span></small></td>';
+      const g = td.filter(x => x[1] === f.f && x[2] === z), last = g[g.length - 1];
+      if (!last) return '<td class="clmuted">미입력</td>';
+      const t = Number(last[3]), hm = Number(last[4]), d = Number(last[5]), l = clLv(d)[1], tm = String(last[0]).slice(11, 16);
+      clAdvice(t, hm).forEach(a => adv.push([CL_FL[f.f][0], z + ' (' + tm + ' · ' + t.toFixed(1) + '℃, ' + hm.toFixed(0) + '%): ' + a]));
+      return '<td><strong class="clval">' + t.toFixed(1) + '℃ · ' + hm.toFixed(0) + '%</strong><span class="clmeta"><span class="cltime">' + h(tm) + '</span><span class="ditag' + (l === '주의' ? ' c' : l === '불쾌' ? ' d' : '') + '">' + d.toFixed(1) + ' ' + l + '</span></span></td>';
     }).join('') + '</tr>').join('') + '</tbody></table></div>';
-  html += '<h3>조치 권고</h3>' + (adv.length ? '<div class="cladv">' + [...new Set(adv.map(a => a[0]))].map((fn, i) => { const a = adv.filter(x => x[0] === fn);
-    return '<details' + (i ? '' : ' open') + '><summary><b>' + fn + '</b><small>' + a.length + '건</small></summary><ul>' + a.map(x => '<li>' + h(x[1]) + '</li>').join('') + '</ul></details>'; }).join('') + '</div>' : '<p class="clnote">평균 기준으로 조정이 필요한 구역이 없습니다.</p>');
+  html += '<h3>조치 권고 <small>금일 최신 측정 기준</small></h3>' + (adv.length ? '<div class="cladv">' + [...new Set(adv.map(a => a[0]))].map((fn, i) => { const a = adv.filter(x => x[0] === fn);
+    return '<details' + (i ? '' : ' open') + '><summary><b>' + fn + '</b><small>' + a.length + '건</small></summary><ul>' + a.map(x => '<li>' + h(x[1]) + '</li>').join('') + '</ul></details>'; }).join('') + '</div>' : '<p class="clnote">금일 최신 측정 기준으로 조정이 필요한 구역이 없습니다.</p>');
   html += '<h3>추이 그래프 <small>일별 평균 온도·습도</small></h3><div class="repchart"><canvas id="repCv" height="300"></canvas></div>';
   // 상세 기록: 달 → 날짜로 접기, 맨 위 달·날짜만 펼침 (결정 234)
   const sm = g => { const t = avg(g.map(x => Number(x[3]))), hm = avg(g.map(x => Number(x[4]))), d = avg(g.map(x => Number(x[5]))); return g.length + '건 · 평균 ' + t.toFixed(1) + '℃ · ' + hm.toFixed(0) + '% · 불쾌지수 ' + d.toFixed(1); };
