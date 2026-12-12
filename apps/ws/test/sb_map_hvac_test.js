@@ -154,9 +154,9 @@ async function open(b, opts) {
   await shot(p, 'shot_map_hvac_legend.png');
   await f.evaluate(() => hvacToggleAll(false));
   ok(/1F #25/.test(lg.t) && lg.rows.length === 2 && lg.rows[0][1] === '#25' && lg.rows[0][3] === '1F' && lg.rows[1][3] === '' && await f.evaluate(() => !document.getElementById('hvac-legend')), '9) 전체 보기 → 안내표 · 목록 2줄 · 끄면 사라짐 ' + JSON.stringify(lg));
-  // 10) 공조실 누르면 깜빡임 · 점선은 시계방향
-  const pu = await f.evaluate(id => { selectAndHighlightStore(currentStores.find(s => s.id === id)); const g = document.querySelector('.hvac-zone'), a = getComputedStyle(g.querySelector('polygon')).animationName; const ring = g.querySelector('polygon').getAttribute('points').split(' ').map(q => q.split(',').map(Number)); const area = ring.reduce((s, q, i) => { const r = ring[(i + 1) % ring.length]; return s + q[0] * r[1] - r[0] * q[1]; }, 0); closeAllPopovers(); return { a, cw: area > 0, after: g.classList.contains('pulse') }; }, room);
-  ok(/hvac-breath/.test(pu.a) && /hvac-march/.test(pu.a) && pu.cw && !pu.after, '10) 숨쉬듯 깜빡임 + 시계방향 점선, 닫으면 멈춤 ' + JSON.stringify(pu));
+  // 10) 공조실 누르면 담당 공조존 정적 표시 (브레스 점멸·이동 선 연출 없음)
+  const pu = await f.evaluate(id => { selectAndHighlightStore(currentStores.find(s => s.id === id)); const g = document.querySelector('.hvac-zone'), cs = getComputedStyle(g.querySelector('polygon')); const shown = g.style.display === 'inline', a = cs.animationName, dash = cs.strokeDasharray, pulse = g.classList.contains('pulse'); closeAllPopovers(); return { shown, a, dash, pulse }; }, room);
+  ok(pu.shown && pu.a === 'none' && pu.dash === 'none' && !pu.pulse, '10) 공조실 선택 시 브레스 점멸·이동 선 없이 정적 표시 ' + JSON.stringify(pu));
   // 11) 새 공조존은 기존 공조존에 자석 · 변을 따라감
   await f.evaluate(() => { toggleAddZoneMode(); setZoneCategory('hvac'); focusStoreAt(10700, 5450); });
   await p.waitForTimeout(500);
