@@ -79,7 +79,7 @@ returns jsonb language sql immutable set search_path = public as $$
     when 'hyd' then '[{"k":"ext","label":"외관","ok":"정상","bad":"이상","hint":"사진 찍기"},
                       {"k":"leak","label":"누수 여부","ok":"누수 없음","bad":"누수 있음","hint":"사진 찍기"},
                       {"k":"clean","label":"청소 상태","ok":"양호","bad":"불량","hint":"사진 찍기"},
-                      {"k":"fx","label":"소화기","ok":"정상","bad":"이상","hint":"소화기 사진 찍기"}]'::jsonb
+                      {"k":"fx","label":"소화기","ok":"정상","bad":"이상","maxPhotos":2,"hint":"소화기 사진 찍기"}]'::jsonb
     when 'com' then '[{"k":"gauge","label":"압력계 사진","ok":"촬영 완료","bad":"이상","photoOnly":true,"gauge":true,"hint":"압력계 사진 찍기"},
                       {"k":"state","label":"상태","ok":"이상 없음","bad":"이상 있음","noPhoto":true}]'::jsonb
     else '[{"k":"can","label":"용기","ok":"촬영 완료","bad":"이상","photoOnly":true,"hint":"용기 사진 찍기"},
@@ -274,7 +274,7 @@ begin
     'state', c.state, 'at', public.ws_kst(c.entered_at), 'late', c.late, 'by', coalesce(c.checker, ''),
     'items', (select coalesce(jsonb_agg(jsonb_build_object('k', t.i->>'k', 'label', x.sp->>'label', 'bad', coalesce((t.i->>'bad')::boolean, false),
                 'text', case when coalesce((t.i->>'bad')::boolean, false) then x.sp->>'bad' else x.sp->>'ok' end,
-                'memo', coalesce(t.i->>'memo', ''), 'noPhoto', coalesce((x.sp->>'noPhoto')::boolean, false), 'photo', public.ws_file_url(nullif(t.i->>'photo', '')::uuid)) order by t.n), '[]'::jsonb)
+                'memo', coalesce(t.i->>'memo', ''), 'noPhoto', coalesce((x.sp->>'noPhoto')::boolean, false), 'photo', public.ws_file_url(nullif(t.i->>'photo', '')::uuid), 'photo2', public.ws_file_url(nullif(t.i->>'photo2', '')::uuid)) order by t.n), '[]'::jsonb)
               from jsonb_array_elements(c.items) with ordinality t(i, n)
               left join lateral (select s as sp from jsonb_array_elements(public.ws_eq_spec(c.kind) || public.ws_eq_spec_legacy(c.kind)) s where s->>'k' = t.i->>'k' limit 1) x on true));
 end $$;
@@ -376,6 +376,8 @@ declare
   base text;
   folder text;
   fid uuid;
+  fid2 uuid;
+  k2 text;
   cid text;
   seq int;
   at timestamptz := clock_timestamp();
@@ -385,6 +387,9 @@ begin
   for s in select value from jsonb_array_elements(v_spec) loop
     if coalesce((s->>'noPhoto')::boolean, false) then continue; end if;   -- 사진 없는 항목 (공용부 소화기 「상태」)
     if not public.ws_eq_file(p_qr, p_files->(s->>'k')) then missing := missing || (s->>'label'); end if;
+    if coalesce((s->>'maxPhotos')::int, 1) > 1 and (p_files ? ((s->>'k') || '_2')) and not public.ws_eq_file(p_qr, p_files->((s->>'k') || '_2')) then
+      return jsonb_build_object('ok', false, 'error', (s->>'label') || ' 두 번째 사진이 올바르지 않습니다.');
+    end if;
   end loop;
   if cardinality(missing) > 0 then return jsonb_build_object('ok', false, 'error', array_to_string(missing, ', ') || ' 사진이 비어 있습니다.'); end if;
   perform pg_advisory_xact_lock(hashtext('ws_ec_' || e.eq_id));
@@ -406,7 +411,16 @@ begin
     insert into public.files (kind, file_url, storage_path, mime, file_name, drive_folder, created_by)
     values ('equip_' || k, p_files->k->>'url', p_files->k->>'path', 'image/jpeg', base || '_' || k || '.jpg', folder, me.name)
     returning id into fid;
-    its := its || jsonb_build_array(jsonb_build_object('k', k, 'bad', v_bad, 'memo', v_memo, 'photo', fid));
+    fid2 := null;
+    k2 := k || '_2';
+    if coalesce((s->>'maxPhotos')::int, 1) > 1 and (p_files ? k2) and public.ws_eq_file(p_qr, p_files->k2) then
+      insert into public.files (kind, file_url, storage_path, mime, file_name, drive_folder, created_by)
+      values ('equip_' || k2, p_files->k2->>'url', p_files->k2->>'path', 'image/jpeg', base || '_' || k2 || '.jpg', folder, me.name)
+      returning id into fid2;
+    end if;
+    its := its || jsonb_build_array(
+      case when fid2 is not null then jsonb_build_object('k', k, 'bad', v_bad, 'memo', v_memo, 'photo', fid, 'photo2', fid2)
+           else jsonb_build_object('k', k, 'bad', v_bad, 'memo', v_memo, 'photo', fid) end);
   end loop;
   v_state := case when any_bad then '이상있음' else '이상없음' end;
   if old.check_id is not null then
