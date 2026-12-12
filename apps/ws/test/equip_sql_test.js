@@ -256,6 +256,17 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const cx = await auth('ws_eq_delete', [tk, J([C0.items[1].id]), 'com']);
   ok(cx.ok && cx.count === 1 && cx.items.length === 1, '공용부 삭제 (체크한 것만)');
 
+  // ══ 소화전 4. 소화기 사진 2장 지원 (1장만 찍어도 저장) ══
+  const oh2 = await auth('ws_eq_open', [tk, t3]);
+  ok(oh2.spec[3].k === 'fx' && oh2.spec[3].maxPhotos === 2, '소화전 4. 소화기 항목: maxPhotos=2');
+  const bad2 = await auth('ws_eq_submit', [tk, t3, J({ overwrite: true, items: {} }), J({ ext: F(t3, 'e1'), leak: F(t3, 'e2'), clean: F(t3, 'e3'), fx: F(t3, 'e4'), fx_2: { path: 'equip/' + H2.token + '/' + ymk + '/x.jpg', url: PUB + 'equip/' + H2.token + '/' + ymk + '/x.jpg' } })]);
+  ok(!bad2.ok && /두 번째 사진/.test(bad2.error), '소화기 두 번째 사진: 다른 장비 경로는 거부');
+  const s2p = await auth('ws_eq_submit', [tk, t3, J({ overwrite: true, items: { ext: { bad: false }, leak: { bad: false }, clean: { bad: false }, fx: { bad: false } } }), J({ ext: F(t3, 'f1'), leak: F(t3, 'f2'), clean: F(t3, 'f3'), fx: F(t3, 'f4'), fx_2: F(t3, 'f5') })]);
+  ok(s2p.ok && s2p.state === '이상없음', '소화전 4. 소화기 사진 2장 저장 성공');
+  const d2p = await auth('ws_eq_detail', [tk, s2p.checkId]);
+  ok(d2p.ok && /^https:.*f4\.jpg$/.test(d2p.items[3].photo) && /^https:.*f5\.jpg$/.test(d2p.items[3].photo2) && !d2p.items[0].photo2, '소화전 상세 조회: 소화기 사진 1·2 모두 반환, 다른 항목은 photo2 비어 있음');
+  ok((await one("select count(*)::int n from files where kind = 'equip_fx_2' and file_name like '%_fx_2.jpg'")).n === 1, '소화기 두 번째 사진 파일(equip_fx_2) 기록됨');
+
   console.log(fail ? '\n실패 ' + fail + '개' : '\n소화전·공기호흡기 SQL 시험 통과');
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

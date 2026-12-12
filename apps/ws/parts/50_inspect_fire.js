@@ -305,7 +305,9 @@ async function hydDetail(id) {
     if (!r.ok) { closeDialog(); toast(r.error); return; }
     detSheet(r, r.items.map((i, k) => '<div style="display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3) 0;' + (k ? 'border-top:1px solid var(--line)' : '') + '"><div style="display:flex;align-items:center;justify-content:space-between"><b style="font-size:var(--size-m)">' + h(i.label) + '</b><span class="chip ' + (i.bad ? 'c-bad' : 'c-ok') + '">' + h(i.text) + '</span></div>' +
       (i.memo ? '<div style="font-size:var(--size-m)">' + h(i.memo) + '</div>' : '') +
-      (i.noPhoto ? '' : '<div class="ph43">' + (i.photo ? '<img src="' + h(i.photo) + '" alt="' + h(i.label) + ' 사진">' : '<small>사진 없음</small>') + '</div>') + '</div>').join(''), 'eq', id);
+      (i.noPhoto ? '' : i.photo2
+        ? '<div class="ph2"><div class="ph43"><img src="' + h(i.photo) + '" alt="' + h(i.label) + ' 사진 1"></div><div class="ph43"><img src="' + h(i.photo2) + '" alt="' + h(i.label) + ' 사진 2"></div></div>'
+        : '<div class="ph43">' + (i.photo ? '<img src="' + h(i.photo) + '" alt="' + h(i.label) + ' 사진">' : '<small>사진 없음</small>') + '</div>') + '</div>').join(''), 'eq', id);
   } catch (e) { closeDialog(); }
 }
 /* 현황 화면을 열어 두면 1분마다, 다른 화면에서 돌아오면 바로 다시 읽음 (QR로 입력한 점검이 곧 보임) */

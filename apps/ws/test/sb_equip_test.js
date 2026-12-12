@@ -20,7 +20,7 @@ const FLS = ['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', '7F', '8F', '
 const KN = { hyd: '소화전', com: '공용부 소화기', air: '공기호흡기' };
 const norm = s => String(s || '').replace(/\s+/g, ' ').trim();   // DB 함수 ws_clean 처럼 빈칸 정리
 const SPEC = { com: [{ k: 'gauge', label: '압력계 사진', ok: '촬영 완료', bad: '이상', photoOnly: true, gauge: true, hint: '압력계 사진 찍기' }, { k: 'state', label: '상태', ok: '이상 없음', bad: '이상 있음', noPhoto: true }],
-   hyd: [{ k: 'ext', label: '외관', ok: '정상', bad: '이상', hint: '사진 찍기' }, { k: 'leak', label: '누수 여부', ok: '누수 없음', bad: '누수 있음', hint: '사진 찍기' }, { k: 'clean', label: '청소 상태', ok: '양호', bad: '불량', hint: '사진 찍기' }, { k: 'fx', label: '소화기', ok: '정상', bad: '이상', hint: '소화기 사진 찍기' }],
+   hyd: [{ k: 'ext', label: '외관', ok: '정상', bad: '이상', hint: '사진 찍기' }, { k: 'leak', label: '누수 여부', ok: '누수 없음', bad: '누수 있음', hint: '사진 찍기' }, { k: 'clean', label: '청소 상태', ok: '양호', bad: '불량', hint: '사진 찍기' }, { k: 'fx', label: '소화기', ok: '정상', bad: '이상', maxPhotos: 2, hint: '소화기 사진 찍기' }],
   air: [{ k: 'can', label: '용기', ok: '촬영 완료', bad: '이상', photoOnly: true, hint: '용기 사진 찍기' }, { k: 'mask', label: '면체', ok: '촬영 완료', bad: '이상', photoOnly: true, hint: '면체 사진 찍기' }] };
 const CALLS = [], UPLOADS = [];
 const FE_CK = { '카페-소화기1': 'CK1', '카페-소화기2': 'CK2' };   // 소화기 이번 달 점검 기록 (이름 → 점검번호)
@@ -80,7 +80,9 @@ const RPC = {
   ws_qr_printed: a => { (a.p_kind === 'fe' ? FE : EQ.filter(e => e.kind === a.p_kind)).forEach(e => { if (a.p_ids.indexOf(e.id) !== -1) e.printed = true; }); return a.p_kind === 'fe' ? feList() : list(a.p_kind); },
   ws_eq_status: () => status(),
   ws_eq_detail: a => ({ ok: true, name: '3F 동측 계단 앞 소화전', floor: '3F', kind: 'hyd', kindName: '소화전', ym: YM, state: '이상있음', at: D + ' 10:24:00', late: true, by: '홍길동',
-    items: [{ k: 'ext', label: '외관', bad: false, text: '정상', memo: '', photo: photoUrl('p1') }, { k: 'leak', label: '누수 여부', bad: true, text: '누수 있음', memo: '배관 이음부 물방울', photo: photoUrl('p2') }, { k: 'clean', label: '청소 상태', bad: false, text: '양호', memo: '', photo: photoUrl('p3') }] }),
+    items: a.p_check_id === 'WS-EC-2'
+      ? [{ k: 'ext', label: '외관', bad: false, text: '정상', memo: '', photo: photoUrl('p1') }, { k: 'fx', label: '소화기', bad: false, text: '정상', memo: '', photo: photoUrl('p4'), photo2: photoUrl('p5') }]
+      : [{ k: 'ext', label: '외관', bad: false, text: '정상', memo: '', photo: photoUrl('p1') }, { k: 'leak', label: '누수 여부', bad: true, text: '누수 있음', memo: '배관 이음부 물방울', photo: photoUrl('p2') }, { k: 'clean', label: '청소 상태', bad: false, text: '양호', memo: '', photo: photoUrl('p3') }] }),
   ws_eq_open: a => {
     if (a.p_token !== TK) throw new Error('LOGIN');
     const e = EQ.find(x => x.token === a.p_qr);
@@ -295,6 +297,9 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   const dl = await p.locator('.dialog').innerText();
   await shot(p, 'e_detail');
   ok(/점검자 홍길동/.test(dl) && /누수 있음/.test(dl) && /배관 이음부 물방울/.test(dl) && await p.locator('.dialog img').count() === 3, '14) 항목을 누르면 점검자·항목별 정상/이상·이상 내용·사진 3장');
+  await p.evaluate(() => hydDetail('WS-EC-2')); await p.locator('.dialog .ph2 img').first().waitFor();
+  ok(await p.locator('.dialog .ph2 img').count() === 2 && await p.locator('.dialog img').count() === 3, '14-0) 상세 창: 소화기 사진이 2장이면 .ph2 에 2장 나란히 표시');
+  await p.evaluate(() => hydDetail('WS-EC-1')); await p.locator('.dialog img').first().waitFor();
   // 점검 내용 팝업 (결정 290): PC는 지금 크기 + 아래 [점검 기록 삭제] [닫기]
   let box = await p.locator('.dialog').boundingBox();
   ok(box.width <= 521 && await p.locator('.dialog .df button').allInnerTexts().then(x => x.join() === '점검 기록 삭제,닫기'), '14-1) PC: 팝업 너비 그대로(520) · 아래 [점검 기록 삭제] [닫기] ' + Math.round(box.width));
@@ -349,7 +354,7 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   await p.setViewportSize({ width: 390, height: 844 });
   await p.locator('#send').waitFor();
   const hd = await p.locator('.fp').innerText();
-  ok(/동측 계단 앞-소화전1/.test(hd) && /3F · 이번 달/.test(hd) && /점검자 홍길동/.test(hd) && /로그인한 직원 홍길동 님으로 열렸습니다/.test(hd) && /기한 후 입력/.test(hd) && await p.locator('.seg').count() === 4 && await p.locator('.shot').count() === 4 && /4\. 소화기/.test(hd), '17) 로그인 상태: PIN 없이 열림 · 점검자 = 내 이름 · 기한 후 안내 · 항목 4개(소화기 추가, 결정 392)');
+  ok(/동측 계단 앞-소화전1/.test(hd) && /3F · 이번 달/.test(hd) && /점검자 홍길동/.test(hd) && /로그인한 직원 홍길동 님으로 열렸습니다/.test(hd) && /기한 후 입력/.test(hd) && await p.locator('.seg').count() === 4 && await p.locator('.shot').count() === 5 && await p.locator('#shot_fx .shot').count() === 2 && /4\. 소화기/.test(hd) && /1장만 찍어도 저장/.test(hd), '17) 로그인 상태: PIN 없이 열림 · 점검자 = 내 이름 · 기한 후 안내 · 항목 4개(4. 소화기 사진 칸 2개)');
   ok(await p.locator('#send').isDisabled() && /외관, 누수 여부, 청소 상태, 소화기 사진을 찍어 주세요/.test(await p.locator('#miss').innerText()), '18) 사진 4장이 없으면 [저장하기] 꺼짐 + 빠진 항목 안내');
   const shoot = async k => {
     await p.evaluate(kk => openCamera(kk), k); await p.locator('#shutter').waitFor();
@@ -363,7 +368,16 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   ok(await p.locator('#send').isDisabled() && /청소 상태, 소화기 사진/.test(await p.locator('#miss').innerText()), '20) 2장만 찍으면 아직 꺼짐 (청소 상태·소화기 남음)');
   await shoot('clean'); await shoot('fx');
   await shot(p, 'g_form');
-  ok(await p.locator('#send').isEnabled(), '21) 4장 다 찍으면 [저장하기] 켜짐');
+  ok(await p.locator('#send').isEnabled() && await p.locator('#shot_fx .shot-done').count() === 1 && await p.locator('#shot_fx .shot').count() === 1, '21) 소화기 1장만 찍어도 [저장하기] 켜짐 (두 번째 칸은 선택)');
+  // 두 번째 칸만 찍었을 때도 저장 가능, 2장 모두 찍으면 5장 업로드 확인
+  await p.locator('#shot_fx button:text-is("삭제")').click();
+  ok(await p.locator('#send').isDisabled() && /소화기 사진을 찍어 주세요/.test(await p.locator('#miss').innerText()), '21-1) 소화기 사진 삭제 → [저장하기] 다시 꺼짐');
+  await shoot('fx_2');
+  ok(await p.locator('#send').isEnabled(), '21-2) 소화기 두 번째 칸 1장만 찍어도 [저장하기] 켜짐');
+  await shoot('fx');
+  ok(await p.locator('#shot_fx .shot-done').count() === 2 && await p.locator('#send').isEnabled(), '21-3) 소화기 2장 모두 찍기 가능');
+  await p.locator('#shot_fx .shot-done').nth(1).locator('button:text-is("삭제")').click();
+  ok(await p.locator('#shot_fx .shot-done').count() === 1 && await p.locator('#send').isEnabled(), '21-4) 두 번째 사진 지워도 1장 남아 [저장하기] 유지');
   const u0 = UPLOADS.length;
   await p.click('#send'); await p.locator('text=저장했습니다').waitFor();
   const sub = last('ws_eq_submit').a, ups = UPLOADS.slice(u0);
@@ -373,14 +387,15 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   await shot(p, 'h_done');
   ok(/이상 있음으로 기록/.test(dn) && /점검자 홍길동/.test(dn) && /WS-EC-1/.test(dn) && await p.locator('a.btn:has-text("업무지원 앱으로")').getAttribute('href') === 'app.html', '24) 끝 화면: 이상 있음으로 기록 · 점검자 · 저장 번호 · [업무지원 앱으로]');
 
-  // ── 같은 달 다시 입력(덮어쓰기) ──
+  // ── 같은 달 다시 입력(덮어쓰기) — 소화기 2장 모두 찍어 저장 ──
   await p.reload(); await p.locator('#send').waitFor();
   ok(/이미 있습니다/.test(await p.locator('.main').innerText()), '25) 이번 달 이미 있으면 안내가 뜸');
-  for (const k of ['ext', 'leak', 'clean', 'fx']) await shoot(k);
+  for (const k of ['ext', 'leak', 'clean', 'fx', 'fx_2']) await shoot(k);
   const u1 = UPLOADS.length; await p.click('#send'); await p.locator('.dialog:has-text("이번 달 입력이 이미 있습니다")').waitFor();
   ok(UPLOADS.length === u1, '26) 덮어쓰기 확인창이 먼저 — 사진은 아직 안 올림');
   await p.click('.dialog button:has-text("바꾸기")'); await p.locator('text=저장했습니다').waitFor();
-  ok(last('ws_eq_submit').a.p_d.overwrite === true, '27) 「바꾸기」 → overwrite: true 로 저장');
+  const sub2 = last('ws_eq_submit').a;
+  ok(sub2.p_d.overwrite === true && UPLOADS.length - u1 === 5 && Object.keys(sub2.p_files).sort().join() === 'clean,ext,fx,fx_2,leak', '27) 「바꾸기」 → overwrite: true · 소화기 2장 포함 5장 저장');
 
   // ── 공기호흡기 입력: 용기·면체 사진만 (결정 392) ──
   await p.goto(BASE + 'eq.html?eq=' + T2); await p.locator('#send').waitFor();
