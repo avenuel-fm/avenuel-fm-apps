@@ -241,6 +241,45 @@ async function open(b, opts) {
     return { radioName, savedName, chips };
   });
   ok(r17.radioName === 'B1 공조실' && r17.savedName === 'B1 1번 공조실' && r17.chips.includes('B1 #1 (B1 1번 공조실)'), '17) B1 공조실 자동 이름 및 공조존 드로잉 공조기 조회 ' + JSON.stringify(r17));
+  // 18) 공조기 25대 이상 등록 시 「몇 번 공조기입니까?」 선택창 스크롤 적용 및 저장 버튼 화면 내 표시
+  const r18 = await f.evaluate(() => {
+    const st = currentStores[currentStores.length - 1];
+    openEditModalForStore(st);
+    for (let n = 2; n <= 26; n++) { document.getElementById('hvac-ahu-no').value = String(n); hvacFormAdd(); }
+    saveStoreEdit();
+    openHvacDialog(null, [[{ x: 9500, y: 4300 }, { x: 9700, y: 4300 }, { x: 9700, y: 4500 }]]);
+    const list = document.querySelector('#hvac-dialog .hvac-chip-list');
+    const dlg = document.querySelector('#hvac-dialog .symbol-place-dialog');
+    const okBtn = document.querySelector('#hvac-ok');
+    const cs = list ? getComputedStyle(list) : null;
+    const dlgR = dlg ? dlg.getBoundingClientRect() : null;
+    const okR = okBtn ? okBtn.getBoundingClientRect() : null;
+    return {
+      ov: cs && cs.overflowY,
+      sh: list ? list.scrollHeight : 0,
+      ch: list ? list.clientHeight : 0,
+      okInView: okR ? (okR.bottom <= window.innerHeight && okR.top >= 0) : false,
+      dlgInView: dlgR ? (dlgR.height <= window.innerHeight) : false
+    };
+  });
+  await f.locator('#hvac-dialog .symbol-place-dialog').screenshot({ path: 'C:/Users/Administrator/.gemini/antigravity/brain/2cd198a6-e491-40c8-82cb-cf5dd517e933/hvac_dialog_scroll.png' });
+  await f.evaluate(() => closeHvacDialog());
+  ok(r18.ov === 'auto' && r18.sh > r18.ch && r18.okInView && r18.dlgInView, '18) 공조기 선택창 스크롤·화면 안 표시 ' + JSON.stringify(r18));
+  // 19) 같은 공조기(B1 #2) 면이 2개일 때 일반 보기에서 이름표 1개만 표시 + 면 위에 그려짐(덮임 없음)
+  const r19 = await f.evaluate(() => {
+    const code = FLOORS[currentFloorIdx].code;
+    const list = getFloorZones(code).concat([
+      { id: 'dup_a', category: 'hvac', ahu: 'B1 #2', name: 'B1 #2 공조기', color: '#E5352B', geometry: 'polygon', points: [{ x: 9000, y: 4000 }, { x: 9200, y: 4000 }, { x: 9200, y: 4200 }, { x: 9000, y: 4200 }] },
+      { id: 'dup_b', category: 'hvac', ahu: 'B1 #2', name: 'B1 #2 공조기', color: '#E5352B', geometry: 'polygon', points: [{ x: 9100, y: 4000 }, { x: 9500, y: 4000 }, { x: 9500, y: 4300 }, { x: 9100, y: 4300 }] }
+    ]);
+    saveFloorZones(code, list);
+    zoneFilterState.hvac = true;
+    hvacRender(code);
+    const visLbls = Array.from(document.querySelectorAll('#hvac-zones-layer .hvac-label[data-ahu="B1 #2"]')).filter(e => e.style.display !== 'none');
+    const lastChild = document.querySelector('#hvac-zones-layer')?.lastElementChild?.getAttribute('class');
+    return { visCount: visLbls.length, lastChild };
+  });
+  ok(r19.visCount === 1 && r19.lastChild === 'hvac-labels-layer', '19) 같은 공조기 중복 이름표 1개만 · 면 위에 표시 ' + JSON.stringify(r19));
   ok(!p.errs.length, '7) 화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
   console.log(fail ? `\n${fail}개 실패` : '\n지도 공조존 시험 모두 통과');

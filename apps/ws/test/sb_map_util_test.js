@@ -154,6 +154,35 @@ const draw = (f, pts) => f.evaluate(pts => { drawingZonePoints = pts; finishDraw
   await p.mouse.dblclick(fr.x + L2.x, fr.y + L2.y);
   ok(await ed.count() === 0, '24) 전기 레이어를 잠그면 고치기 안 됨');
   await f.evaluate(() => onLayerLockChange('power', false));
+  // 25~28) 연결선 드래그 모양 변경: 선택 시 핸들 표시 · 가운데 핸들 끌어 새 꼭짓점 추가 · 꼭짓점 이동 · 더블클릭 삭제 (결정 494)
+  await f.evaluate(() => {
+    const line = getFloorUtilityLines('1F').find(l => l.id === 'u6');
+    selectUtilLineForDelete(line, true);
+  });
+  const hCounts = await f.evaluate(() => ({
+    v: document.querySelectorAll('#utility-lines-layer .util-line-item-group[data-id="u6"] .util-vertex-handle').length,
+    m: document.querySelectorAll('#utility-lines-layer .util-line-item-group[data-id="u6"] .util-mid-handle').length
+  }));
+  ok(hCounts.v === 2 && hCounts.m === 1, '25) 연결선 선택 시 꼭짓점(2)·가운데(1) 핸들 표시 ' + JSON.stringify(hCounts));
+  const mBox = await f.locator('#utility-lines-layer .util-line-item-group[data-id="u6"] .util-mid-handle').first().boundingBox();
+  await p.mouse.move(mBox.x + mBox.width / 2, mBox.y + mBox.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(mBox.x + mBox.width / 2, mBox.y + mBox.height / 2 + 50, { steps: 5 });
+  await p.mouse.up();
+  const ptsAfterMid = await f.evaluate(() => getFloorUtilityLines('1F').find(l => l.id === 'u6').points);
+  ok(ptsAfterMid.length === 3 && ptsAfterMid[1].y > ptsAfterMid[0].y + 10, '26) 가운데 핸들 드래그로 새 꼭짓점 추가·꺾기 저장 (' + ptsAfterMid.length + '점)');
+  const vBox = await f.locator('#utility-lines-layer .util-line-item-group[data-id="u6"] .util-vertex-handle[data-idx="1"]').boundingBox();
+  const prevX = ptsAfterMid[1].x;
+  await p.mouse.move(vBox.x + vBox.width / 2, vBox.y + vBox.height / 2);
+  await p.mouse.down();
+  await p.mouse.move(vBox.x + vBox.width / 2 + 40, vBox.y + vBox.height / 2, { steps: 5 });
+  await p.mouse.up();
+  const ptsAfterMove = await f.evaluate(() => getFloorUtilityLines('1F').find(l => l.id === 'u6').points);
+  ok(ptsAfterMove.length === 3 && ptsAfterMove[1].x > prevX + 5, '27) 꼭짓점 핸들 드래그로 위치 변경 저장');
+  const vBox2 = await f.locator('#utility-lines-layer .util-line-item-group[data-id="u6"] .util-vertex-handle[data-idx="1"]').boundingBox();
+  await p.mouse.dblclick(vBox2.x + vBox2.width / 2, vBox2.y + vBox2.height / 2);
+  const ptsAfterDel = await f.evaluate(() => getFloorUtilityLines('1F').find(l => l.id === 'u6').points);
+  ok(ptsAfterDel.length === 2, '28) 중간 꼭짓점 더블클릭으로 삭제 (' + ptsAfterDel.length + '점)');
   ok(!p.errs.length, '13) 화면 오류 없음 ' + p.errs.join('|'));
   await b.close(); srv.close();
   if (fail) { console.log('\n실패 ' + fail + '건'); process.exit(1); }
