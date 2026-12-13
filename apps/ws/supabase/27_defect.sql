@@ -17,6 +17,7 @@ create table if not exists public.dw_defect (
   updated_at timestamptz not null default clock_timestamp(),
   deleted    boolean not null default false
 );
+alter table public.dw_defect add column if not exists removed_keys jsonb not null default '[]'::jsonb;
 create index if not exists dw_defect_day on public.dw_defect (work_day desc, saved_at) where not deleted;
 alter table public.dw_defect enable row level security;   -- 정책 없음 = 표를 직접 못 읽음 (함수로만)
 
@@ -54,8 +55,8 @@ begin
 end $$;
 
 -- 저장 (새로 / 고치기). p_d = { id(고칠 때), day, removed[지운 칸 k], items[{k, n, t, photo:{id}|{file:{url,path}}|null}], signSite, signFm ({id}|{file}|null, 안 보내면 그대로) } — 하자 칸 40개까지
---  · 여러 직원 합치기 (결정 340): id 가 없어도 같은 날 + 같은 매장명(첫 칸 현장명, 뒤 숫자 뺌) 점검서가 있으면 그 점검서에 합침.
---    칸 k 가 같으면 보낸 것으로 바꾸고, 서버에만 있는 칸은 removed 에 없으면 그대로 둠, 새 k 는 뒤에 붙임. (k 를 하나도 안 보내면 옛 방식대로 통째로 바꿈)
+--  · 여러 직원 합치기 (결정 340 · 2순위 10번 보완): id 가 없어도 같은 날 + 정확히 같은 매장명(첫 칸 현장명) 점검서가 있으면 그 점검서에 합침.
+--    칸 k 가 같으면 보낸 것으로 바꾸고, 서버에만 있는 칸은 removed_keys 에 없으면 그대로 둠, 새 k 는 뒤에 붙임(남이 지운 칸 되살아남 방지). (k 를 하나도 안 보내면 옛 방식대로 통째로 바꿈)
 create or replace function public.ws_hj_save(p_token text, p_d jsonb)
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare
@@ -68,8 +69,9 @@ declare
   res jsonb := '[]'::jsonb;
   inc jsonb := '{}'::jsonb;   -- 보낸 칸: k → 정리한 칸 (빈 칸은 null)
   rmv jsonb := case when jsonb_typeof(p_d->'removed') = 'array' then p_d->'removed' else '[]'::jsonb end;
+  all_rmv jsonb := '[]'::jsonb;
   use_k boolean := exists (select 1 from jsonb_array_elements(src) e where coalesce(e->>'k', '') <> '');
-  store text := regexp_replace(btrim(coalesce((select e->>'n' from jsonb_array_elements(src) e limit 1), '')), '\s*\d+$', '');
+  store text := btrim(coalesce((select e->>'n' from jsonb_array_elements(src) e limit 1), ''));
   ek text; it jsonb;
   rec record;
   ph jsonb; nm text; tx text; pid uuid; sa uuid; sf uuid;
@@ -83,16 +85,28 @@ begin
     return jsonb_build_object('ok', false, 'error', '하자내용을 입력해 주세요.');
   end if;
   perform pg_advisory_xact_lock(hashtext('ws_hj'));
-  if v_id is null and use_k and store <> '' then   -- 다른 직원이 먼저 만든 같은 날·같은 매장 점검서
-    select hj_id into v_id from public.dw_defect where not deleted and work_day = d and regexp_replace(btrim(coalesce(items->0->>'n', '')), '\s*\d+$', '') = store order by saved_at limit 1;
+  if v_id is null and use_k and store <> '' then   -- 다른 직원이 먼저 만든 같은 날·정확히 같은 매장 점검서
+    select hj_id into v_id from public.dw_defect where not deleted and work_day = d and btrim(coalesce(items->0->>'n', '')) = store order by saved_at limit 1;
   end if;
   if v_id is not null then
     select * into r from public.dw_defect where hj_id = v_id and not deleted;
     if r.hj_id is null then return jsonb_build_object('ok', false, 'error', '하자점검서를 찾지 못했습니다. 새로고침해 주세요.'); end if;
     old_ids := array(select nullif(e->>'p', '')::uuid from jsonb_array_elements(r.items) e);
+    select coalesce(jsonb_agg(val), '[]'::jsonb) into all_rmv from (
+      select val from (
+        select value as val, ord from jsonb_array_elements_text(coalesce(r.removed_keys, '[]'::jsonb)) with ordinality u(value, ord)
+        union all
+        select value as val, 1000000 + ord from jsonb_array_elements_text(rmv) with ordinality v(value, ord)
+      ) z
+      where coalesce(val, '') <> ''
+      group by val
+      order by max(ord) desc
+      limit 200
+    ) q;
   else
     r.hj_id := public.ws_next_id('HJ', array(select hj_id from public.dw_defect));
     old_ids := '{}'::uuid[];
+    all_rmv := rmv;
   end if;
   base := d || '_하자점검';
   folder := '점검/하자점검/' || to_char(d, 'YYYY') || '/' || to_char(d, 'YYYY-MM');
@@ -110,15 +124,15 @@ begin
     if not use_k then if it <> 'null'::jsonb then res := res || jsonb_build_array(it); end if; continue; end if;
     inc := inc || jsonb_build_object(ek, it);
   end loop;
-  if use_k then   -- 서버 순서대로: 보낸 칸은 바꾸고, 지운 칸은 빼고, 남의 칸은 그대로 → 새 칸은 뒤에
+  if use_k then   -- 서버 순서대로: 보낸 칸은 바꾸고, 지운 칸은 빼고, 남의 칸은 그대로 → 새 칸(이미 삭제된 k 제외)은 뒤에
     for rec in select e, coalesce(e->>'k', 'L' || o) k from jsonb_array_elements(r.items) with ordinality u(e, o) order by o loop
       if inc ? rec.k then
-        if inc->rec.k <> 'null'::jsonb then res := res || jsonb_build_array(inc->rec.k); end if;
+        if inc->rec.k <> 'null'::jsonb and not (all_rmv ? rec.k) then res := res || jsonb_build_array(inc->rec.k); end if;
         inc := inc - rec.k;
-      elsif not rmv ? rec.k then res := res || jsonb_build_array(rec.e || jsonb_build_object('k', rec.k)); end if;
+      elsif not (all_rmv ? rec.k) then res := res || jsonb_build_array(rec.e || jsonb_build_object('k', rec.k)); end if;
     end loop;
     for rec in select coalesce(nullif(x->>'k', ''), 'x' || o) k from jsonb_array_elements(src) with ordinality u(x, o) order by o loop
-      if inc ? rec.k and inc->rec.k <> 'null'::jsonb then res := res || jsonb_build_array(inc->rec.k); end if;
+      if inc ? rec.k and inc->rec.k <> 'null'::jsonb and not (all_rmv ? rec.k) then res := res || jsonb_build_array(inc->rec.k); end if;
       inc := inc - rec.k;
     end loop;
     if jsonb_array_length(res) > 40 then return jsonb_build_object('ok', false, 'error', '하자 칸은 40개까지 넣을 수 있습니다.'); end if;
@@ -139,10 +153,10 @@ begin
     end if;
   end if;
   if v_id is null then
-    insert into public.dw_defect (hj_id, work_day, due_day, items, sign_site, sign_fm, saved_by)
-    values (r.hj_id, d, d + 10, res, sa, sf, me.name) returning * into r;
+    insert into public.dw_defect (hj_id, work_day, due_day, items, removed_keys, sign_site, sign_fm, saved_by)
+    values (r.hj_id, d, d + 10, res, all_rmv, sa, sf, me.name) returning * into r;
   else
-    update public.dw_defect set work_day = d, due_day = d + 10, items = res, sign_site = sa, sign_fm = sf, updated_at = clock_timestamp()
+    update public.dw_defect set work_day = d, due_day = d + 10, items = res, removed_keys = all_rmv, sign_site = sa, sign_fm = sf, updated_at = clock_timestamp()
      where hj_id = v_id returning * into r;
   end if;
   perform public.ws_log(me.name, case when v_id is null then '하자점검 저장' else '하자점검 수정' end, r.hj_id, d || ' · ' || jsonb_array_length(res) || '건');

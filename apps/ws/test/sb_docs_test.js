@@ -937,6 +937,13 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.locator('.dfc').nth(3).locator('textarea').fill('도어 고장'); await p.click('#dfBar .btn.pri'); await p.waitForFunction(() => !S.df.busy && !S.df.f.id);
   const hsv = last('ws_hj_save').a.p_d;
   ok(hsv.id === 'WS-HJ-9' && hsv.items.map(x => x.n).join('|') === '국밥집|국밥집 2|국밥집 5|국밥집 3|국밥집 4' && hsv.items.every(x => x.k), 'H27) 저장 직전에도 합침 → 남이 그사이 넣은 칸도 지우지 않음 ' + hsv.items.map(x => x.n).join('|'));
+  // 끝 숫자만 다른 'B1'과 'B2'는 합쳐지지 않음 + 남이 지운 칸 되살아남 방지
+  HJ.push({ id: 'WS-HJ-B1', day: hday, due: hday, items: [{ k: 'b1k', n: 'B1', t: '누수', photo: null }], signSite: null, signFm: null, by: '남', at: '' });
+  await p.evaluate(() => dfLoad()); await p.waitForFunction(() => S.df.list.some(x => x.id === 'WS-HJ-B1'));
+  await p.locator('.dfc').first().locator('input.inp').fill('B2');
+  const b2Mate = await p.evaluate(() => dfFindMate());
+  ok(b2Mate === null, 'H27-1) 끝 숫자만 다른 B1과 B2는 같은 점검서로 합치지 않음');
+  HJ.splice(HJ.findIndex(x => x.id === 'WS-HJ-B1'), 1);
   HJ.splice(HJ.findIndex(x => x.id === 'WS-HJ-9'), 1); await p.evaluate(() => dfLoad()); await p.waitForFunction(() => S.df.list.length === 1);
   // 개선 1~3 검증 (목록 상태 배지·새 점검서 쓰기·작성일·최근 매장 칩·동료 점검서 안내·PDF 작성자/사진 생략/쪽 나눔)
   const hrowTx = await p.locator('.dfrow').first().innerText();
