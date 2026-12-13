@@ -606,6 +606,9 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(ah.ok && /a1\.pdf$/.test(ah.rec.pdf.url) && (await one("select file_name, drive_folder from files where kind = 'ahu_pdf'")).file_name === D + '_공조기환기온도.pdf', '공조기 PDF 저장 · 파일 이름');
   await q("update daily_log set humidity = 45 where log_date = $1", [D]);
   ok((await call('ws_ahu_get', [tk, D])).wx.humidity === 45, '공조기: 종합업무일지 습도 칸을 읽음');
+  await db.exec(SQL('36_weather_humidity.sql')); await db.exec(SQL('36_weather_humidity.sql'));
+  await q("select ws_log_weather($1::date, $2::jsonb)", [D, J({ '습도': '60' })]); await q("select ws_log_weather($1::date, $2::jsonb)", [D, J({})]);
+  ok((await call('ws_ahu_get', [tk, D])).wx.humidity === 60, '공조기: 새로 읽은 습도로 바뀜 · 못 읽으면 남김 (36)');
   {   // 서명란: 소장 > 부소장, 기계·건축 파트장 > 냉동장, 그날 서명한 사람만 (사용자 11-19)
     const X = '2026-10-05', sf = (await one('select sign_file_id::text f from signs where sign_file_id is not null limit 1')).f;
     const sg = async () => (await call('ws_ahu_get', [tk, X])).signs;
