@@ -1715,6 +1715,7 @@ function renderSet() {
     '<div class="card">' + r.staff.map(x => '<div class="strow"><span class="fname"><b>' + h(x.name) + '</b><small>' + h(x.part) + ' · ' + h(x.role) + ' · ' + h(x.staff_id) + '</small></span>' +
       '<button class="btn sm" onclick="staffDlg(\'' + x.staff_id + '\')">편집</button><button class="btn sm" onclick="staffPinDlg(\'' + x.staff_id + '\')">PIN 변경</button>' +
       (x.staff_id === S.user.staff_id ? '' : '<button class="btn sm warn" onclick="staffDel(\'' + x.staff_id + '\')">삭제</button>') + '</div>').join('') + '</div>' +
+    (window.WS_OFFLINE ? '<h3 class="sth" style="margin-top:var(--sp-2)">저장 대기</h3><div class="card strow"><span class="fname"><b>전송 안 된 입력 ' + WS_OFFLINE.count() + '건</b><small>신호가 없을 때 이 기기에 쌓인 입력</small></span><button class="btn sm" onclick="WS_OFFLINE.open()">목록 보기</button></div>' : '') +
     (window.WS_API && S.device ? '<h3 class="sth" style="margin-top:var(--sp-2)">이 기기</h3><div class="card strow"><span class="fname"><b>등록된 계정</b><small>' + h(S.device.email) + (S.device.at ? ' · ' + Number(S.device.at.slice(5, 7)) + '월 ' + Number(S.device.at.slice(8, 10)) + '일 등록' : '') + '</small></span>' +
       '<button class="btn sm warn" onclick="deviceOff()">기기 등록 풀기</button></div><small class="devnote">풀면 이 기기에서는 다시 기기 등록을 해야 합니다. 잃어버리거나 바꾼 기기는 관리자에게 알려 주세요.</small>' : '') + '</div>';
 }
@@ -5520,7 +5521,8 @@ async function csOpen(date, id, round, same) {
   S.ck = null; go('csck', !same);
   const r = await call('csGet', date, id, round);
   if (!r.ok) { toast(r.error); go('cs'); return; }
-  S.ck = Object.assign(r, { ver: 0, dirty: false, saving: null, err: false, pdfBusy: false });
+  S.ck = Object.assign(r, { ver: 0, dirty: false, saving: null, err: false, pdfBusy: false, queued: false });
+  csOverlay(S.ck);
   if (S.view === 'csck') render();
 }
 // 회차 칸: 저장한 회차와 그다음 회차만 누를 수 있음 (오후점검 → 퇴실점검)
@@ -5542,6 +5544,7 @@ function csStateHtml() {
   if (k.saving) return '<span class="csst">저장 중…</span>';
   if (k.err) return '<span class="csst err">● 저장 못 함</span> <button class="btn sm" onclick="csDirty(true)">다시 저장</button>';
   if (k.dirty) return '<span class="csst dirty">● 곧 자동 저장</span>';
+  if (k.queued) return '<span class="csst dirty">● 이 기기에 저장 · 전송 대기</span>';
   return k.check ? '<span class="csst ok">● 저장됨 ' + h(String(k.check.saved).slice(11, 16)) + '</span>' : '<span class="csst">아직 저장 전</span>';
 }
 function renderCsCk() {
@@ -5589,6 +5592,20 @@ function csExtraAdd() {
 }
 function csExtraDel(i) { if (!confirm('「' + S.ck.items[i].t + '」 항목을 지울까요?')) return; S.ck.items.splice(i, 1); csDirty(); render(); }
 let CS_T = null;
+/* 신호가 없어 쌓아 둔 회차를 다시 열면 서버 것 위에 쌓아 둔 내용을 얹음 (안 그러면 옛 화면을 고쳐 저장해 대기분이 사라짐) */
+function csKey(k) { return k.date + '|' + k.site.id + '|' + k.round; }
+function csOverlay(k) {
+  const j = window.WS_OFFLINE && WS_OFFLINE.list().find(x => x.kind === 'cs' && x.key === csKey(k));
+  if (!j) return;
+  const src = {};
+  k.items.forEach(x => x.photos.forEach(p => { src[p.id] = p.src; }));
+  k.items = j.args.list.map(x => Object.assign({}, x, { photos: x.photos.map(p => ({ id: p.id || '', at: p.at || '', src: p.data || src[p.id] || '' })) }));
+  k.queued = true;
+}
+if (window.WS_OFFLINE) WS_OFFLINE.on(list => {   // 쌓인 것이 보내졌으면 화면을 서버 것으로 다시 받음
+  const k = S.ck;
+  if (k && k.queued && !k.dirty && !k.saving && S.view === 'csck' && !list.some(j => j.kind === 'cs' && j.key === csKey(k))) { k.queued = false; csOpen(k.date, k.site.id, k.round, true); }
+});
 function csDirty(now) { const k = S.ck; k.ver++; k.dirty = true; k.err = false; csStRefresh(); clearTimeout(CS_T); CS_T = setTimeout(csFlush, now ? 0 : 1500); }
 function csStRefresh() { const e = $('csSt'); if (e && S.ck) e.innerHTML = csStateHtml(); const b = $('csSlot'); if (b && S.ck) b.innerHTML = csSlotHtml(S.ck); }
 // [점검 끝] = 저장 + PDF, 끝나면 [PDF 보기], 고치면 다시 [점검 끝] (결정 176)
@@ -5605,8 +5622,10 @@ function csFlush() {
   clearTimeout(CS_T);
   const ver = k.ver, sent = k.items.map(x => x.photos.slice());
   const body = k.items.map(x => ({ t: x.t, d: x.d, st: x.st, memo: x.memo, extra: !!x.extra, photos: x.photos.map(p => ({ id: p.id, at: p.at, data: p.id ? '' : p.src })) }));
-  k.saving = call('csSave', k.date, k.site.id, body, k.round).then(r => {
+  k.saving = call('csSave', k.date, k.site.id, body, k.round, k.check ? k.check.saved : '').then(r => {
     if (!r.ok) { k.err = true; toast(r.error); return false; }
+    if (r.queued) { if (!k.queued) toast(OFFMSG); k.queued = true; if (k.ver === ver) k.dirty = false; return true; }
+    k.queued = false;
     r.items.forEach((ids, i) => ids.forEach((id, j) => { if (sent[i] && sent[i][j]) sent[i][j].id = id; }));
     k.check = r.check; k.rounds = r.rounds; if (k.ver === ver) k.dirty = false;
     toast('자동 저장했습니다');
@@ -5635,7 +5654,9 @@ async function csPdf() {
   if (!k.check) k.dirty = true;   // 한 번도 저장 안 했으면 먼저 저장 (점검자·시각이 찍힘)
   k.pdfBusy = true; render();
   try {
-    if (!(await csFlush()) || !k.check) throw new Error('저장하지 못했습니다');
+    const saved = await csFlush();
+    if (k.queued) throw new Error('아직 전송되지 않았습니다. 신호가 잡혀 전송된 뒤에 눌러 주세요');
+    if (!saved || !k.check) throw new Error('저장하지 못했습니다');
     await loadH2p();
     // 현장·하루 1개: 저장한 회차를 오전 → 오후 → 작업종료 순으로 (지금 회차는 화면 것, 나머지는 불러옴)
     const secs = [];
