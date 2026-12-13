@@ -1,6 +1,10 @@
 node_modules/
 *.log
 apps/*/test/shot_*.png
+apps/ws/shot_*.png
+apps/ws/lb_*.png
+apps/ws/test/lb_*.png
+fm/thermal/test_*.atr
 .DS_Store
 Thumbs.db
 

@@ -2,12 +2,12 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const QRLIB = fs.readFileSync(require.resolve('qrcodejs2/qrcode.min.js'), 'utf8');
 (async () => {
-  await (await fetch('http://localhost:8123/seed')).json();
+  await (await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed')).json();
   const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
   await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ contentType: 'application/javascript', body: QRLIB }));
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
   const p = await c.newPage(); const errs=[]; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('http://localhost:8123/index');
+  await p.goto('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/index');
   await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
   await p.selectOption('#loginStaff', 'S001');
   for (const k of '1234') await p.click(`.key:text-is("${k}")`);

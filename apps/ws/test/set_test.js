@@ -5,7 +5,7 @@ const QRLIB = fs.readFileSync(require.resolve('qrcodejs2/qrcode.min.js'), 'utf8'
 const GU = 'https://n-test-0lu-script.googleusercontent.com';
 const fmFile = require('./fm_serve.js');
 (async () => {
-  await fetch('http://localhost:8123/seed');
+  await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed');
   const b = await chromium.launch();
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
@@ -14,7 +14,7 @@ const fmFile = require('./fm_serve.js');
     r.fulfill({ status: 200, contentType: o.type, body: o.body }); });
   await c.route(GU + '/**', async r => { const u = new URL(r.request().url());
     const target = u.pathname.startsWith('/macros/') ? '/index?exec=' + encodeURIComponent('https://avenuel-fm.github.io/fm/ws/') : u.pathname + u.search;
-    r.fulfill({ response: await r.fetch({ url: 'http://localhost:8123' + target }) }); });
+    r.fulfill({ response: await r.fetch({ url: 'http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '' + target }) }); });
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   p.on('dialog', d => d.accept());
   const fr = () => p.frameLocator('iframe');

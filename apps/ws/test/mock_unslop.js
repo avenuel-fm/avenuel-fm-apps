@@ -48,7 +48,7 @@ async function polish(fr) {
 }
 
 (async () => {
-  await fetch('http://localhost:8123/seed');
+  await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed');
   const b = await chromium.launch();
   const c = await b.newContext({ viewport: { width: 390, height: 760 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
@@ -57,7 +57,7 @@ async function polish(fr) {
     r.fulfill({ status: 200, contentType: o.type, body: o.body }); });
   await c.route(GU + '/**', async r => { const u = new URL(r.request().url());
     const target = u.pathname.startsWith('/macros/') ? '/index?exec=' + encodeURIComponent('https://avenuel-fm.github.io/fm/ws/') : u.pathname + u.search;
-    r.fulfill({ response: await r.fetch({ url: 'http://localhost:8123' + target }) }); });
+    r.fulfill({ response: await r.fetch({ url: 'http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '' + target }) }); });
   const p = await c.newPage();
   const fr = () => p.frameLocator('iframe');
   const inner = () => p.frames().find(f => f.url().startsWith(GU));
