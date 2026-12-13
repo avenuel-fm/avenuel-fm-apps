@@ -348,11 +348,11 @@ begin
       where m.ym >= first_ym) q));
 end $$;
 
--- 화면이 올린 사진 확인: 'equip/{QR}/YYYY-MM/{무작위}.jpg' + 우리 버킷 공개 주소
+-- 화면이 올린 사진 확인: 'equip/{QR}/YYYY-MM/{무작위}.jpg' + 우리 버킷 공개 주소 (앞부분 도메인 포함)
 create or replace function public.ws_eq_file(p_qr text, p_file jsonb)
-returns boolean language sql immutable set search_path = public as $$
+returns boolean language sql stable security definer set search_path = public as $$
   select coalesce(p_file->>'path', '') ~ ('^equip/' || p_qr || '/\d{4}-\d{2}/[a-z0-9]+\.jpg$')
-     and coalesce(p_file->>'url', '') like '%/object/public/ws-files/' || (p_file->>'path');
+     and public.ws_is_storage_url(p_file->>'url', p_file->>'path');
 $$;
 
 create or replace function public.ws_eq_submit(p_token text, p_qr text, p_d jsonb, p_files jsonb)
@@ -428,6 +428,7 @@ begin
     update public.fire_equip_checks set state = v_state, kind = e.kind, floor = e.floor, eq_name = e.name, items = its, checker = me.name,
       entered_at = at, late = v_late, overwrite_count = overwrite_count + 1 where check_id = cid;
   else
+    perform pg_advisory_xact_lock(hashtext('ws_ec_seq_' || to_char(now_k, 'YYYYMMDD')));
     select coalesce(max(substring(check_id from '-(\d+)$')::int), 0) into seq from public.fire_equip_checks where check_id like 'WS-EC-' || to_char(now_k, 'YYYYMMDD') || '-%';
     cid := 'WS-EC-' || to_char(now_k, 'YYYYMMDD') || '-' || lpad((seq + 1)::text, 3, '0');
     insert into public.fire_equip_checks (check_id, ym, eq_id, kind, floor, eq_name, state, items, checker, entered_at, late)

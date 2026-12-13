@@ -4,6 +4,7 @@ const { spawn, spawnSync } = require('child_process');
 const path = require('path');
 const T = __dirname;
 const UI = ['sign_test.js', 'login_test.js', 'status_test.js', 'label_test.js', 'cam_test.js', 'torch_test.js', 'nw_test.js', 'tbm_test.js', 'att_test.js', 'eh_test.js', 'theme_test.js', 'cs_test.js', 'thermal_launch_test.js', 'cad_test.js', 'set_test.js', 'log_test.js'];
+const SQL_SB = ['sql_test.js', 'equip_sql_test.js', 'offline_sql_test.js', 'archive_test.js', 'sb_login_test.js', 'sb_docs_test.js', 'sb_equip_test.js', 'sb_climate_test.js', 'sb_spec_test.js'];
 let fail = 0;
 // 바로가기 페이지(저장소 fm/ 그대로, fm_serve.js) — http://localhost:8124 (카메라·손전등 시험용)
 const http = require('http');
@@ -37,6 +38,14 @@ function runNode(file) {   // 따로 띄워 돌림 (그동안 위의 바로가�
     await runNode(f);
     srv.kill();
     await new Promise(ok => setTimeout(ok, 300));
+  }
+  // 3) 운영 경로(Supabase SQL · sb_* 화면) 시험 (2순위 7번)
+  spawnSync('python', [path.join(T, '..', 'tools', 'build_fm.py')], { cwd: path.join(T, '..') });
+  for (const f of SQL_SB) await runNode(f);
+  // 시험 중 생긴 임시 캡처(shot_*.png) 정리
+  const fs = require('fs');
+  for (const dir of [T, path.join(T, '..')]) {
+    try { for (const x of fs.readdirSync(dir)) if (/^shot_.*\.png$/.test(x)) fs.unlinkSync(path.join(dir, x)); } catch (e) {}
   }
   console.log(fail ? '\n실패 ' + fail + '개' : '\n모두 통과');
   process.exit(fail ? 1 : 0);

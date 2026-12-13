@@ -10,7 +10,7 @@ const QRLIB = fs.readFileSync(require.resolve('qrcodejs2/qrcode.min.js'), 'utf8'
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   let signLen = 0;
   p.on('request', r => { if (r.url().endsWith('/run')) { const d = r.postData() || ''; const m = /data:image\/png;base64,[A-Za-z0-9+/=]+/.exec(d); if (m) signLen = m[0].length; } });
-  const pin = async s => { for (const k of s) await p.click(`.key:text-is("${k}")`); };
+  const pin = async s => { const sid = s === '5678' ? 'S002' : 'S001'; await p.locator(`#loginStaff option[value="${sid}"]`).waitFor({ state: 'attached' }); await p.selectOption('#loginStaff', sid); for (const k of s) await p.click(`.key:text-is("${k}")`); };
   const draw = async (pts) => { const bb = await p.locator('#spad canvas.i').boundingBox(); await p.mouse.move(bb.x + pts[0][0] * bb.width, bb.y + pts[0][1] * bb.height); await p.mouse.down(); for (const q of pts.slice(1)) await p.mouse.move(bb.x + q[0] * bb.width, bb.y + q[1] * bb.height, { steps: 4 }); await p.mouse.up(); };
   await p.goto('http://localhost:8123/index');
   await pin('5678');
