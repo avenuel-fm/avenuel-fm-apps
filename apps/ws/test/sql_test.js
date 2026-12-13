@@ -1036,15 +1036,22 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok((await call('ws_admin_set_menu', [tk, ['inspect.defect']])).ok && /사용 중지/.test(await callErr('ws_hj_list', ['emp', '', '', ''])) && (await call('ws_hj_list', [tk, '', '', ''])).ok, '하자점검: 메뉴를 끄면 직원은 서버에서도 막힘 · 소장은 엶');
   await call('ws_admin_set_menu', [tk, []]);
   ok((await call('ws_hj_delete', [tk, hj.item.id])).ok && (await call('ws_hj_list', [tk, '', '', ''])).list.length === 0 && (await call('ws_hj_delete', [tk, hj.item.id])).ok === false, '하자점검: 지움 (숨김) · 또 지우면 안내');
-  // 여러 직원 합치기 (결정 340): 같은 날 + 같은 매장명이면 한 점검서 · 칸 번호 k 로 합침
+  // 여러 직원 합치기 (결정 340 · 2순위 10번): 같은 날 + 정확히 같은 매장명만 합침 · 지운 칸 되살아남 방지
+  await db.exec(SQL('35_defect_merge.sql')); await db.exec(SQL('35_defect_merge.sql'));
+  ok(true, '35_defect_merge.sql 두 번 실행해도 오류 없음');
   const mA = await call('ws_hj_save', [tk, J({ items: [{ k: 'a1', n: '국밥집', t: '문 틀어짐' }, { k: 'a2', n: '국밥집 2', t: '타일 깨짐' }] })]);
-  const mB = await call('ws_hj_save', [tk, J({ day: mA.item.day, items: [{ k: 'b1', n: '국밥집 3', t: '조명 고장' }] })]);
-  ok(mA.ok && mB.ok && mB.item.id === mA.item.id && mB.item.items.map(x => x.k + ':' + x.n).join('|') === 'a1:국밥집|a2:국밥집 2|b1:국밥집 3', '하자점검 합치기: 다른 직원이 id 없이 저장해도 같은 날·같은 매장 점검서에 칸이 붙음 (남의 칸 안 지움)');
+  const mB = await call('ws_hj_save', [tk, J({ day: mA.item.day, items: [{ k: 'b1', n: '국밥집', t: '조명 고장' }] })]);
+  ok(mA.ok && mB.ok && mB.item.id === mA.item.id && mB.item.items.map(x => x.k + ':' + x.n).join('|') === 'a1:국밥집|a2:국밥집 2|b1:국밥집', '하자점검 합치기: 다른 직원이 id 없이 저장해도 같은 날·정확히 같은 매장 점검서에 칸이 붙음');
   const mC = await call('ws_hj_save', [tk, J({ id: mA.item.id, day: mA.item.day, removed: ['a2'], items: [{ k: 'a1', n: '국밥집', t: '문 틀어짐(수정)' }] })]);
   ok(mC.ok && mC.item.items.map(x => x.k + ':' + x.t).join('|') === 'a1:문 틀어짐(수정)|b1:조명 고장', '하자점검 합치기: 내가 고친 칸은 바뀌고 · 지운 칸만 빠지고 · 남의 칸(b1)은 그대로');
+  const mRevive = await call('ws_hj_save', [tk, J({ id: mA.item.id, day: mA.item.day, items: [{ k: 'a2', n: '국밥집 2', t: '타일 깨짐' }, { k: 'b2', n: '국밥집', t: '새 하자' }] })]);
+  ok(mRevive.ok && mRevive.item.items.map(x => x.k).join('|') === 'a1|b1|b2', '하자점검 합치기: 남이 지운 칸(a2)은 옛 목록으로 다시 저장해도 되살아나지 않음');
+  const mB1 = await call('ws_hj_save', [tk, J({ day: mA.item.day, items: [{ k: 'f1', n: 'B1', t: '누수' }] })]);
+  const mB2 = await call('ws_hj_save', [tk, J({ day: mA.item.day, items: [{ k: 'f2', n: 'B2', t: '균열' }] })]);
+  ok(mB1.ok && mB2.ok && mB1.item.id !== mB2.item.id, '하자점검 합치기: 끝 숫자만 다른 B1과 B2는 합치지 않고 따로 저장');
   const mD = await call('ws_hj_save', [tk, J({ day: mA.item.day, items: [{ k: 'c1', n: '냉면집', t: 'x' }] })]);
   ok(mD.ok && mD.item.id !== mA.item.id && (await call('ws_hj_save', [tk, J({ items: Array.from({ length: 39 }, (_, j) => ({ k: 'z' + j, n: '국밥집', t: 'x' })) })])).ok === false, '하자점검 합치기: 다른 매장은 따로 · 합쳐서 40칸 넘으면 거부');
-  await call('ws_hj_delete', [tk, mA.item.id]); await call('ws_hj_delete', [tk, mD.item.id]);
+  await call('ws_hj_delete', [tk, mA.item.id]); await call('ws_hj_delete', [tk, mB1.item.id]); await call('ws_hj_delete', [tk, mB2.item.id]); await call('ws_hj_delete', [tk, mD.item.id]);
   // ══ POPUP 배치기간 (30_fe_popup.sql, 결정 418) ══
   await db.exec(SQL('30_fe_popup.sql')); await db.exec(SQL('30_fe_popup.sql'));
   const day = n => new Date(Date.now() + 9 * 3600000 + n * 86400000).toISOString().slice(0, 10);
