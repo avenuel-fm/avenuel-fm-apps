@@ -22,6 +22,8 @@ const QRLIB = fs.readFileSync(require.resolve('qrcodejs2/qrcode.min.js'), 'utf8'
   const boxes = p.locator('.fe input[type=checkbox]'); const n = await boxes.count();
   for (let i = 0; i < n; i++) await boxes.nth(i).check();
   if (n !== 5) console.log('FAIL 고를 소화기가 5대가 아님:', n);
+  await p.evaluate(() => loadQr());   // 목록을 다시 불러와도 직접 고른 것은 남음
+  if (await p.locator('.fe input:checked').count() !== 5) console.log('FAIL 다시 불러오니 선택이 풀림');
   await p.evaluate(() => { window.print = () => { window.__printed = true; }; });
   await p.click('button:has-text("출력")'); await p.waitForSelector('text=라벨 미리보기');
   await p.screenshot({ path: 'shot_preview.png' });

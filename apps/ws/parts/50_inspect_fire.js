@@ -340,12 +340,13 @@ const QR_KIND = { fe: '소화기', com: '공용부 소화기', hyd: '소화전',
 const COM_FLOORS = ['B4', 'B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F'];   // 공용부 소화기 층 (결정 458)
 const qrUnit = k => (k === 'fe' || k === 'com') ? '대' : '개';
 const KSEP = '<';   // 열림·선택 키 구분 글자 (위치 이름에는 < > 가 못 들어감)
-async function openQr() { S.qrKind = 'fe'; S.qr = null; S.qrOpen = {}; S.qrSc = {}; S.q = ''; go('qr'); await loadQr(); }
+async function openQr() { S.qrKind = 'fe'; S.qr = null; S.qrOpen = {}; S.qrSc = {}; S.q = ''; S.sel = {}; go('qr'); await loadQr(); }
 async function loadQr() {
   const k = S.qrKind || 'fe';
   const r = k === 'fe' ? await call('feList') : await call('eqList', k);
   if ((S.qrKind || 'fe') !== k) return;   // 그 사이 다른 탭을 눌렀으면 이 답은 버림
-  S.qr = r; S.sel = {};
+  // 불러오는 동안 직접 고른 것은 남김 (없어진 번호는 뺌)
+  const old = S.sel || {}; S.qr = r; S.sel = {}; r.items.forEach(i => { if (old[i.id]) S.sel[i.id] = true; });
   // 방금 등록한 것: 층·위치를 펼치고 미리 골라 둠 (바로 [출력])
   const nw = S.qrNew; S.qrNew = null;
   if (nw && nw.length) r.items.forEach(i => { if (nw.indexOf(i.name) !== -1) { S.sel[i.id] = true; S.qrOpen[[k, i.floor].join(KSEP)] = true; S.qrOpen[[k, i.floor, i.store].join(KSEP)] = true; } });
@@ -468,7 +469,7 @@ async function doStoreAdd() {
   try {
     const r = com ? await call('eqAdd', d) : await call(fl === 'POPUP' ? 'fePopupAdd' : 'feAdd', d);
     if (!r.ok) { msg.textContent = r.error; $('sBtn').disabled = false; return; }
-    closeDialog(); toast(r.added.join(', ') + ' 등록'); S.qrNew = r.added; loadQr();
+    closeDialog(); toast(r.added.join(', ') + ' 등록'); S.qrNew = r.added; S.sel = {}; loadQr();
   } catch (e) { $('sBtn').disabled = false; }
 }
 function storeDelDlg(fl) {
@@ -588,7 +589,7 @@ async function qrMore(key) {
   try {
     const r = k === 'fe' ? await call('feAdd', { floor, store: place, count: 1 }) : await call('eqAdd', { kind: k, floor, place, count: 1 });
     if (!r.ok) { toast(r.error); return; }
-    toast(r.added.join(', ') + ' 등록'); S.qrNew = r.added; loadQr();
+    toast(r.added.join(', ') + ' 등록'); S.qrNew = r.added; S.sel = {}; loadQr();
   } catch (e) { /* call()이 알림을 띄움 */ }
 }
 function qrRenameDlg(key) {
