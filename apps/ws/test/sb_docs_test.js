@@ -574,7 +574,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.locator('.rwadd input[type=file]').nth(1).setInputFiles(path.join(__dirname, 'gauge.jpg'));
   ok(await called('ws_rw_add', nr), 'R2) 사진을 고르면 바로 저장');
   const ra = last('ws_rw_add').a, ru = UPLOADS.slice(nu);
-  ok(ru.length === 1 && /^risk_photo\/\d{4}-\d{2}\/[a-z0-9]+\.jpg$/.test(ru[0].p) && ra.p_file.path === ru[0].p && ra.p_co === 'OO인테리어' && ra.p_floor === '3F' && /^[0-9a-f]{24}$/.test(ra.p_cid) && /^\d{4}-\d{2}-\d{2}$/.test(ra.p_day) && !('data' in ra),
+  ok(ru.length === 1 && /^risk_photo\/\d{4}-\d{2}\/[a-z0-9]+\.jpg$/.test(ru[0].p) && ra.p_file.path === ru[0].p && ra.p_co === 'OO인테리어' && ra.p_floor === '3F' && /^[0-9a-f]{32}$/.test(ra.p_cid) && /^\d{4}-\d{2}-\d{2}$/.test(ra.p_day) && !('data' in ra),
     'R3) 사진은 버킷 risk_photo/ 에, 업체명·위치·날짜 태그·고유 번호와 함께 ' + (ru[0] && ru[0].p));
   await p.waitForFunction(() => document.querySelectorAll('.rwt').length === 1);
   ok(/OO인테리어/.test(await p.locator('.rwcap').first().innerText()) && /3F/.test(await p.locator('.rwcap').first().innerText()), 'R4) 일자별 목록에 사진 아래 업체명·위치·시간');
@@ -583,10 +583,10 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(count('ws_rw_add') === nr + 1 && await p.locator('.rwt').count() === 1, 'R5) 같은 사진을 또 고르면 건너뜀 (두 번 저장 안 됨)');
   await p.evaluate(() => { window.__run = window.run; window.run = () => Promise.reject(new Error('Failed to fetch')); });
   await p.locator('.rwadd input[type=file]').nth(1).setInputFiles({ name: 'b.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(path.join(__dirname, 'gauge.jpg')) });
-  await p.waitForFunction(() => S.rw.pend.length === 1);
+  await p.waitForFunction(() => rwJobs().length === 1 && rwJobs()[0].tries > 0);
   ok(/올리기 대기 중 1장/.test(await p.locator('#rwPend').innerText()) && await p.locator('.rwt').count() === 1, 'R6) 통신 불량: 「올리기 대기 중 1장」 · 아직 목록에 안 들어감');
   await p.evaluate(() => { window.run = window.__run; return rwFlush(); });
-  await p.waitForFunction(() => S.rw.pend.length === 0 && document.querySelectorAll('.rwt').length === 2);
+  await p.waitForFunction(() => rwJobs().length === 0 && document.querySelectorAll('.rwt').length === 2);
   ok(await p.locator('#rwPend').innerText() === '' && count('ws_rw_add') === nr + 2, 'R7) 연결되면 자동으로 올라가고 대기 표시가 사라짐');
   await p.screenshot({ path: path.join(__dirname, 'shot_sb_rw.png'), fullPage: true });
   await p.locator('.rwim').first().click(); await p.locator('.rwv').waitFor();
@@ -597,6 +597,13 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.locator('.rwx').first().click();
   await p.waitForFunction(() => document.querySelectorAll('.rwt').length === 1);
   ok(count('ws_rw_delete') === 1, 'R11) ✕로 지움 (되묻기 뒤, 전 직원)');
+  await p.evaluate(() => { window.run = () => Promise.reject(new Error('Failed to fetch')); });
+  await p.locator('.rwadd input[type=file]').nth(1).setInputFiles({ name: 'c.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(path.join(__dirname, 'gauge.jpg')) });
+  await p.waitForFunction(() => rwJobs().length === 1 && rwJobs()[0].tries > 0);
+  const n12 = count('ws_rw_add');
+  await p.reload(); await p.waitForFunction(() => window.WS_OFFLINE && S.user);
+  await p.evaluate(() => openRw());
+  ok(await called('ws_rw_add', n12), 'R12) 앱을 닫았다 열어도 대기 사진이 남아 자동으로 올라감');
 
 
   // ── 주간/야간 작업내역 (결정 240) ──

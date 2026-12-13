@@ -1,9 +1,8 @@
 /* ── 서류작업 › 위험작업신청서 (WS_위험작업신청서, 결정 236): 손으로 쓴 신청서를 찍는 대로 저장 · 일자별 4열 · 검색 · 확대 · 인쇄 A4 ── */
 const RW_FLOORS = ['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', '10F', '외곽'];   // 서버 ws_rw_floors 와 같게
 function rwToday() { const d = new Date(), p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
-function rwCid() { return Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join(''); }   // 사진마다 고유 번호 — 다시 보내도 한 번만 저장
 async function openRw() {
-  S.rw = S.rw || { list: null, q: '', qv: '', day: rwToday(), co: '', floor: '', pend: [], open: {}, keys: [], admin: false };
+  S.rw = S.rw || { list: null, q: '', qv: '', day: rwToday(), co: '', floor: '', open: {}, keys: [], admin: false };
   go('rw'); await loadRw();
 }
 async function loadRw() {
@@ -28,7 +27,8 @@ function rwResHtml() {
       (open ? '<div class="rwg">' + d.list.map(rwTile).join('') + '</div>' : '');
   }).join('');
 }
-function rwPendHtml() { const n = S.rw.pend.length; return n ? '<div class="banner b-warn rwpend">올리기 대기 중 ' + n + '장 — 연결되면 자동으로 올라갑니다 <button class="btn sm" onclick="rwFlush()">지금 올리기</button></div>' : ''; }
+function rwJobs() { return window.WS_OFFLINE ? WS_OFFLINE.list().filter(j => j.kind === 'rw_add' && j.state !== 'failed') : []; }
+function rwPendHtml() { const n = rwJobs().length; return n ? '<div class="banner b-warn rwpend">올리기 대기 중 ' + n + '장 — 연결되면 자동으로 올라갑니다 <button class="btn sm" onclick="rwFlush()">지금 올리기</button></div>' : ''; }
 function rwRedraw() { const k = S.rw, a = $('rwRes'), b = $('rwPend'); if (a) a.innerHTML = rwResHtml(); if (b) b.innerHTML = rwPendHtml(); const c = $('rwN'); if (c && k.list) c.textContent = k.list.length; }
 function rwAcc(d) { const k = S.rw, cur = d in k.open ? k.open[d] : (k.list[0] && k.list[0].day === d); k.open[d] = !cur; rwRedraw(); }
 function renderRw() {
@@ -49,39 +49,39 @@ function rwSearch() { const k = S.rw; k.q = k.qv.trim(); k.open = {}; loadRw(); 
 /* 사진 넣기: 글자가 읽히게 2400px·85%로 줄임(일반 현장 사진 1600px·70%보다 덜 줄임). 같은 사진을 연달아 고르면 건너뜀 */
 async function rwAdd(el) {
   const fs = Array.from(el.files || []); el.value = ''; if (!fs.length) return;
+  if (!window.WS_OFFLINE) return toast('바로가기 주소로 연 앱에서 저장해 주세요');
   const k = S.rw; let dup = 0;
   for (const f of fs) {
     const key = f.name + '|' + f.size + '|' + f.lastModified;
     if (k.keys.indexOf(key) !== -1) { dup++; continue; }
-    try { k.pend.push({ cid: rwCid(), data: await shrinkJpeg(f, 2400, 0.85), day: k.day || rwToday(), co: k.co.trim(), floor: k.floor }); k.keys.push(key); if (k.keys.length > 60) k.keys.shift(); } catch (e) { toast(e.message); }
+    try {
+      const data = await shrinkJpeg(f, 2400, 0.85), r = await WS_OFFLINE.keep({ kind: 'rw_add', token: S.token, label: '위험작업신청서 사진', args: { day: k.day || rwToday(), co: k.co.trim(), floor: k.floor, data } });
+      if (!r.ok) { toast(r.error); break; }
+      k.keys.push(key); if (k.keys.length > 60) k.keys.shift();
+    } catch (e) { toast(e.message); }
   }
   if (dup) toast(dup + '장은 이미 저장한 사진이라 건너뜁니다');
-  rwRedraw(); rwFlush();
+  rwRedraw(); WS_OFFLINE.flush();
 }
 const RW_NET = /fetch|network|load failed|연결|timeout|offline/i;
-let RW_T = 0;
-async function rwFlush() {
-  const k = S.rw; if (!k || k.sending || !S.token) return;
-  k.sending = true;
-  try {
-    while (k.pend.length) {
-      const p = k.pend[0]; let r;
-      try { r = await run('rwAdd', S.token, p.day, p.co, p.floor, p.data, p.cid); }
-      catch (e) {
-        const m = String(e && e.message);
-        if (m.indexOf('LOGIN') !== -1) { logout(true); return; }
-        if (RW_NET.test(m)) break;   // 통신 불량: 기기에 두고 나중에 다시 (shortcut: 앱을 닫으면 대기분은 사라짐 — 필요하면 IndexedDB 보관으로)
-        k.pend.shift(); toast(m || '저장하지 못했습니다'); continue;
-      }
-      k.pend.shift();
-      if (!r || !r.ok) { toast((r && r.error) || '저장하지 못했습니다'); continue; }
-      if (k.list && !k.list.some(x => x.id === r.item.id)) { k.list.push(r.item); k.list.sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : 0); }
+function rwFlush() { return window.WS_OFFLINE && WS_OFFLINE.flush(true); }
+/* 올리기는 「보낼 일 상자」(offline.js, 결정 222)가 맡음: 기기에 보관 → 자동 재전송, 입력한 본인이 로그인했을 때만. 고유 번호 = job.id */
+if (window.WS_OFFLINE) {
+  WS_OFFLINE.handler('rw_add', async (j, ctx) => {
+    const a = j.args; let r;
+    try { r = await run('rwAdd', ctx.token, a.day, a.co, a.floor, a.data, j.id); }
+    catch (e) {
+      const m = String(e && e.message);
+      if (m.indexOf('LOGIN') !== -1) logout(true);
+      else if (RW_NET.test(m)) throw new Error('offline');   // 한글 통신 오류 문구도 상자가 「신호 문제」로 알아보게
+      throw e;
     }
-  } finally { k.sending = false; }
-  if (S.view === 'rw') rwRedraw();
-  clearTimeout(RW_T); if (k.pend.length) RW_T = setTimeout(rwFlush, 20000);
+    const k = S.rw;
+    if (r && r.ok && k && k.list && !k.list.some(x => x.id === r.item.id)) { k.list.push(r.item); k.list.sort((x, y) => x.day < y.day ? 1 : x.day > y.day ? -1 : 0); }
+    return r;
+  });
+  WS_OFFLINE.on(() => { if (S.view === 'rw' && S.rw) rwRedraw(); });
 }
-window.addEventListener('online', () => { if (S.rw && S.rw.pend.length) rwFlush(); });
 async function rwDel(id) {
   if (!confirm('이 사진을 지울까요?')) return;
   const r = await call('rwDelete', id); if (!r.ok) return toast(r.error);

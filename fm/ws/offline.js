@@ -3,7 +3,7 @@
 // 같은 입력은 job.id(= client_id)로 서버가 한 번만 받음. 업무지원 앱(app.html)과 QR 점검(check-sb.html)이 함께 씀.
 (function () {
   'use strict';
-  var DB = 'ws_outbox', ST = 'jobs', MAX_JOBS = 30, MAX_BYTES = 50 * 1024 * 1024, TRY_MS = 15000;
+  var DB = 'ws_outbox', ST = 'jobs', MAX_JOBS = 100, MAX_BYTES = 50 * 1024 * 1024, TRY_MS = 15000;
   var handlers = {}, subs = [], cache = [], busy = false, dbp = null;
   var OFF = window.WS_OFFLINE = { tokenFn: function () { return ''; } };   // tokenFn: 앱이 지금 로그인 표를 알려 줌
 
@@ -64,6 +64,14 @@
     });
   }
 
+  /* 보내지 않고 기기에 먼저 넣기만 — 사진 여러 장을 모두 넣은 뒤 flush() (앱이 꺼져도 안 사라짐, 위험작업신청서) */
+  OFF.keep = function (job) {
+    var j = { id: uuid(), kind: job.kind, label: job.label || '', args: job.args || {}, files: [], staffId: staffOf(job.token), enteredAt: new Date().toISOString(), createdAt: new Date().toISOString(), state: 'waiting', tries: 0, nextTry: 0, err: '' };
+    if (cache.length >= MAX_JOBS) return Promise.resolve({ ok: false, error: '저장 대기가 가득 찼습니다. 신호가 잡히는 곳에서 먼저 보내 주세요.' });
+    cache.push(j);
+    return put(j).then(function () { return refresh(); }).then(function () { return { ok: true }; }, function () { cache = cache.filter(function (x) { return x !== j; }); return { ok: false, error: '이 기기에 저장하지 못했습니다(사생활 보호 모드이거나 저장 공간 부족).' }; });
+  };
+
   /* 입력 한 건 보내기: job = { kind, label, args, files:[{key, blob, path}], token? } */
   OFF.send = function (job) {
     var j = { id: uuid(), kind: job.kind, label: job.label || '', args: job.args || {}, files: job.files || [], staffId: staffOf(job.token),
@@ -94,7 +102,7 @@
           if (!force && j.nextTry > Date.now()) return;
           if (j.staffId && (!tokenAlive(token) || j.staffId !== me)) { if (j.state !== 'login') { j.state = 'login'; return put(j); } return; }   // 본인이 로그인했을 때만
           return attempt(j, token).then(function (r) {
-            if (r.st === 'sent') return del(j.id).then(function () { OFF.sentCount = (OFF.sentCount || 0) + 1; });
+            if (r.st === 'sent') return del(j.id).then(function () { if (j.tries) OFF.sentCount = (OFF.sentCount || 0) + 1; });
             if (r.st === 'skip') return;
             if (r.st === 'rejected') { j.state = r.r && r.r.exists ? 'conflict' : 'failed'; j.err = (r.r && r.r.error) || '서버가 받지 않았습니다'; return put(j); }
             if (r.st === 'login') { j.state = 'login'; return put(j); }
