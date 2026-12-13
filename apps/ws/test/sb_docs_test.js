@@ -964,6 +964,16 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(/띄어쓰기를 맞추면/.test(await p.locator('#dfMate').innerText()), 'H31c) 같은 날 동료 점검서와 띄어쓰기 다를 때 안내 배너 표시');
   await p.click('#dfMate .btn');
   ok(await p.evaluate(() => S.df.f.items[0].n === 'B1 기계실') && /자동으로 합쳐집니다/.test(await p.locator('#dfMate').innerText()), 'H31d) 「맞추기」 클릭 → 매장명 통일 및 합치기 안내');
+  const nm31 = await p.evaluate(() => {
+    const keep = S.df.f, card = (n, k) => ({ k, n, t: '', photo: null });
+    S.df.f = { ...dfNew(), items: [card('국밥집 B 1', 'm1'), card('국밥집 B 1 2', 'm2'), card('국밥집 B 2', 'm3')] };
+    dfMatchName('국밥집 B1'); const a = S.df.f.items.map(x => x.n).join('|');
+    S.df.f = { ...dfNew(), items: [card('국밥집', 'r1'), card('국밥집 2', 'r2')] }; S.df.rm = [];
+    dfRm(0); const b = S.df.f.items[0].n;
+    S.df.f = keep; S.df.rm = []; S.df.dirty = false; render();
+    return a + ' / ' + b;
+  });
+  ok(nm31 === '국밥집 B1|국밥집 B1 2|국밥집 B 2 / 국밥집', 'H31e) 끝 숫자 있는 이름 맞추기 · 첫 칸을 지워도 매장명 유지 ' + nm31);
   await p.evaluate(() => {
     S.df.f = { id: 'WS-HJ-OTHER', day: '2026-10-01', due: '2026-10-11', by: '박담당', signSite: null,
       items: Array.from({ length: 6 }, (_, i) => ({ k: 'long' + i, n: 'B1 매장 ' + (i + 1), t: '가나다라마바사아자차카타파하 '.repeat(14), photo: null })) };
