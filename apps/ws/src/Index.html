@@ -6141,12 +6141,13 @@ function dfMateHtml() {
   return '<div class="dfmate"><span>같은 날 「<b>' + h(m.name) + '</b>」 점검서(' + cnt + '건)가 있습니다. 매장명 띄어쓰기를 맞추면 한 점검서로 합쳐집니다.</span><button type="button" class="btn sm" onclick="dfMatchName(' + JSON.stringify(m.name).replace(/"/g, '&quot;') + ')">「' + h(m.name) + '」로 맞추기</button></div>';
 }
 function dfMatchName(name) {
-  const f = S.df.f, oldNorm = dfNorm(f.items[0] && f.items[0].n);
-  f.items.forEach((x, i) => {
-    if (i === 0 || dfNorm(x.n) === oldNorm) {
-      const num = (x.n.match(/\s*(\d+)$/) || [])[1];
-      x.n = num ? name + ' ' + num : name; x.e = 1;
-    }
+  const f = S.df.f, old = dfNorm(f.items[0] && f.items[0].n);
+  f.items.forEach((x, i) => {   // 「B1」처럼 이름 끝 숫자는 그대로, 「＋」가 붙인 순서 숫자(띄고 숫자)만 옮겨 붙임
+    const m = dfBase(x.n).match(/^(.*?)\s+(\d+)$/);
+    if (i === 0 || dfNorm(x.n) === old) x.n = name;
+    else if (m && dfNorm(m[1]) === old) x.n = name + ' ' + m[2];
+    else return;
+    x.e = 1;
   });
   dfDirty(); render();
 }
@@ -6186,7 +6187,7 @@ async function dfAdd() {
   const base = dfBase(L[0].n);   // 첫 칸 현장명 뒤에 순서 숫자 (고쳐 쓸 수 있음)
   L.push({ k: dfKey(), n: base ? base + ' ' + dfNext(L, base) : '', t: '', photo: null, e: 1 }); dfDirty(); render();
 }
-function dfRm(i) { const o = S.df, L = o.f.items; if (L.length < 2) return; const x = L[i]; if ((x.n || x.t || x.photo) && !confirm('이 하자 칸을 지울까요?')) return; L.splice(i, 1); o.rm.push(x.k); dfDirty(); render(); }
+function dfRm(i) { const o = S.df, L = o.f.items; if (L.length < 2) return; const x = L[i]; if ((x.n || x.t || x.photo) && !confirm('이 하자 칸을 지울까요?')) return; L.splice(i, 1); o.rm.push(x.k); if (i === 0 && L[0].n.replace(/\s+\d+$/, '') === x.n) { L[0].n = x.n; L[0].e = 1; }   /* 첫 칸을 지워도 매장명은 그대로 (합치기 기준) */ dfDirty(); render(); }
 async function dfPhoto(i, el) {
   const f = (el.files || [])[0]; el.value = ''; if (!f) return;
   const o = S.df, key = f.name + '|' + f.size + '|' + f.lastModified;
