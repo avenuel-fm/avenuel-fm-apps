@@ -16,14 +16,14 @@ const XL = {
 };
 const FAKE_XLSX = 'window.__xlsxOut=[];window.XLSX={read:()=>({SheetNames:' + JSON.stringify(Object.keys(XL)) + ',Sheets:' + JSON.stringify(XL) + '}),utils:{sheet_to_json:ws=>ws,book_new:()=>({sheets:{}}),aoa_to_sheet:a=>a,book_append_sheet:(wb,ws,n)=>{wb.sheets[n]=ws;}},writeFile:(wb,fn)=>{window.__xlsxOut.push({fn,wb});}};';
 (async () => {
-  await fetch('http://localhost:8123/seed');
+  await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed');
   const b = await chromium.launch();
   const ctx = async o => { const c = await b.newContext(o);
     await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ contentType: 'application/javascript', body: /xlsx/.test(r.request().url()) ? FAKE_XLSX : QRLIB }));
     await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' })); return c; };
   const errs = [];
   const open = async c => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
-    await p.goto('http://localhost:8123/index'); await p.locator('.key').first().waitFor();
+    await p.goto('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/index'); await p.locator('.key').first().waitFor();
     await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
     await p.selectOption('#loginStaff', 'S001');
     for (const k of '1234') await p.click(`.key:text-is("${k}")`);

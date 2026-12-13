@@ -3,7 +3,7 @@ const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
 
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
-const run = (fn, ...args) => fetch('http://localhost:8123/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
+const run = (fn, ...args) => fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
 
 // 가짜 SheetJS(XLSX) — 브라우저 안에서 테스트용 엑셀 읽기/내려받기를 인터넷 없이 검증
 const FAKE_XLSX = `
@@ -24,7 +24,7 @@ window.XLSX = {
 `;
 
 (async () => {
-  await fetch('http://localhost:8123/seed');
+  await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed');
   const SG = fs.readFileSync(path.join(__dirname, 'sig_b64.txt'), 'utf8');
   const lg = await run('login', '1234', 'pc1', SG, 'S001');
   const tok = lg.token;
@@ -42,7 +42,7 @@ window.XLSX = {
   p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(FAKE_XLSX);
 
-  await p.goto('http://localhost:8123/index');
+  await p.goto('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/index');
   await p.locator('.key').first().waitFor();
   await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
   await p.selectOption('#loginStaff', 'S001');

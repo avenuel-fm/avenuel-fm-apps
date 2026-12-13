@@ -1,6 +1,6 @@
 const { chromium } = require('playwright');
 (async () => {
-  const items = await (await fetch('http://localhost:8123/seed')).json();
+  const items = await (await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed')).json();
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'] });
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
       t.getCapabilities = () => ({ torch: true }); t.applyConstraints = async (x) => { window.__torch = x.advanced[0].torch; }; return s; };
   });
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('http://localhost:8124/ws/?fe=' + items[2].token); await p.waitForSelector('.shot');
+  await p.goto('http://localhost:' + (process.env.WS_FM_PORT || 8124) + '/ws/?fe=' + items[2].token); await p.waitForSelector('.shot');
   await p.click('.shot'); await p.waitForSelector('#torch:not(.hide)');
   await p.click('#torch'); console.log('손전등 켬:', await p.evaluate(() => window.__torch), await p.locator('#torch').getAttribute('aria-label'));
   await p.screenshot({ path: 'shot_gh_torch.png' });

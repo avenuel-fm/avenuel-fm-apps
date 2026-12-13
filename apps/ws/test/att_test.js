@@ -23,7 +23,7 @@ function aoa() {
 }
 const AOA = () => { const a = aoa(); return { a, hid: a.hid }; };
 (async () => {
-  await fetch('http://localhost:8123/seed');
+  await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed');
   const b = await chromium.launch();
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2, acceptDownloads: true });
   // 그림 도구(html2pdf)는 진짜를 받아 잘림 없이 그려지는지 봄 — 인터넷이 없으면 흉내로 바꿈
@@ -31,7 +31,7 @@ const AOA = () => { const a = aoa(); return { a, hid: a.hid }; };
   await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ contentType: 'application/javascript', body: /html2pdf/.test(r.request().url()) ? REAL_H2P : '' }));
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
-  await p.goto('http://localhost:8123/index'); await p.locator('.key').first().waitFor();
+  await p.goto('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/index'); await p.locator('.key').first().waitFor();
   await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
   await p.selectOption('#loginStaff', 'S001');
   for (const k of '1234') await p.click(`.key:text-is("${k}")`);
@@ -143,7 +143,7 @@ const AOA = () => { const a = aoa(); return { a, hid: a.hid }; };
   ok(!(await overflow(p)), 'PC 옆 넘침 없음');
   await p.screenshot({ path: 'shot_att_pc.png', fullPage: true });
   // 직원(고칠 권한 없음): 딱지가 버튼이 아님
-  const run = (fn, ...args) => fetch('http://localhost:8123/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
+  const run = (fn, ...args) => fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
   const lg = await run('login', '5678', 'att-kim', require('fs').readFileSync(__dirname + '/sig_b64.txt', 'utf8'), 'S002');
   const g = await run('attGet', lg.token, '');
   ok(g.ok && !g.canFix && !g.canBoss && !g.canStaff, '김철수(주간 직원): 고치기·엑셀·직원 삭제 권한 없음');

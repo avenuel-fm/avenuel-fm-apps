@@ -3,13 +3,13 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const QRLIB = fs.readFileSync(require.resolve('qrcodejs2/qrcode.min.js'), 'utf8');
 const ok = (c, m) => console.log((c ? 'ok   ' : 'FAIL ') + m);
-const run = (fn, ...args) => fetch('http://localhost:8123/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
+const run = (fn, ...args) => fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
 async function open(b, opt) {
   const c = await b.newContext(Object.assign({ acceptDownloads: true }, opt));
   await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ contentType: 'application/javascript', body: QRLIB }));
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
   const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message)); p.on('dialog', d => d.accept());
-  await p.goto('http://localhost:8123/index'); await p.locator('.key').first().waitFor();
+  await p.goto('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/index'); await p.locator('.key').first().waitFor();
   await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
   await p.selectOption('#loginStaff', 'S001');
   for (const k of '1234') await p.click(`.key:text-is("${k}")`);
@@ -19,7 +19,7 @@ async function open(b, opt) {
 }
 const overflow = p => p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
 (async () => {
-  await fetch('http://localhost:8123/seed');
+  await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed');
   const b = await chromium.launch();
   // 1) 휴대폰
   const p = await open(b, { viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2 });   // isMobile은 시험 페이지에 viewport 줄이 없어 980px로 그려져서 뺌
