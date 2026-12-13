@@ -82,7 +82,7 @@ const syms = f => f.evaluate(() => loadFloorSymbols('1F'));
   const r = await f.evaluate(() => +document.querySelector('.cad-symbol-node circle').getAttribute('r'));
   ok(Math.abs(r * r / 25 - 7) < 0.05, '3) 심벌 크기: 면적 7배 (반지름 ' + r + ')');
   const col = await f.evaluate(() => [...document.querySelectorAll('.cad-symbol-node')].map(g => g.dataset.type + ':' + g.querySelector('circle').getAttribute('fill')).sort().join(' '));
-  ok(/clean_extinguisher:#475569/.test(col) && /fire_hydrant:#1e293b/.test(col), '4) 청정소화기 진한 회색, 소화전 그대로 (' + col + ')');
+  ok(/powder_extinguisher:#f97316/.test(col) && !/clean_/.test(col) && /fire_hydrant:#1e293b/.test(col), '4) 옛 청정소화기는 「소화기」(주황), 소화전 그대로 (' + col + ')');
   ok(await f.evaluate(() => !/[\u{1F300}-\u{1FAFF}]/u.test(document.getElementById('map-symbols-layer').innerHTML + document.getElementById('symbol-guide-banner').innerHTML)), '5) 심벌·안내 띠에 그림문자 없음 (그림으로 그림)');
   ok(await f.evaluate(() => getComputedStyle(document.querySelector('.cad-symbol-label')).display === 'none'), '6) 평소에는 이름표 숨김');
 
@@ -122,8 +122,8 @@ const syms = f => f.evaluate(() => loadFloorSymbols('1F'));
   await f.evaluate(() => { setSymbolType('fire_hydrant'); addSymbolAt(10950, 5600); });
   ok((await syms(f)).some(x => x.type === 'fire_hydrant' && x.name === '1F소화전03'), '12-1) 소화전도 이어서 「1F소화전03」');
 
-  // 청정·분말 소화기: 위치 창 그대로
-  await f.evaluate(() => { setSymbolType('clean_extinguisher'); addSymbolAt(10800, 5650); });
+  // 소화기: 위치 창 그대로
+  await f.evaluate(() => { setSymbolType('powder_extinguisher'); addSymbolAt(10800, 5650); });
   await fl.locator('#symbol-place-dialog').waitFor();
   const sug = await fl.locator('#symbol-place-input').inputValue();
   ok(sug === '1F' && /1F-소화기2/.test(await fl.locator('#symbol-name-preview').textContent()), '13) 소화기는 위치 창: 미리 넣은 위치 「' + sug + '」 · 이름 미리보기');
@@ -131,7 +131,7 @@ const syms = f => f.evaluate(() => loadFloorSymbols('1F'));
   await fl.locator('#symbol-place-input').fill('동측 계단 앞');
   ok((await fl.locator('#symbol-name-preview').textContent()) === '동측 계단 앞-소화기1', '13-1) 위치를 바꾸면 이름도 바로 바뀜');
   await fl.locator('#symbol-place-input').press('Enter');
-  await f.evaluate(() => { setSymbolType('powder_extinguisher'); addSymbolAt(11050, 5700); });
+  await f.evaluate(() => addSymbolAt(11050, 5700));
   await fl.locator('#symbol-place-input').fill('동측 계단 앞');
   await fl.locator('#symbol-place-ok').click();
   s = await syms(f);

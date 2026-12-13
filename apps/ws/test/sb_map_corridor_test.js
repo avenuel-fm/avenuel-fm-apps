@@ -170,7 +170,7 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
   ok(t8.txt === '' && t8.after === '' && t8.nm === '1층 동쪽복도' && /새매장/.test(t8.epsTxt), '8-2) 후방복도 글자 없음(저장 뒤에도) · 이름은 수정 창에 그대로 · 기능실 글자는 있음 ' + JSON.stringify(t8));
 
   // 9-0) 처음 켜면 인포·설비·방화·제연 레이어는 꺼짐 (결정 448)
-  const d0 = await f.evaluate(() => ['chk-zone-filter-fire', 'chk-zone-filter-smoke', 'chk-info-layer', 'chk-util-power', 'chk-util-water', 'chk-util-gas', 'chk-util-drain'].filter(id => document.getElementById(id).checked)
+  const d0 = await f.evaluate(() => ['chk-zone-filter-fire', 'chk-info-layer', 'chk-util-power', 'chk-util-water', 'chk-util-gas', 'chk-util-drain'].filter(id => document.getElementById(id).checked)
     .concat(Object.values(utilLineFilterState).filter(Boolean), infoLayerOn() ? ['info'] : []));
   ok(d0.length === 0, '9-0) 인포·설비·방화·제연 레이어 꺼짐 (구역 그리며 저절로 켠 것은 끝내면 다시 꺼짐) ' + JSON.stringify(d0));
 
