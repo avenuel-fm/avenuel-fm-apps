@@ -65,6 +65,7 @@ const ICON = {
   hat: _pi('<path d="M4 16a8 8 0 0116 0"/><rect x="2.5" y="16" width="19" height="3" rx="1"/><path d="M12 8v8"/>'),
   qr: _pi('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3M21 14v.01M14 21h3M21 17v4h-1.5"/>', 24),
   stat: _pi('<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 13l2 2 4-4"/>', 24),
+  risk: _pi('<path d="M12 3.5L21.5 20h-19z"/><path d="M12 10v4.5M12 17.5v.01"/>'),
   hyd: _pi('<path d="M8 21V11a4 4 0 018 0v10M5.5 21h13M4 13.5h4M16 13.5h4M10 8h4M12 7V3.5"/>', 24),
   air: _pi('<rect x="8" y="4" width="8" height="17" rx="4"/><path d="M10.5 4V2.5h3V4M8 9h8M12 12v3"/>', 24),
   box: _pi('<path d="M3 7.5L12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5l9 4.5 9-4.5M12 12v9"/>'),
