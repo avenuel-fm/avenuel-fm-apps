@@ -1161,6 +1161,17 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(evilFc.ok === false && otherProjFc.ok === false, '사진 주소 앞부분 검사: 외부 도메인·타 Supabase 프로젝트 주소 모두 거절');
   ok(/permission denied/.test(await asErr('authenticated', "select ws_is_storage_url('x','y')")), '도우미 ws_is_storage_url 직접 호출 차단');
 
+  // 10) 점검 10번: 로그인 없는 QR 점검의 입력 시각은 3일 전까지만 인정
+  await db.exec(SQL('36_qr_entered_at_3days.sql')); await db.exec(SQL('36_qr_entered_at_3days.sql'));
+  const qrAge = async (days, s) => {
+    const sent = new Date(Date.now() - days * 864e5).toISOString();
+    const r = await call('ws_check_submit', [fcTwo[1].token, J({ state: '이상없음', text: '이상없음', overwrite: true, entered_at: sent }), fcFiles(fcTwo[1].token, s)]);
+    const row = await one("select extract(epoch from now() - entered_at) / 86400 d from fire_checks where check_id = '" + r.checkId + "'");
+    return r.ok && Number(row.d);
+  };
+  const near = await qrAge(1, 'n'), far = await qrAge(10, 'f');
+  ok(near > 0.9 && far !== false && far < 0.1, 'QR 점검 입력 시각: 1일 전은 그대로, 10일 전은 지금 시각으로 (' + near + ' / ' + far + ')');
+
   await db.close();
   console.log(fail ? '\nSQL 시험 실패 ' + fail + '개' : '\nSQL 시험 통과');
   process.exit(fail ? 1 : 0);

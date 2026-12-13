@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.26.130', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.26.131', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -541,7 +541,7 @@ function cadDrive_(path, name) {
   const folder = folderPath_(['시설팀 통합업무', '20_업무지원', 'CAD변환파일', m[1]]);
   const tag = 'cad:' + path;
   let id = '';
-  for (const it = folder.getFilesByName(nm); !id && it.hasNext();) { const x = it.next(); if (x.getDescription() === tag) id = x.getId(); }
+  for (const it = folder.getFiles(); !id && it.hasNext();) { const x = it.next(); if (x.getDescription() === tag) id = x.getId(); }   // 이름이 아니라 경로 표시로 찾음: 파일 하나에 복사본 하나
   if (!id) {
     const blob = sbReq_('get', '/storage/v1/object/ws-files/' + path).getBlob();
     if (blob.getBytes().length > 50 * 1024 * 1024) throw new Error('도면이 너무 큽니다 (50MB 넘음)');
@@ -1648,10 +1648,8 @@ function pdfApi_(id) {
   if (f.getMimeType() !== 'application/pdf') throw new Error('PDF 파일이 아닙니다');
   const a = String(f.getSharingAccess());
   if (a !== String(DriveApp.Access.ANYONE_WITH_LINK) && a !== String(DriveApp.Access.ANYONE)) {
-    // 앱이 만든 PDF(업무지원 폴더 안)는 「링크가 있는 사람 보기」여야 함 → 빠진 것은 여기서 공유 (11-14 TBM 11-12 PDF). 폴더 밖 파일은 거절
+    // 앱 폴더 안 PDF는 내용만 돌려줌 — 공유는 저장할 때만 겁니다(shareLink_). 읽기가 공유 설정을 바꾸지 않음. 폴더 밖 파일은 거절
     if (!inAppFolder_(f)) throw new Error('볼 수 없는 파일입니다');
-    f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    log_('시스템', 'PDF 공유 다시 걸기', id,f.getName() + ' (공유 안 되어 있던 것: ' + a + ')');
   }
   if (f.getSize() > 25 * 1024 * 1024) throw new Error('파일이 너무 큽니다');
   return { ok: true, name: f.getName(), b64: Utilities.base64Encode(f.getBlob().getBytes()) };

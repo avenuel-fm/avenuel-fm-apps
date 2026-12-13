@@ -172,7 +172,15 @@ alter default privileges in schema public grant all on sequences to anon, authen
     '?api=pdf: 업무지원 폴더 밖 공유 안 된 파일·PDF 아닌 파일·휴지통 파일은 거절, 공유도 안 바꿈 (드라이브의 다른 파일이 새지 않음)');
   files.APPpdf_abcdefghijklmnop = { name: '2026-11-12_TBM.pdf', blob: pdfB, parents: ['F_20_업무지원'] };
   const pa2 = pdfApi_('APPpdf_abcdefghijklmnop');
-  ok(pa2.ok && files.APPpdf_abcdefghijklmnop.sharing === 'ANYONE_WITH_LINK:VIEW', '?api=pdf: 업무지원 폴더 안 PDF가 공유 안 되어 있으면 「링크가 있는 사람 보기」로 걸고 보여 줌 (11-14 TBM 11-12)');
+  ok(pa2.ok && !files.APPpdf_abcdefghijklmnop.sharing, '?api=pdf: 업무지원 폴더 안 PDF는 내용만 보여 주고 공유 설정은 바꾸지 않음');
+
+  // ?api=caddrive: 같은 파일은 이름을 바꿔 불러도 드라이브 복사본 하나
+  const realFolder = folderPath_, realShare = DriveApp.getFileById, cadPath = 'cad/2026-12/' + 'a'.repeat(32) + '.dxf';
+  const kept = { getId: () => 'CADcopy', getDescription: () => 'cad:' + cadPath };
+  folderPath_ = () => ({ getFiles: () => { let done = false; return { hasNext: () => !done, next: () => (done = true, kept) }; } });
+  DriveApp.getFileById = () => ({ setSharing: () => {} });
+  ok(cadDrive_(cadPath, '다른 이름').id === 'CADcopy', '?api=caddrive: 이름이 달라도 이미 만든 복사본을 다시 씀 (새로 안 만듦)');
+  folderPath_ = realFolder; DriveApp.getFileById = realShare;
   ok(pErr('x') === '파일 번호가 맞지 않습니다' && pErr('../../etc') === '파일 번호가 맞지 않습니다', '?api=pdf: 이상한 번호 거절');
 
   await db.close();
