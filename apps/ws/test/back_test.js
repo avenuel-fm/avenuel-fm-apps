@@ -61,6 +61,18 @@ const srv = http.createServer((req, res) => {
   p.once('dialog', d => { whAsked++; d.accept(); }); await back();
   ok(whAsked === 2 && await view() === 'docs', '8-4) 야간 식당가 점검 뒤로가기 확인 시 위 화면으로 이동');
   await back();
+  await p.evaluate(() => go('main')); await settle();
+  await p.evaluate(() => history.replaceState('base', '')); const atBase = () => p.evaluate(() => history.state === 'base');
+  await p.evaluate(() => dialog('<p>시험</p>')); await settle();
+  await back();
+  ok(await view() === 'main' && /app\.html/.test(p.url()) && !(await p.locator('#layer > *').count()), '10) 메인 팝업에서 뒤로가기 → 팝업만 닫고 앱은 그대로 (결정 528)');
+  await p.evaluate(() => dialog('<p>시험</p>')); await settle();
+  await p.evaluate(() => closeDialog()); await settle();
+  ok(await atBase(), '11) 메인 팝업을 단추로 닫으면 쌓은 기록도 지움');
+  await p.evaluate(() => dialog('<p>시험</p>')); await settle();
+  await p.evaluate(() => { closeDialog(); go('docs'); }); await settle();
+  await back();
+  ok(await view() === 'main' && await atBase(), '12) 메인 팝업 단추로 다른 화면 → 뒤로가기 한 번에 메인');
   ok(!errs.length, '9) 화면 오류 없음 ' + errs.join(' / '));
   await b.close(); srv.close();
   console.log(fail ? '\n뒤로가기 시험 실패 ' + fail + '개' : '\n뒤로가기 시험 통과'); process.exit(fail ? 1 : 0);

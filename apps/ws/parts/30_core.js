@@ -108,19 +108,20 @@ async function refreshFire() { try { const r = await call('bootstrap'); S.fire =
 async function refreshEq() { try { const e = await run('eqStatus', S.token, ''); if (e && e.ok) { S.eqc = e; S.eqAt = Date.now(); if (S.view === 'fire') render(); } } catch (e) {} }
 // 브라우저 기본 기록으로 안드로이드·아이폰 뒤로가기 지원 (결정 244). 구글 웹앱·바로가기 주소 양쪽에서 같이 됨.
 // HS = 화면 기록 거울. 메인이 바닥 — 메인에서는 기록을 더 쌓지 않아 뒤로가기가 앱을 바로 끝냄.
-let HS = ['main'], histIgn = 0;
+let HS = ['main'], histIgn = 0, histGuard = false;
 function histSkip() { histIgn++; setTimeout(() => { histIgn = 0; }, 700); }
 function hist(view, cur) {
   try {
     if (view === cur) history.replaceState({ v: view }, '');
     else if (HS.length > 1 && HS[HS.length - 2] === view) { HS.pop(); histSkip(); history.back(); }
     else if (view === 'main') { const n = HS.length - 1; HS = ['main']; if (n > 0) { histSkip(); history.go(-n); } }
-    else { HS.push(view); history.pushState({ v: view }, ''); }
+    else { HS.push(view); history[histGuard ? 'replaceState' : 'pushState']({ v: view }, ''); histGuard = false; }
   } catch (e) {}
 }
 function histReset() { const n = HS.length - 1; HS = ['main']; if (n > 0) { try { histSkip(); history.go(-n); } catch (e) {} } }
 window.addEventListener('popstate', () => {
   if (histIgn > 0) { histIgn--; return; }
+  if (histGuard) { histGuard = false; closeDialog(); return; }   // 메인 팝업용으로 쌓아 둔 한 칸: 팝업만 닫음
   if (!S.token || !S.user) return;
   const open = document.querySelector('#layer > *') || (S.sp && S.sp.big);
   if (S.view === 'main' || HS.length <= 1) { if (!open) return; }
@@ -128,6 +129,14 @@ window.addEventListener('popstate', () => {
   if (open) { if (S.sp && S.sp.big) spBigClose(); else closeDialog(); return; }
   back();
 });
+// 메인에는 쌓인 기록이 없어 팝업에서 뒤로가기를 하면 앱이 꺼짐 → 팝업이 떠 있는 동안만 한 칸 쌓음 (결정 528)
+new MutationObserver(() => {
+  const open = $('layer').firstElementChild;
+  try {
+    if (open && !histGuard && S.view === 'main' && HS.length <= 1) { histGuard = true; history.pushState({ v: 'main' }, ''); }
+    else if (!open && histGuard) { histGuard = false; histSkip(); history.back(); }
+  } catch (e) {}
+}).observe($('layer'), { childList: true });
 const PARENT = { inspect: 'main', fire: 'inspect', eh: 'inspect', cs: 'inspect', df: 'inspect', meter: 'inspect', mt: 'meter', scmp: 'inspect', csck: 'cs', qr: 'fire', hyd: 'fire', hydfl: 'hyd', status: 'fire', floor: 'status', docs: 'main', set: 'main', risk: 'set', map: 'main', cad: 'main', spec: 'main', tbm: 'docs', nw: 'docs', log: 'docs', rw: 'docs', wh: 'docs', ahu: 'docs', clim: 'docs', use: 'docs', rep: 'docs', kw: 'set', uhr: 'use', att: 'docs', attup: 'att' };
 function back() { if (S.view === 'pdf') return go((S.pdf && S.pdf.from) || 'main'); if (S.view === 'mt') return mtBack(); if (S.view === 'csck') return csLeave(); if (S.view === 'risk' && S.rk && S.rk.dirty && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; if (S.view === 'wh' && S.wh && (S.wh.d.dirty || S.wh.n.dirty || S.wh.r.dirty) && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; if (S.view === 'df' && S.df && S.df.dirty && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; if (S.view === 'nw' && !nwLeaveOk()) return; if (S.view === 'log' && !lgLeaveOk()) return; if (S.view === 'ahu' && !ahuLeaveOk()) return; if ((S.view === 'clim' || S.view === 'use') && !clLeaveOk()) return; if (S.view === 'rep') return repBack(); if (S.view === 'uhr') return uhBack(); if (S.view === 'tbm' && S.tbm && S.tbm.dirty && !confirm('저장하지 않은 내용이 있습니다. 저장하지 않고 나갈까요?')) return; go(PARENT[S.view] || 'main'); }
 
