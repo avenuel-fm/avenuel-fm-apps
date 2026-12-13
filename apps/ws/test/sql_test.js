@@ -15,7 +15,7 @@ create role anon nologin; create role authenticated nologin; create role service
 create schema extensions; create schema auth; create schema storage;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text);
 create table storage.buckets (id text primary key, name text, public boolean);
-create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, created_at timestamptz not null default now());
 alter table storage.objects enable row level security;
 grant all on storage.objects to anon, authenticated;   -- Supabase처럼 표 권한은 있고 RLS 정책으로 막음
 grant usage on schema public, storage to anon, authenticated, service_role;
@@ -1171,6 +1171,18 @@ alter default privileges in schema public grant all on sequences to anon, authen
   };
   const near = await qrAge(1, 'n'), far = await qrAge(10, 'f');
   ok(near > 0.9 && far !== false && far < 0.1, 'QR 점검 입력 시각: 1일 전은 그대로, 10일 전은 지금 시각으로 (' + near + ' / ' + far + ')');
+  // 37) 올라온 파일만 점검으로 받음 · QR 하루 올리기 60개 · 3자리 번호 겹침
+  await db.exec(SQL('37_qr_upload_limit.sql')); await db.exec(SQL('37_qr_upload_limit.sql'));
+  const q36 = fcTwo[1].token, f36 = fcFiles(q36, 'z'), over = J({ state: '이상없음', text: '이상없음', overwrite: true });
+  ok((await call('ws_check_submit', [q36, over, f36])).ok === false, 'QR 점검: 저장소에 없는 파일 → 거절');
+  for (const x of Object.values(JSON.parse(f36))) await db.query("insert into storage.objects (bucket_id, name) values ('ws-files', $1)", [x.path]);
+  ok((await call('ws_check_submit', [q36, over, f36])).ok === true, 'QR 점검: 올라온 파일 → 저장');
+  const up36 = n => asErr('anon', "insert into storage.objects (bucket_id, name) values ('ws-files', $1)", ['fire/' + q36 + '/' + ym + '/lim' + n + '.jpg']);
+  const had36 = (await one("select count(*)::int n from storage.objects where name like 'fire/" + q36 + "/%'")).n;
+  for (let i = had36; i < 60; i++) await up36(i);
+  ok(/row-level security/.test(await up36(60)), 'QR 올리기: 하루 60개 넘으면 막음');
+  ok((await one("select ws_pad0('7', 3, '0') || ',' || ws_pad0('1000', 3, '0') v")).v === '007,1000', '번호 채우기: 1000은 잘리지 않음');
+  ok((await one("select count(*)::int n from pg_proc where proname like 'ws\\_%' and proname not in ('ws_pad0', 'ws_pad3') and prosrc ~ 'lpad\\('")).n === 0, '함수에 남은 lpad 없음');
 
   await db.close();
   console.log(fail ? '\nSQL 시험 실패 ' + fail + '개' : '\nSQL 시험 통과');

@@ -4,7 +4,8 @@ const { spawn, spawnSync } = require('child_process');
 const path = require('path');
 const T = __dirname;
 const UI = ['sign_test.js', 'login_test.js', 'status_test.js', 'label_test.js', 'cam_test.js', 'torch_test.js', 'nw_test.js', 'tbm_test.js', 'att_test.js', 'eh_test.js', 'theme_test.js', 'cs_test.js', 'thermal_launch_test.js', 'cad_test.js', 'set_test.js', 'log_test.js'];
-const SQL_SB = ['sql_test.js', 'equip_sql_test.js', 'offline_sql_test.js', 'archive_test.js', 'sb_login_test.js', 'sb_docs_test.js', 'sb_equip_test.js', 'sb_climate_test.js', 'sb_spec_test.js'];
+const SQL_SB = ['sql_test.js', 'equip_sql_test.js', 'offline_sql_test.js', 'archive_test.js', 'sb_login_test.js', 'sb_docs_test.js', 'sb_equip_test.js', 'sb_climate_test.js', 'sb_spec_test.js',
+  'sb_map_test.js', 'store_book_test.js', 'sb_map_book_test.js', 'sb_map_mobile_test.js', 'route_test.js', 'sb_map_route_test.js', 'sb_map_floor_test.js', 'sb_map_lock_test.js', 'sb_map_util_test.js', 'sb_map_centerline_test.js', 'sb_map_shape_test.js', 'sb_map_wall_test.js', 'sb_map_floor_edit_test.js', 'sb_map_floor_fill_test.js', 'sb_map_eraser_test.js', 'sb_map_corridor_test.js', 'sb_map_hvac_test.js', 'sb_map_fix_test.js', 'back_test.js', 'offline_test.js', 'migrate_test.js'];
 let fail = 0;
 // 바로가기 페이지(저장소 fm/ 그대로, fm_serve.js) — http://localhost:8124 (카메라·손전등 시험용)
 const http = require('http'), net = require('net');

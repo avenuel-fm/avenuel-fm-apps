@@ -64,7 +64,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const call = async (fn, args) => (await as('authenticated', 'select ' + fn + '(' + args.map((_, i) => '$' + (i + 1)).join(',') + ') r', args))[0].r;
   const hong = by.staff.find(s => s.name === '홍길동');
   ok(hong && /^[0-9a-f]{64}$/.test(hong.pin_hash), '직원: PIN 해시 그대로 옮김');
-  const L = await call('ws_login', ['1234', 'mig1', 'https://x/storage/v1/object/public/ws-files/sign/2026-11/a.png', 'sign/2026-11/a.png']);
+  const L = await call('ws_login', ['1234', 'mig1', 'https://x/storage/v1/object/public/ws-files/sign/2026-11/a.png', 'sign/2026-11/a.png', hong.staff_id]);
   ok(L.ok && L.user.name === '홍길동', '옮긴 PIN(1234)으로 Supabase 로그인 — 직원은 PIN을 다시 정하지 않아도 됨');
   const tk = L.token;
   const fe = await call('ws_fe_list', [tk]);
