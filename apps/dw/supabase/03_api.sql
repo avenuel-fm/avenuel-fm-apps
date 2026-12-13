@@ -66,6 +66,8 @@ create or replace function public.dw_auth_(a jsonb, out role text, out err text)
 declare r text; sv text; anyset boolean := false; h text; roles text[] := array['소장', '부소장'];
 begin
   a := coalesce(a, '{}');
+  -- PIN 확인은 한 번에 하나씩: 동시에 보내면 틀린 횟수가 덮어써져 잠금을 피할 수 있음 (결정 157)
+  if coalesce(a->>'token', '') = '' then perform pg_advisory_xact_lock(7342002); end if;
   if coalesce(a->>'role', '') = '' and coalesce(a->>'token', '') = '' and a ? 'pin' and jsonb_typeof(a->'pin') <> 'null' then
     err := public.dw_pin_gate_(); if err is not null then return; end if;
     h := public.dw_h(a->>'pin');
