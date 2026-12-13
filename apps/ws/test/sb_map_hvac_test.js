@@ -313,6 +313,43 @@ async function open(b, opts) {
   const menu = await f.evaluate(() => { const m = document.getElementById('symbol-filter-dropdown-menu'), r = m.getBoundingClientRect(); return { cols: m.querySelectorAll('.layer-cols > div').length, text: m.textContent.replace(/\s+/g, ' '), bottom: r.bottom, left: r.left, h: innerHeight }; });
   await shot(p, 'shot_map_layer_menu.png');
   ok(menu.cols === 2 && menu.bottom <= menu.h && menu.left >= 0 && /알람밸브 영역/.test(menu.text) && !/제연|그리드|청정|분말|방화구역/.test(menu.text), '20-2) 레이어 2열 · 화면 안 · 뺀 항목 없음 ' + JSON.stringify(menu));
+  // 21) 마우스 올려도 색 그대로 · 고르기 칸 · 색상표 · 수정 창·구역 편집에서 이름표 끌기 (결정 546)
+  const posOf = () => f.evaluate(() => getFloorZones(FLOORS[currentFloorIdx].code).find(z => z.id === 'al1').labelPos);
+  const dragLabel = async (dx, dy) => {
+    const b2 = await fl.locator('.safety-zone-item[data-zone-id="al1"] .zone-label-badge').boundingBox(), x = b2.x + b2.width / 2, y = b2.y + b2.height / 2;
+    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(300);
+  };
+  await f.evaluate(() => { closeAllPopovers(); openEditModalForStore(currentStores.find(s => s.name && s.name.includes('AV실'))); });
+  await p.waitForTimeout(400);
+  const e1 = await f.evaluate(() => ({ vis: [...document.querySelectorAll('#safety-zones-layer [data-zone-category="fire"]')].filter(g => g.style.display !== 'none').map(g => g.dataset.zoneId),
+    sw: [...document.querySelectorAll('#edit-modal .color-swatch')].map(b => b.dataset.color), picker: !!document.querySelector('input[type="color"]#edit-color-picker') }));
+  ok(e1.vis.join() === 'al1' && e1.sw.length === 8 && e1.sw.includes('#fbcfe8') && !e1.sw.includes('#e2e8f0') && !e1.picker, '21) 수정 창: 고른 영역 보임 · 색상표 8칸(핑크) ' + JSON.stringify(e1));
+  await shot(p, 'shot_map_alarm_edit.png');
+  const p0 = await posOf(); await dragLabel(-50, -30); const p1 = await posOf();
+  ok(p1.x < p0.x && p1.y < p0.y, '21-1) 수정 창 연 채 이름표 끌기 ' + JSON.stringify([p0, p1]));
+  await f.evaluate(() => cancelStoreEdit());
+  ok(await f.evaluate(() => [...document.querySelectorAll('#safety-zones-layer [data-zone-category="fire"]')].every(g => g.style.display === 'none')), '21-2) 창 닫으면 다시 숨김');
+  await f.evaluate(() => { toggleAddZoneMode(); setZoneCategory('fire'); });
+  await p.waitForTimeout(400);
+  const k0 = await f.evaluate(() => drawingZonePoints.length);
+  await dragLabel(40, 25);
+  const p2 = await posOf(), k1 = await f.evaluate(() => drawingZonePoints.length);
+  ok(p2.x > p1.x && p2.y > p1.y && k0 === 0 && k1 === 0, '21-3) 구역 추가/편집 중 이름표 끌기 · 점 안 찍힘 ' + JSON.stringify([p1, p2, k1]));
+  const hb = await fl.locator('.safety-zone-item[data-zone-id="al1"] polygon').boundingBox();
+  await p.mouse.move(hb.x + 8, hb.y + 8); await p.waitForTimeout(300);
+  const hov = await f.evaluate(() => { const e = document.querySelector('.safety-zone-item[data-zone-id="al1"] polygon'); return { h: e.matches(':hover'), fill: getComputedStyle(e).fill, w: getComputedStyle(e).strokeWidth }; });
+  ok(hov.h && hov.w === '5px' && /rgba\(.*0\.\d+\)/.test(hov.fill), '21-4) 마우스 올려도 반투명 색 그대로 · 테두리만 굵게 ' + JSON.stringify(hov));
+  await shot(p, 'shot_map_alarm_hover.png');
+  await f.evaluate(() => exitAddZoneMode());
+  // 22) 알람밸브 칸은 AV일 때만, 공조기 칸은 공조실일 때만 눈에 보임 (매장은 둘 다 안 보임)
+  const r22 = await f.evaluate(() => {
+    openEditModalForStore(currentStores.find(s => s.name && s.name.includes('AV실')));
+    const see = () => ['alarm-group', 'hvac-ahu-group'].map(id => document.getElementById(id).getClientRects().length ? 1 : 0).join('');
+    const pick = v => document.querySelector(`input[name="util-type-opt"][value="${v}"]`).click();
+    const out = {}; ['AV', '공조실', 'EPS'].forEach(v => { pick(v); out[v] = see(); }); setEditType('store'); out.store = see(); cancelStoreEdit();
+    return out;
+  });
+  ok(r22.AV === '10' && r22['공조실'] === '01' && r22.EPS === '00' && r22.store === '00', '22) 알람밸브 칸은 AV만 · 공조기 칸은 공조실만 ' + JSON.stringify(r22));
   ok(!p.errs.length, '7) 화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
   console.log(fail ? `\n${fail}개 실패` : '\n지도 공조존 시험 모두 통과');

@@ -205,7 +205,7 @@ const draw = (f, pts) => f.evaluate(pts => { drawingZonePoints = pts; finishDraw
     const on = document.querySelector('#edit-modal .color-swatch.active')?.dataset.color; cancelStoreEdit();
     return { cols, on };
   }, I);
-  ok(pal.cols.length === 8 && !pal.cols.includes('#fee2e2') && !pal.cols.includes('#ede9fe') && pal.cols[6] === '#b4bfcc', '13) 팔레트에서 로즈·라벤더 뺌 · 후방복도 색은 오렌지 앞 (' + pal.cols.join(' ') + ')');
+  ok(pal.cols.length === 8 && !pal.cols.includes('#fee2e2') && !pal.cols.includes('#ede9fe') && pal.cols[5] === '#b4bfcc' && pal.cols[7] === '#fbcfe8' && !pal.cols.includes('#e2e8f0'), '13) 팔레트: 회색 뺌 · 핑크 맨 끝 · 후방복도 색은 오렌지 앞 (' + pal.cols.join(' ') + ')');
   ok(pal.on === '#e6f0fc', '13-1) 매장명 탭은 기능실 색이던 도형도 첫 번째 색으로 열림 (' + pal.on + ')');
 
   // 14) 매장 그리기: 기존 매장(아그라 9450~9750) 안쪽까지 겹쳐 그리면 자르지 않고 그린 대로 (결정 380)
