@@ -1171,8 +1171,8 @@ alter default privileges in schema public grant all on sequences to anon, authen
   };
   const near = await qrAge(1, 'n'), far = await qrAge(10, 'f');
   ok(near > 0.9 && far !== false && far < 0.1, 'QR 점검 입력 시각: 1일 전은 그대로, 10일 전은 지금 시각으로 (' + near + ' / ' + far + ')');
-  // 37) 올라온 파일만 점검으로 받음 · QR 하루 올리기 60개 · 3자리 번호 겹침
-  await db.exec(SQL('37_qr_upload_limit.sql')); await db.exec(SQL('37_qr_upload_limit.sql'));
+  // 38) 올라온 파일만 점검으로 받음 · QR 하루 올리기 60개 · 3자리 번호 겹침
+  await db.exec(SQL('38_qr_upload_limit.sql')); await db.exec(SQL('38_qr_upload_limit.sql'));
   const q36 = fcTwo[1].token, f36 = fcFiles(q36, 'z'), over = J({ state: '이상없음', text: '이상없음', overwrite: true });
   ok((await call('ws_check_submit', [q36, over, f36])).ok === false, 'QR 점검: 저장소에 없는 파일 → 거절');
   for (const x of Object.values(JSON.parse(f36))) await db.query("insert into storage.objects (bucket_id, name) values ('ws-files', $1)", [x.path]);
