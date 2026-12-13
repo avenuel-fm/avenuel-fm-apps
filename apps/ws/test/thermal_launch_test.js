@@ -15,6 +15,8 @@ const run = (fn, ...args) => fetch('http://localhost:8123/run', { method: 'POST'
     await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
     const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
     await p.goto('http://localhost:8123/index'); await p.locator('.key').first().waitFor();
+    await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
+    await p.selectOption('#loginStaff', 'S001');
     for (const k of '1234') await p.click(`.key:text-is("${k}")`);
     await p.waitForSelector('.grid6'); await p.click('.tile:has(b:text-is("점검"))'); await p.waitForSelector('.row:has-text("열화상 리포트 자동 작성")');
     return p;

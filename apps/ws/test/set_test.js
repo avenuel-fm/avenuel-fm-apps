@@ -22,6 +22,8 @@ const fmFile = require('./fm_serve.js');
   const ok = (cond, msg) => console.log((cond ? '' : 'FAIL ') + msg);
   await p.goto('https://avenuel-fm.github.io/fm/ws/');
   await fr().locator('.key').first().waitFor();
+  await fr().locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
+  await fr().locator('#loginStaff').selectOption('S001');
   for (const k of '1234') await fr().locator(`.key:text-is("${k}")`).click();
   await fr().locator('.grid6').waitFor();
   const ban = await fr().locator('.banner').first().innerText();

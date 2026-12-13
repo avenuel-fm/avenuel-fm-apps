@@ -10,6 +10,8 @@ async function open(b, opt) {
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
   const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message)); p.on('dialog', d => d.accept());
   await p.goto('http://localhost:8123/index'); await p.locator('.key').first().waitFor();
+  await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
+  await p.selectOption('#loginStaff', 'S001');
   for (const k of '1234') await p.click(`.key:text-is("${k}")`);
   await p.waitForSelector('.grid6'); await p.click('.tile >> text=서류작업'); await p.click('text=명일 작업 예정');
   await p.waitForSelector('.nwrow');

@@ -152,17 +152,26 @@ begin
   return row_;
 end $$;
 
+-- 로그인 화면용 활성 직원 이름 목록 (PIN 해시·소금 제외, 등록된 기기 authenticated 만)
+create or replace function public.ws_login_names()
+returns jsonb language sql stable security definer set search_path = public as $$
+  select jsonb_build_object('ok', true, 'items', coalesce(
+    (select jsonb_agg(jsonb_build_object('id', s.staff_id, 'name', s.name, 'part', coalesce(s.part, '')) order by s.name, s.staff_id)
+       from public.staff s where s.active), '[]'::jsonb));
+$$;
+
 -- ---------------------------------------------------------------------------
--- 로그인 (Code.gs login): PIN 잠금 → PIN 맞춤 → 출근현황 → 서명 → 기기 표
---   기기마다 5번 틀리면 5분, 기기와 상관없이 10분 안 30번 틀리면 모두 10분(6시간 안 3번째부터 1시간) (결정 74·80)
+-- 로그인 (Code.gs login): 이름 선택 + PIN 4자리 → 계정별 잠금 → 출근현황 → 서명 → 기기 표
+--   계정(staff_id)마다 5번 틀리면 5분 → 15분 → 60분(6시간 안 단계 올림). 다른 직원 로그인은 막지 않음
 -- ---------------------------------------------------------------------------
-create or replace function public.ws_login(p_pin text, p_device text, p_sign_url text default null, p_sign_path text default null)
+drop function if exists public.ws_login(text, text, text, text);
+create or replace function public.ws_login(p_pin text, p_device text, p_sign_url text default null, p_sign_path text default null, p_staff_id text default null)
 returns jsonb language plpgsql volatile security definer set search_path = public, extensions as $$
 declare
   t timestamptz := now();
-  dev text := 'dev:' || left(coalesce(nullif(p_device, ''), 'none'), 64);
+  sid text := left(coalesce(btrim(p_staff_id), ''), 64);
+  st_key text := 'staff:' || sid;
   g public.ws_pin_guard;
-  a public.ws_pin_guard;
   me public.staff;
   mode text;
   sg public.signs;
@@ -170,46 +179,36 @@ declare
   n int;
   sec int;
 begin
-  select * into g from public.ws_pin_guard where key = dev;
-  if g.lock_until > t then return jsonb_build_object('ok', false, 'error', '5번 틀려서 이 기기는 5분 동안 입력할 수 없습니다.'); end if;
-  select * into a from public.ws_pin_guard where key = 'all';
-  if a.lock_until > t then
-    return jsonb_build_object('ok', false, 'error', 'PIN이 여러 번 틀려 ' || greatest(1, ceil(extract(epoch from a.lock_until - t) / 60))::int || '분 동안 모든 로그인을 막았습니다. 잠시 뒤 다시 해 주세요.');
+  if sid = '' then return jsonb_build_object('ok', false, 'error', '이름을 먼저 골라 주세요.'); end if;
+  select * into g from public.ws_pin_guard where key = st_key;
+  if g.lock_until > t then
+    return jsonb_build_object('ok', false, 'error', 'PIN을 5번 틀려 ' || greatest(1, ceil(extract(epoch from g.lock_until - t) / 60))::int || '분 동안 이 계정의 로그인을 막았습니다. 잠시 뒤 다시 해 주세요.');
   end if;
   if coalesce(p_pin, '') !~ '^[0-9]{4}$' then return jsonb_build_object('ok', false, 'error', 'PIN 4자리를 넣어 주세요.'); end if;
 
   select * into me from public.staff s
-   where s.active and s.pin_hash = encode(extensions.digest(coalesce(s.pin_salt, '') || p_pin, 'sha256'), 'hex') limit 1;
+   where s.staff_id = sid and s.active and s.pin_hash = encode(extensions.digest(coalesce(s.pin_salt, '') || p_pin, 'sha256'), 'hex') limit 1;
 
   if not found then
-    -- 전체: 10분 창
-    insert into public.ws_pin_guard as x (key, n, n_until) values ('all', 1, t + interval '10 minutes')
-    on conflict (key) do update set
-      n = case when x.n_until > t then x.n + 1 else 1 end,
-      n_until = case when x.n_until > t then x.n_until else t + interval '10 minutes' end
-    returning x.n into n;
-    if n >= 30 then
-      select * into a from public.ws_pin_guard where key = 'all';
-      a.locks := case when a.locks_until > t then a.locks + 1 else 1 end;
-      sec := case when a.locks >= 3 then 3600 else 600 end;
-      update public.ws_pin_guard set n = 0, n_until = null, lock_until = t + make_interval(secs => sec),
-        locks = a.locks, locks_until = t + interval '6 hours' where key = 'all';
-      perform public.ws_log('보안', 'PIN 전체 잠금', '', '10분 안에 ' || n || '번 틀림 · ' || (sec / 60) || '분 잠금 (6시간 안 ' || a.locks || '번째)');
-    end if;
-    -- 기기: 5분 창
-    insert into public.ws_pin_guard as x (key, n, n_until) values (dev, 1, t + interval '5 minutes')
+    -- 계정별 5분 창, 6시간 안 반복 잠금 시 5분 → 15분 → 60분 단계 올림 (기기 이름 변경 우회·전 직원 잠금 방지)
+    insert into public.ws_pin_guard as x (key, n, n_until) values (st_key, 1, t + interval '5 minutes')
     on conflict (key) do update set
       n = case when x.n_until > t then x.n + 1 else 1 end,
       n_until = case when x.n_until > t then x.n_until else t + interval '5 minutes' end
     returning x.n into n;
     if n >= 5 then
-      update public.ws_pin_guard set n = 0, n_until = null, lock_until = t + interval '5 minutes' where key = dev;
-      return jsonb_build_object('ok', false, 'error', '5번 틀려서 이 기기는 5분 동안 입력할 수 없습니다.');
+      select * into g from public.ws_pin_guard where key = st_key;
+      g.locks := case when g.locks_until > t then g.locks + 1 else 1 end;
+      sec := case when g.locks >= 3 then 3600 when g.locks = 2 then 900 else 300 end;
+      update public.ws_pin_guard set n = 0, n_until = null, lock_until = t + make_interval(secs => sec),
+        locks = g.locks, locks_until = t + interval '6 hours' where key = st_key;
+      perform public.ws_log('보안', 'PIN 계정 잠금', sid, (sec / 60) || '분 잠금 (6시간 안 ' || g.locks || '번째)');
+      return jsonb_build_object('ok', false, 'error', 'PIN을 5번 틀려 ' || (sec / 60) || '분 동안 이 계정의 로그인을 막았습니다. 잠시 뒤 다시 해 주세요.');
     end if;
     return jsonb_build_object('ok', false, 'error', 'PIN이 맞지 않습니다. (' || n || '/5)');
   end if;
 
-  delete from public.ws_pin_guard where key = dev;
+  delete from public.ws_pin_guard where key = st_key;
   mode := public.ws_login_mode(me.staff_id, t);
   if mode = 'block' then
     perform public.ws_log(me.name, '휴일 접속 막음', me.staff_id, public.ws_work_day(t)::text);
@@ -308,9 +307,9 @@ end $$;
 revoke all on function public.ws_work_day(timestamptz), public.ws_next_work_start(timestamptz), public.ws_setting(text),
   public.ws_log(text, text, text, text), public.ws_at_value(text, jsonb, date), public.ws_login_mode(text, timestamptz),
   public.ws_auth(text), public.ws_save_sign(public.staff, text, text, text, timestamptz), public.ws_fire_summary(timestamptz),
-  public.ws_login(text, text, text, text), public.ws_sign_today(text, text, text), public.ws_logout(text), public.ws_bootstrap(text)
+  public.ws_login_names(), public.ws_login(text, text, text, text, text), public.ws_sign_today(text, text, text), public.ws_logout(text), public.ws_bootstrap(text)
   from public, anon, authenticated;
-grant execute on function public.ws_login(text, text, text, text), public.ws_sign_today(text, text, text),
+grant execute on function public.ws_login_names(), public.ws_login(text, text, text, text, text), public.ws_sign_today(text, text, text),
   public.ws_logout(text), public.ws_bootstrap(text) to authenticated;
 
 -- 01에서 만든 pin_login 은 ws_login 으로 바뀌어 쓰지 않음

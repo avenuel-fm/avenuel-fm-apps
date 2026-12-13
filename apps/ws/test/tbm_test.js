@@ -10,8 +10,8 @@ const run = (fn, ...args) => fetch('http://localhost:8123/run', { method: 'POST'
 (async () => {
   await fetch('http://localhost:8123/seed');
   const day = new Date(Date.now() + 9 * 3600e3 - 6 * 3600e3).toISOString().slice(0, 10);
-  const hong = await run('login', '1234', 'srv');
-  await run('login', '5678', 'srv2', SIG);   // 김철수(기건파트) 서명
+  const hong = await run('login', '1234', 'srv', null, 'S001');
+  await run('login', '5678', 'srv2', SIG, 'S002');   // 김철수(기건파트) 서명
   await run('nextWorkSave', hong.token, day, [
     { dept: '기건파트', place: '2층,3층,4층', work: '층별 전 공조기 구리스 주입', note: '사다리' },
     { dept: '전방파트', place: '1층', work: '분전반 열화상 점검', note: '' },
@@ -22,6 +22,8 @@ const run = (fn, ...args) => fetch('http://localhost:8123/run', { method: 'POST'
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
   await p.goto('http://localhost:8123/index'); await p.locator('.key').first().waitFor();
+  await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
+  await p.selectOption('#loginStaff', 'S001');
   for (const k of '1234') await p.click(`.key:text-is("${k}")`);
   await p.waitForSelector('.grid6'); await p.waitForFunction(() => PRE.tbm, null, { timeout: 15000 });
   await p.click('.tile >> text=서류작업'); const tOpen = Date.now(); await p.click('.row >> text=TBM');

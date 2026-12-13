@@ -40,7 +40,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(true, '23_fire_equip.sql 실행됨 (두 번)');
 
   await q("insert into staff (staff_id, name, part, role, pin_salt, pin_hash) values ('S001','홍길동','전방파트','소장','saltS001',$1)", [sha('saltS001' + '1234')]);
-  const lg = (await as('authenticated', "select ws_login('1234','devA','https://x/sign/2026-11/a.png','sign/2026-11/a.png') r"))[0].r;
+  const lg = (await as('authenticated', "select ws_login('1234','devA','https://x/sign/2026-11/a.png','sign/2026-11/a.png','S001') r"))[0].r;
   const tk = lg.token;
   ok(/^S001\./.test(tk), '로그인 표 받음');
 
@@ -266,6 +266,16 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const d2p = await auth('ws_eq_detail', [tk, s2p.checkId]);
   ok(d2p.ok && /^https:.*f4\.jpg$/.test(d2p.items[3].photo) && /^https:.*f5\.jpg$/.test(d2p.items[3].photo2) && !d2p.items[0].photo2, '소화전 상세 조회: 소화기 사진 1·2 모두 반환, 다른 항목은 photo2 비어 있음');
   ok((await one("select count(*)::int n from files where kind = 'equip_fx_2' and file_name like '%_fx_2.jpg'")).n === 1, '소화기 두 번째 사진 파일(equip_fx_2) 기록됨');
+
+  // ══ 1순위 5번: 소방장비 점검 동시 제출 번호 충돌 방지 (일자 공통 잠금 ws_ec_seq_) ══
+  const C2 = await auth('ws_eq_add', [tk, J({ kind: 'hyd', floor: '4F', place: '동시시험', count: 2 })]);
+  const twoEq = C2.items.filter(x => x.place === '동시시험');
+  await db.exec('begin');
+  const eqSub1 = await auth('ws_eq_submit', [tk, twoEq[0].token, J({ items: {} }), files3(twoEq[0].token)]);
+  const ecLockCnt = (await one("select count(*)::int n from pg_locks where locktype = 'advisory' and objid = hashtext('ws_ec_seq_' || to_char(now() at time zone 'Asia/Seoul', 'YYYYMMDD'))")).n;
+  await db.exec('commit');
+  const eqSub2 = await auth('ws_eq_submit', [tk, twoEq[1].token, J({ items: {} }), files3(twoEq[1].token)]);
+  ok(eqSub1.ok && eqSub2.ok && eqSub1.checkId !== eqSub2.checkId && ecLockCnt >= 1, '소방장비 점검 제출: 일자 공통 잠금(ws_ec_seq_) 획득 및 서로 다른 번호 부여 (' + eqSub1.checkId + ' / ' + eqSub2.checkId + ')');
 
   console.log(fail ? '\n실패 ' + fail + '개' : '\n소화전·공기호흡기 SQL 시험 통과');
   process.exit(fail ? 1 : 0);

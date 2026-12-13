@@ -460,6 +460,15 @@ function include(name) {
   return HtmlService.createHtmlOutputFromFile(name).getContent();
 }
 
+/** 로그인 없는 공개 ?api= 통로 분당 횟수 제한 (CacheService 1분 창) */
+function apiRateLimit_(name, maxPerMin) {
+  const cache = CacheService.getScriptCache();
+  const k = 'apirl_' + name + '_' + Math.floor(Date.now() / 60000);
+  const n = Number(cache.get(k) || 0) + 1;
+  cache.put(k, String(n), 70);
+  if (n > maxPerMin) throw new Error('요청이 너무 많습니다. 잠시 뒤 다시 해 주세요.');
+}
+
 function api_(p) {
   let out;
   try {
@@ -477,11 +486,14 @@ function api_(p) {
       if (sbLive_()) logWeatherMaybe_(day, p.wx === '1');   // 예약이 빠진 날: Supabase 화면이 일지를 열 때 날씨 채움 (구글 판 logGet 과 같음). wx=1 = 공조기 화면: 오후 1시 전에도, 날씨만
       out = { ok: true, day: day };   // 가동시간은 Supabase ws_log_ac 로 옮김 (결정 192) — 이 통로는 날씨 채우기만
     } else if (p.api === 'air') {
+      apiRateLimit_('air', 30);
       out = air_();   // 종합업무일지 대기환경정보 상자 — 공개 날씨 값뿐이라 키 없이
     } else if (p.api === 'caddrive') {
+      apiRateLimit_('caddrive', 15);
       // CAD 변환 도면(DXF) 드라이브 사본: ws-files 의 cad/YYYY-MM/<32자>.dxf 만 → 시설팀 통합업무/20_업무지원/CAD변환파일/YYYY-MM
       out = cadDrive_(p.path, p.name);
     } else if (p.api === 'pdf') {
+      apiRateLimit_('pdf', 30);
       // Supabase 판 앱 안 PDF 보기: 드라이브로 옮긴 PDF를 대신 받아 줌 (브라우저는 드라이브에서 직접 못 받음). 키 없이 — 이미 「링크가 있는 사람 보기」인 PDF만
       out = pdfApi_(p.id);
     } else {
@@ -561,26 +573,46 @@ function summary_() {
  * - 오늘 서명이 없고 signPng도 없으면 { needSign, name } 만 돌려줌 (표는 주지 않음 → 서명 안 하면 로그인 안 됨)
  * - 서명과 함께 다시 부르면 서명을 저장하고 기기 표
  */
-function login(pin, deviceId, signPng) {
+/** 로그인 화면용 활성 직원 이름 목록 (PIN 정보 제외) */
+function loginNames() {
+  const items = staffRows_().filter(function (s) { return s['사용여부'] !== 'N'; }).map(function (s) {
+    return { id: String(s['staff_id'] || ''), name: String(s['이름'] || ''), part: String(s['파트명'] || '') };
+  }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ko') || a.id.localeCompare(b.id); });
+  return { ok: true, items: items };
+}
+
+function login(pin, deviceId, signPng, staffId) {
   pin = String(pin || '');
   deviceId = String(deviceId || 'none').slice(0, 64);
+  const sid = String(staffId || '').trim().slice(0, 64);
+  if (!sid) return { ok: false, error: '이름을 먼저 골라 주세요.' };
   const cache = CacheService.getScriptCache();
-  const lockKey = 'pinlock_' + deviceId;
-  if (cache.get(lockKey)) return { ok: false, error: '5번 틀려서 이 기기는 5분 동안 입력할 수 없습니다.' };
-  const allLock = cache.get(PIN_ALL_LOCK);
-  if (allLock) return { ok: false, error: 'PIN이 여러 번 틀려 ' + Math.max(1, Math.ceil((Number(allLock) - Date.now()) / 60000)) + '분 동안 모든 로그인을 막았습니다. 잠시 뒤 다시 해 주세요.' };
+  const lockKey = 'pinlock_staff_' + sid;
+  const lockUntil = cache.get(lockKey);
+  if (lockUntil) {
+    const mins = Math.max(1, Math.ceil((Number(lockUntil) - Date.now()) / 60000));
+    return { ok: false, error: 'PIN을 5번 틀려 ' + mins + '분 동안 이 계정의 로그인을 막았습니다. 잠시 뒤 다시 해 주세요.' };
+  }
   if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN 4자리를 넣어 주세요.' };
   const staff = staffRows_().filter(function (s) { return s['사용여부'] !== 'N'; });
-  const me = staff.filter(function (s) { return hashPin_(pin, s['pin_salt']) === s['pin_hash']; })[0];
+  const me = staff.filter(function (s) { return String(s['staff_id'] || '') === sid && hashPin_(pin, s['pin_salt']) === s['pin_hash']; })[0];
   if (!me) {
-    pinFailAll_(cache);
-    const failKey = 'pinfail_' + deviceId;
+    const failKey = 'pinfail_staff_' + sid;
     const n = Number(cache.get(failKey) || 0) + 1;
-    if (n >= 5) { cache.put(lockKey, '1', 300); cache.remove(failKey); return { ok: false, error: '5번 틀려서 이 기기는 5분 동안 입력할 수 없습니다.' }; }
+    if (n >= 5) {
+      const locksKey = 'pinlocks_staff_' + sid;
+      const locks = Number(cache.get(locksKey) || 0) + 1;
+      const sec = locks >= 3 ? 3600 : locks === 2 ? 900 : 300;
+      cache.put(lockKey, String(Date.now() + sec * 1000), sec);
+      cache.put(locksKey, String(locks), 21600);
+      cache.remove(failKey);
+      log_('보안', 'PIN 계정 잠금', sid, (sec / 60) + '분 잠금 (6시간 안 ' + locks + '번째)');
+      return { ok: false, error: 'PIN을 5번 틀려 ' + (sec / 60) + '분 동안 이 계정의 로그인을 막았습니다. 잠시 뒤 다시 해 주세요.' };
+    }
     cache.put(failKey, String(n), 300);
     return { ok: false, error: 'PIN이 맞지 않습니다. (' + n + '/5)' };
   }
-  cache.remove('pinfail_' + deviceId);
+  cache.remove('pinfail_staff_' + sid);
   const day = workDay_(Date.now());
   const mode = loginMode_(me, Date.now());   // 출근현황으로 서명·PIN만·막힘 (결정 92)
   if (mode === 'block') { log_(me['이름'], '휴일 접속 막음', me['staff_id'], day); return { ok: false, blocked: true, error: BLOCK_MSG }; }
@@ -1495,8 +1527,14 @@ function attPut(token, ym, rows, fileB64) {
   try {
     const t = readTable_('근무표');
     const cur = t.rows.filter(function (r) { return r['월'] === ym && r['삭제여부'] !== 'Y'; });
-    // 처음 올릴 때는 그 엑셀의 소장·부소장·총무만, 이미 있으면 지금 달의 대표만 바꿀 수 있음
-    if (!atBoss_(me, cur.length ? atMonthRows_(ym) : clean)) return { ok: false, error: '엑셀은 소장·부소장·총무만 올릴 수 있습니다' };
+    // 이미 있는 달은 지금 달 대표(소장·부소장·총무), 빈 달 첫 업로드는 직원 탭 소장·부소장 또는 직전 달 총무만 허용 (올리는 엑셀 직책은 신뢰하지 않음)
+    const prevDate = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 2, 1));
+    const prevYm = prevDate.getUTCFullYear() + '-' + String(prevDate.getUTCMonth() + 1).padStart(2, '0');
+    const canUp = cur.length
+      ? atBoss_(me, atMonthRows_(ym))
+      : (['소장', '부소장'].indexOf(me['역할']) !== -1
+         || atMonthRows_(prevYm).some(function (p) { return p.name === me['이름'] && p.role === '총무'; }));
+    if (!canUp) return { ok: false, error: '엑셀은 소장·부소장·총무만 올릴 수 있습니다' };
     const at = now_();
     clean.forEach(function (r, i) {
       appendRow_('근무표', { '월': ym, '순서': String(i + 1), '구역': r.sec, '직책': r.role, '이름': r.name, '일별': JSON.stringify(r.days), '올린사람': me['이름'], '올린시각': at, '삭제여부': '' });

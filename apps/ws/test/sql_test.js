@@ -64,11 +64,16 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const bk = await one("select public from storage.buckets where id = 'ws-files'");
   ok(bk && bk.public === true, '버킷 ws-files 공개');
 
-  // ── 로그인 ──
-  const login = (pin, dev, url, p) => as('authenticated', 'select ws_login($1,$2,$3,$4) r', [pin, dev, url || null, p || null]).then(r => r[0].r);
+  // ── 로그인 (이름 선택 + PIN 4자리) ──
+  const PIN_SID = { '1234': 'S001', '5678': 'S002', '2468': 'S003', '1357': 'T09' };
+  const login = (pin, dev, url, p, sid) => as('authenticated', 'select ws_login($1,$2,$3,$4,$5) r', [pin, dev, url || null, p || null, sid !== undefined ? sid : (PIN_SID[pin] || 'S001')]).then(r => r[0].r);
+  const namesRes = (await as('authenticated', 'select ws_login_names() r'))[0].r;
+  ok(namesRes.ok && namesRes.items.length === 3 && !namesRes.items[0].pin_hash, '로그인 이름 목록: 활성 직원 3명(PIN 해시 제외)');
+  ok(/permission denied/.test(await asErr('anon', 'select ws_login_names()')), '비로그인: ws_login_names 못 부름');
+  ok(/이름을 먼저 골라/.test((await login('1234', 'devA', null, null, '')).error), '이름 없이 로그인 시도 → 거절');
   let r = await login('1234', 'devA');
   ok(r.ok === false && r.needSign === true && r.name === '홍길동' && r.day === D, '근무일 첫 로그인 → 서명 요청 (표 안 줌)');
-  const bad = await asErr('authenticated', "select ws_login('1234','devA','https://x/a.png','bad/a.png')");
+  const bad = await asErr('authenticated', "select ws_login('1234','devA','https://x/a.png','bad/a.png','S001')");
   ok(/서명이 비어/.test(bad), '서명 경로가 sign/ 아니면 거부');
   r = await login('1234', 'devA', 'https://x/sign/2026-11/a.png', 'sign/2026-11/a.png');
   ok(r.ok === true && /^S001\.\d{13}\.[0-9a-f]{36}$/.test(r.token) && r.user.role === '소장', '서명과 함께 → 기기 표 ' + String(r.token).slice(0, 20) + '…');
@@ -80,6 +85,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   r = await login('1234', 'devB');
   ok(r.ok === true, '같은 날 다시 로그인 → 서명 없이 바로');
   ok((await one('select count(*)::int n from signs')).n === 1, '서명은 하루 한 줄');
+  ok(!(await login('5678', 'devB', null, null, 'S001')).ok, '다른 직원 PIN으로 홍길동 로그인 시도 → 거절');
 
   // 메인
   await q("insert into fire_ext (fe_id, floor, store_name, name, qr_token, created_at) values ('F1','1F','가','1','q1', now() - interval '40 days'), ('F2','1F','나','1','q2', now() - interval '40 days'), ('F3','2F','다','1','q3', now() - interval '40 days')");
@@ -93,27 +99,26 @@ alter default privileges in schema public grant all on sequences to anon, authen
   await as('authenticated', 'select ws_logout($1)', [tok]);
   ok(/LOGIN/.test(await asErr('authenticated', 'select ws_bootstrap($1)', [tok])), '로그아웃한 표 → LOGIN');
 
-  // ── PIN 잠금 ──
-  for (let i = 1; i <= 4; i++) r = await login('0000', 'devX');
-  ok(r.error === 'PIN이 맞지 않습니다. (4/5)', '틀리면 횟수 안내 (4/5)');
-  r = await login('0000', 'devX');
-  ok(/5분 동안/.test(r.error), '5번째 → 이 기기 5분 잠금');
-  r = await login('1234', 'devX');
-  ok(/5분 동안/.test(r.error), '잠긴 기기는 맞는 PIN도 막음');
-  ok((await login('1234', 'devY')).ok, '다른 기기는 됨');
+  // ── PIN 잠금 (계정별 5분→15분→60분, 기기명 변경 우회 불가, 다른 직원 영향 없음) ──
   await q("delete from ws_pin_guard");
-  for (let i = 0; i < 29; i++) await login('0000', 'd' + i);
-  r = await login('0000', 'dz');
-  ok(/모든 로그인/.test((await login('1234', 'dq')).error), '기기를 바꿔 가며 30번 틀리면 → 모두 잠금');
-  const g = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'all'");
-  ok(g.locks === 1 && g.s > 590 && g.s <= 600, '첫 전체 잠금 10분');
-  await q("update ws_pin_guard set lock_until = now() - interval '1 second', locks = 2 where key = 'all'");
-  for (let i = 0; i < 30; i++) await login('0000', 'e' + i);
-  const g3 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'all'");
-  ok(g3.locks === 3 && g3.s > 3590, '6시간 안 3번째 전체 잠금은 1시간');
-  ok((await one("select count(*)::int n from change_log where what = 'PIN 전체 잠금'")).n === 2, '전체 잠금은 변경기록에 남음');
+  for (let i = 1; i <= 4; i++) r = await login('0000', 'dev' + i, null, null, 'S001');
+  ok(r.error === 'PIN이 맞지 않습니다. (4/5)', '기기 이름을 바꿔도 같은 계정이면 횟수 누적 (4/5)');
+  r = await login('0000', 'dev5', null, null, 'S001');
+  ok(/5분 동안/.test(r.error), '5번째 → 해당 계정 5분 잠금');
+  r = await login('1234', 'devOther', null, null, 'S001');
+  ok(/5분 동안/.test(r.error), '잠긴 계정은 다른 기기에서 맞는 PIN도 막음');
+  ok((await login('5678', 'devOther', null, null, 'S002')).needSign === true, '다른 직원(김철수) 로그인은 막히지 않음');
+  await q("update ws_pin_guard set lock_until = now() - interval '1 second' where key = 'staff:S001'");
+  for (let i = 0; i < 5; i++) r = await login('0000', 'b' + i, null, null, 'S001');
+  const g2 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'staff:S001'");
+  ok(/15분 동안/.test(r.error) && g2.locks === 2 && g2.s > 890 && g2.s <= 900, '6시간 안 2번째 계정 잠금 15분');
+  await q("update ws_pin_guard set lock_until = now() - interval '1 second' where key = 'staff:S001'");
+  for (let i = 0; i < 5; i++) r = await login('0000', 'c' + i, null, null, 'S001');
+  const g3 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'staff:S001'");
+  ok(/60분 동안/.test(r.error) && g3.locks === 3 && g3.s > 3590, '6시간 안 3번째 계정 잠금은 60분');
+  ok((await one("select count(*)::int n from change_log where what = 'PIN 계정 잠금'")).n === 3, '계정 잠금은 변경기록에 남음');
   await q("delete from ws_pin_guard");
-  ok(/PIN 4자리/.test((await login('12a4', 'z')).error), 'PIN 모양이 틀리면 안내');
+  ok(/PIN 4자리/.test((await login('12a4', 'z', null, null, 'S001')).error), 'PIN 모양이 틀리면 안내');
 
   // ── 출근현황으로 나누기 (결정 92) ──
   const days = v => JSON.stringify(Array.from({ length: 31 }, (_, i) => i === di ? v : ''));
@@ -548,7 +553,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ad = await call('ws_admin_staff_save', [tk, J({ name: '박민수', pin: '1357' })]);
   const nw = ad.staff.find(x => x.name === '박민수');
   ok(ad.ok && nw.staff_id === 'S004' && nw.part === '전방파트' && nw.role === '직원', '직원 추가 S004 (파트·역할 기본값)');
-  const nt = await login('1357', 'n1', 'https://x/sign/n.png', 'sign/2026-11/n.png');
+  const nt = await login('1357', 'n1', 'https://x/sign/n.png', 'sign/2026-11/n.png', 'S004');
   ok(nt.ok === true || nt.needSign === true || nt.blocked === true, '새 직원 PIN 으로 로그인됨 (' + JSON.stringify(Object.keys(nt)) + ')');
   ad = await call('ws_admin_staff_save', [tk, J({ staff_id: 'S004', name: '박민수', part: '기건파트', role: '파트장' })]);
   ok(ad.staff.find(x => x.staff_id === 'S004').role === '파트장', '직원 편집: 파트·역할');
@@ -1081,6 +1086,74 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(stSeen.length === 0 && stReal && stReal.name === 'sign/lock_test.png', '저장소 ws-files: 로그인 보기·고치기·지우기 모두 막힘');
   // 표 직접 접근을 막아도 기존 앱 RPC는 정상 동작
   ok((await call('ws_bootstrap', [tk])).ok, '표 직접 접근 차단 후에도 ws_bootstrap(RPC) 정상 동작');
+  // ══ 1순위 점검 개선 (34_p1_security_locks.sql) ══
+  await db.exec(SQL('23_fire_equip.sql'));
+  await db.exec(SQL('24_offline.sql'));
+  await db.exec(SQL('34_p1_security_locks.sql')); await db.exec(SQL('34_p1_security_locks.sql'));
+  ok(true, '34_p1_security_locks.sql 두 번 실행해도 오류 없음');
+
+  // 1) CAD 통로 반복 실패 시 잠금 단계 올림 (5분 → 15분 → 60분) + 전체 잠금('all') 공유
+  await q("delete from ws_pin_guard where key in ('cadpc', 'all')");
+  let cadErr = '';
+  for (let i = 0; i < 5; i++) cadErr = (await as('service_role', "select ws_cad_pc_check('9999') r").then(r => r[0].r)).error;
+  const cg1 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'cadpc'");
+  ok(/5분 동안 막았/.test(cadErr) && cg1.locks === 1 && cg1.s > 290 && cg1.s <= 300, 'CAD PIN 1차 잠금: 5분 (' + cg1.s + '초)');
+  await q("update ws_pin_guard set lock_until = now() - interval '1 second' where key = 'cadpc'");
+  for (let i = 0; i < 5; i++) cadErr = (await as('service_role', "select ws_cad_pc_check('9999') r").then(r => r[0].r)).error;
+  const cg2 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'cadpc'");
+  ok(/15분 동안 막았/.test(cadErr) && cg2.locks === 2 && cg2.s > 890 && cg2.s <= 900, 'CAD PIN 2차 잠금: 15분으로 늘어남 (' + cg2.s + '초)');
+  await q("update ws_pin_guard set lock_until = now() - interval '1 second' where key = 'cadpc'");
+  for (let i = 0; i < 5; i++) cadErr = (await as('service_role', "select ws_cad_pc_check('9999') r").then(r => r[0].r)).error;
+  const cg3 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'cadpc'");
+  ok(/60분 동안 막았/.test(cadErr) && cg3.locks === 3 && cg3.s > 3590 && cg3.s <= 3600, 'CAD PIN 3차 잠금: 60분으로 늘어남 (' + cg3.s + '초)');
+  // 전체 잠금('all'): 30회 누적 시 CAD·웹 로그인 모두 차단
+  await q("delete from ws_pin_guard where key in ('cadpc', 'all')");
+  for (let b = 0; b < 6; b++) {
+    for (let i = 0; i < 5; i++) await as('service_role', "select ws_cad_pc_check('9999') r");
+    await q("update ws_pin_guard set lock_until = now() - interval '1 second' where key = 'cadpc'");
+  }
+  const cadAllErr = (await as('service_role', "select ws_cad_pc_check('1234') r").then(r => r[0].r)).error;
+  const webUnaffected = (await as('authenticated', "select ws_login('1234', 'devAllCheck', null, null, 'S001') r").then(r => r[0].r)).ok;
+  ok(/모든 로그인/.test(cadAllErr) && webUnaffected === true, 'CAD PIN 30회 실패 → CAD 전체 잠금(all) 발동, 웹 계정별 로그인은 영향 없음');
+  await q("delete from ws_pin_guard where key in ('cadpc', 'all')");
+
+  // 2) 근무표 빈 달 첫 업로드: 일반 직원이 자기를 총무로 적어도 거절, 직전 달 총무·소장은 허용
+  const selfBoss = J([{ sec: '관리', role: '총무', name: '이영희', days: [] }]);
+  const emptyDeny = await call('ws_att_put', ['emp', '2099-03', selfBoss, null]);
+  ok(emptyDeny.ok === false && /소장·부소장·총무만/.test(emptyDeny.error), '근무표 첫 업로드: 일반 직원이 빈 달에 자기를 총무로 적어도 거절');
+  const emptyBoss = await call('ws_att_put', [tk, '2099-03', selfBoss, null]);
+  ok(emptyBoss.ok === true, '근무표 첫 업로드: 소장은 빈 달 올리기 허용');
+  const prevChongmuOk = await call('ws_att_put', ['emp', '2099-04', J([{ sec: '관리', role: '총무', name: '이영희', days: [] }]), null]);
+  ok(prevChongmuOk.ok === true, '근무표 첫 업로드: 직전 달(2099-03) 총무는 다음 달(2099-04) 첫 업로드 허용');
+  const skipMonthDeny = await call('ws_att_put', ['emp', '2099-06', selfBoss, null]);
+  ok(skipMonthDeny.ok === false, '근무표 첫 업로드: 직전 달(2099-05)이 비어 있으면 이전 총무라도 거절');
+
+  // 5) 소화기 점검 동시 제출 번호 충돌 방지: 일자별 공통 잠금(ws_fc_seq_) 획득 + 서로 다른 소화기 연번 부여
+  const REAL_PUB = 'https://kjhsduhufwaihhlfdipf.supabase.co/storage/v1/object/public/ws-files/';
+  const fcAdd = await call('ws_fe_add', [tk, J({ floor: '1F', store: '동시시험', count: 2 })]);
+  const fcTwo = fcAdd.items.filter(x => x.store === '동시시험');
+  const fcFiles = (qr, tag, base = REAL_PUB) => J({
+    photo: { path: 'fire/' + qr + '/' + ym + '/' + tag + 'p.jpg', url: base + 'fire/' + qr + '/' + ym + '/' + tag + 'p.jpg' },
+    name: { path: 'fire/' + qr + '/' + ym + '/' + tag + 'n.png', url: base + 'fire/' + qr + '/' + ym + '/' + tag + 'n.png' }
+  });
+  await db.exec('begin');
+  const fcSub1 = await call('ws_check_submit', [fcTwo[0].token, J({ state: '이상없음', text: '이상없음' }), fcFiles(fcTwo[0].token, 'a')]);
+  const fcLockCnt = (await one("select count(*)::int n from pg_locks where locktype = 'advisory' and objid = hashtext('ws_fc_seq_' || to_char(now() at time zone 'Asia/Seoul', 'YYYYMMDD'))")).n;
+  await db.exec('commit');
+  const fcSub2 = await call('ws_check_submit', [fcTwo[1].token, J({ state: '이상없음', text: '이상없음' }), fcFiles(fcTwo[1].token, 'b')]);
+  ok(fcSub1.ok && fcSub2.ok && fcSub1.checkId !== fcSub2.checkId && fcLockCnt >= 1, '소화기 점검 제출: 일자 공통 잠금(ws_fc_seq_) 획득 및 서로 다른 번호 부여 (' + fcSub1.checkId + ' / ' + fcSub2.checkId + ')');
+
+  // 8) 2순위 8번: 저장소 ws-files 허용 확장자 외 업로드 차단 (.html · .exe 거절, .jpg · .dxf 허용)
+  ok(/row-level security/.test(await asErr('authenticated', "insert into storage.objects (bucket_id, name) values ('ws-files', 'sign/evil.html')")), '저장소 ws-files: .html 업로드는 RLS에서 거절');
+  ok(/row-level security/.test(await asErr('authenticated', "insert into storage.objects (bucket_id, name) values ('ws-files', 'sign/evil.exe')")), '저장소 ws-files: .exe 업로드는 RLS에서 거절');
+  ok(!(await asErr('authenticated', "insert into storage.objects (bucket_id, name) values ('ws-files', 'cad/2026-12/ok1234.dxf')")), '저장소 ws-files: .dxf 업로드는 허용');
+
+  // 9) 2순위 9번: 사진 주소 앞부분(우리 Supabase 도메인) 검사
+  const evilFc = await call('ws_check_submit', [fcTwo[0].token, J({ state: '이상없음', text: '이상없음', overwrite: true }), fcFiles(fcTwo[0].token, 'e', 'https://evil.com/storage/v1/object/public/ws-files/')]);
+  const otherProjFc = await call('ws_check_submit', [fcTwo[0].token, J({ state: '이상없음', text: '이상없음', overwrite: true }), fcFiles(fcTwo[0].token, 'o', 'https://otherproj.supabase.co/storage/v1/object/public/ws-files/')]);
+  ok(evilFc.ok === false && otherProjFc.ok === false, '사진 주소 앞부분 검사: 외부 도메인·타 Supabase 프로젝트 주소 모두 거절');
+  ok(/permission denied/.test(await asErr('authenticated', "select ws_is_storage_url('x','y')")), '도우미 ws_is_storage_url 직접 호출 차단');
+
   await db.close();
   console.log(fail ? '\nSQL 시험 실패 ' + fail + '개' : '\nSQL 시험 통과');
   process.exit(fail ? 1 : 0);

@@ -861,7 +861,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.evaluate(() => { S.mt.dirty = false; go('inspect'); });
   // ── 하자점검 (결정 266) ──
   await p.evaluate(() => go('inspect'));
-  ok(/매장 하자 점검/.test(await p.locator('.wrap.list .row').last().innerText()), 'H0) 점검 그룹 맨 아래에 「매장 하자 점검」');
+  ok(/매장 하자 점검/.test(await p.locator('.wrap.list .row').nth(-2).innerText()) && /매장명 비교·수정/.test(await p.locator('.wrap.list .row').last().innerText()), 'H0) 점검 그룹 아래에 「매장 하자 점검」 · 맨 아래 「매장명 비교·수정」');
   await p.evaluate(() => openDf()); await p.waitForFunction(() => S.df && S.df.list);
   ok(await p.locator('.dfc').count() === 1 && await p.locator('.dfplus').count() === 1 && await p.locator('.dfc .dfcam input[type=file]').count() === 1 && await p.locator('.dfc .whbs input[type=file]').count() === 1 && !/사진 없음/.test(await p.locator('.dfc').innerText()), 'H1) 하자 칸 1개 + 「+」 · 현장명·하자내용 · 카메라(사진 자리 한가운데)·파일 · 「사진 없음」 글자 없음');
   const hbar = await p.locator('#dfBar .btn').allInnerTexts();

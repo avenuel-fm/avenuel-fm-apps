@@ -36,7 +36,7 @@ const { chromium } = require('playwright');
   console.log('전송 결과:', await p.locator('.main b').first().textContent());
   console.log('저장 번호 표시:', await p.locator('text=저장 번호').textContent());
   const run = (fn, ...args) => fetch('http://localhost:8123/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
-  const L = await run('login', '1234', 'pc'); const st = await run('feStatus', L.token, '');
+  const L = await run('login', '1234', 'pc', null, 'S001'); const st = await run('feStatus', L.token, '');
   const it = st.items.find(i => i.name === items[0].name);
   console.log('현황 집계:', '전체 ' + st.counts.total + '대 · 점검완료 ' + st.counts.ok + ' ·', it.name, '→', it.state);
   // 구글 웹앱 안 화면(대체 경로)도 그대로 동작하는지

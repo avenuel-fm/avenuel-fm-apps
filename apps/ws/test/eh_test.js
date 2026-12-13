@@ -24,6 +24,8 @@ const FAKE_XLSX = 'window.__xlsxOut=[];window.XLSX={read:()=>({SheetNames:' + JS
   const errs = [];
   const open = async c => { const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
     await p.goto('http://localhost:8123/index'); await p.locator('.key').first().waitFor();
+    await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
+    await p.selectOption('#loginStaff', 'S001');
     for (const k of '1234') await p.click(`.key:text-is("${k}")`);
     await p.waitForSelector('.grid6'); await p.click('.tile:has(b:text-is("점검"))'); await p.click('text=전열필증'); return p; };
 

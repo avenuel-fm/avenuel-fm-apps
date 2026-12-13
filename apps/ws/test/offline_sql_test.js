@@ -35,7 +35,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   await db.exec(SQL('24_offline.sql')); await db.exec(SQL('24_offline.sql'));
   ok(true, '24_offline.sql 실행됨 (두 번)');
   await q("insert into staff (staff_id, name, part, role, pin_salt, pin_hash) values ('S001','홍길동','전방파트','소장','saltS001',$1)", [sha('saltS001' + '1234')]);
-  const tk = (await as('authenticated', "select ws_login('1234','devA','https://x/sign/2026-11/a.png','sign/2026-11/a.png') r"))[0].r.token;
+  const tk = (await as('authenticated', "select ws_login('1234','devA','https://x/sign/2026-11/a.png','sign/2026-11/a.png','S001') r"))[0].r.token;
   const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
   const PUB = 'https://x.supabase.co/storage/v1/object/public/ws-files/';
 

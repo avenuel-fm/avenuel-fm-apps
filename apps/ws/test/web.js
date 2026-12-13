@@ -23,7 +23,7 @@ http.createServer((req, res) => {
     res.statusCode = 404; return res.end('{}');
   }
   if (u.pathname === '/run') { let b = ''; req.on('data', c => b += c); req.on('end', () => { const { fn, args } = JSON.parse(b); let out; try { out = global[fn](...args); } catch (e) { out = { __error: String(e.message || e) }; } res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out === undefined ? null : out)); }); return; }
-  if (u.pathname === '/seed') { const SG = fs.readFileSync(path.join(__dirname, 'sig_b64.txt'), 'utf8'); setup_(); addStaff_('홍길동', '1234', '전방파트', '소장'); addStaff_('김철수', '5678', '기건파트', '직원'); const tk = login('1234','x', SG).token; feAdd(tk, { floor: '3F', store: '샤넬 뷰티', count: 2 }); feAdd(tk, { floor: 'B1', store: '공용부', count: 1 });
+  if (u.pathname === '/seed') { const SG = fs.readFileSync(path.join(__dirname, 'sig_b64.txt'), 'utf8'); setup_(); const s1 = addStaff_('홍길동', '1234', '전방파트', '소장'); addStaff_('김철수', '5678', '기건파트', '직원'); const tk = login('1234','x', SG, s1.staff_id).token; feAdd(tk, { floor: '3F', store: '샤넬 뷰티', count: 2 }); feAdd(tk, { floor: 'B1', store: '공용부', count: 1 });
     res.end(JSON.stringify(feList(tk).items)); return; }
   res.statusCode = 404; res.end();
 }).listen(8123, () => console.log('listening'));
