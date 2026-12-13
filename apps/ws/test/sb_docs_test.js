@@ -28,7 +28,8 @@ const logData = d => {
 const AT = {}, WK = { 전기방재: ['1층 등 교체'], 기계건축: [] };   // 서버가 주는 그날 주간작업
 const AHU = {}, AHU_UNITS = [{ no: '7F-39', room: '공조실-4', place: '6층 더페어링,와인 라콘차' }, { no: '6F-36', room: '공조실-1', place: '6층 뮤지엄' }, { no: 'B3F-HVU1', room: '공조실-1', place: 'B3층 직원식당 주방 (외조기)' }];
 var SIGN_IMG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Cpath d='M8 40 C20 10 30 50 42 25 S60 45 70 20 S95 50 112 18' fill='none' stroke='%23123' stroke-width='4'/%3E%3C/svg%3E";
-const ahuData = d => ({ ok: true, day: d, workDay: D, units: AHU_UNITS, rec: AHU[d] || null, wx: { weather: '맑음', tmin: 4, tmax: 13.5, humidity: 45 }, signs: { boss: { name: '홍길동', img: SIGN_IMG }, part: null } });
+let WX_NONE = false, WX_AHU = '';
+const ahuData = d => ({ ok: true, day: d, workDay: D, units: AHU_UNITS, rec: AHU[d] || null, wx: WX_NONE ? null : { weather: '맑음', tmin: 4, tmax: 13.5, humidity: 45 }, signs: { boss: { name: '홍길동', img: SIGN_IMG }, part: null } });
 const attData = d => ({ ok: true, date: d, today: D, months: [D.slice(0, 7)], ju: Array(30).fill(1), upBy: ME.name, upAt: D + ' 08:00:00', canFix: true, canBoss: true, canHol: true,
   people: [{ sec: '전기', role: '소장', name: ME.name, v: '', raw: '', fix: null, hol: '' },
     { sec: '기계', role: '기사', name: '김철수', v: AT.fix ? AT.fix.v : '', raw: '', fix: AT.fix ? { by: ME.name, at: D + ' 09:00:00' } : null, hol: AT.hol || '' }] });
@@ -243,6 +244,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
       return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(good ? { ok: true, name: 'a.pdf', b64: Buffer.from('%PDF-1.4 drive').toString('base64') } : { ok: false, error: '볼 수 없는 파일입니다' }) });
     }
     if (u.searchParams.get('api') === 'air') return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, station: '송파구', at: '13:00', pm10: { now: '31', grade: '보통', am: '보통', pm: '좋음' }, pm25: { now: '23', grade: '보통', am: '한때나쁨', pm: '좋음' }, o3: { now: '0.001', grade: '좋음', am: '보통', pm: '보통' } }) });
+    if (u.searchParams.get('wx') === '1') { WX_NONE = false; WX_AHU = u.searchParams.get('day'); return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true}' }); }   // 공조기 화면 날씨 읽기
     WX_ASKED = u.searchParams.get('api') + ' ' + u.searchParams.get('day');   // ?api=logac = 날씨 빠진 날 채우기만 (기다리지 않음)
     r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, day: u.searchParams.get('day') }) });
   });
@@ -391,7 +393,9 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.screenshot({ path: path.join(__dirname, 'shot_sb_log.png') });
 
   // ── 공조기 환기온도 (결정 128): PC = 종이 위에 바로 ──
+  WX_NONE = true;   // 날씨가 빈 날: 화면이 구글에 읽기를 시킨 뒤 다시 받음 (A1의 습도 45%)
   await p.evaluate(() => openAhu()); await p.locator('#ahuSheet').waitFor();
+  ok(WX_AHU === D, 'A0) 날씨가 비면 ?api=logac&wx=1 로 읽게 함 ' + WX_AHU);
   const sh = await p.locator('#ahuSheet').innerText();
   ok(/에비뉴엘 AHU · 환기온도 점검일지/.test(sh) && /파트장/.test(sh) && /습도\s*45%/.test(sh) && /B3F-HVU1/.test(sh) && await p.locator('#ahuBar .back-in').count() === 1, 'A1) 공조기 PC: B4 종이 · 서명란 파트장 · 날씨·습도 자동 · 외조기 · 아래 줄 [뒤로]');
   ok(await p.locator('.hvsign img').count() === 1 && await p.locator('.hvsign td').nth(1).locator('img[alt="홍길동 서명"]').count() === 1, 'A1b) 서명란: 소장 칸에 그날 서명 그림, 파트장 칸은 빈 칸');

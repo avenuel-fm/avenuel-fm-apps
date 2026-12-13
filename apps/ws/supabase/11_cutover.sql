@@ -34,14 +34,14 @@ begin
   if v->>'최고풍속' is not null and r.wind_max is null then filled := array_append(filled, '최고풍속'); end if;
   if v->>'미세먼지' is not null and r.pm is null then filled := array_append(filled, '미세먼지'); end if;
   if grade is not null and r.pm_grade is null then filled := array_append(filled, '미세먼지등급'); end if;
-  if v->>'습도' is not null and r.humidity is null then filled := array_append(filled, '습도'); end if;
+  if v->>'습도' is not null and r.humidity is distinct from (v->>'습도')::numeric then filled := array_append(filled, '습도'); end if;
   if cardinality(filled) = 0 then return jsonb_build_object('ok', true, 'filled', '[]'::jsonb); end if;
   insert into public.daily_log as t (log_date, weather, t_min, t_max, wind_max, pm, pm_grade, humidity, weather_source)
   values (p_day, wx, (v->>'최저')::numeric, (v->>'최고')::numeric, (v->>'최고풍속')::numeric, (v->>'미세먼지')::numeric, grade, (v->>'습도')::numeric, '네이버')
   on conflict (log_date) do update set
     weather = coalesce(t.weather, excluded.weather), t_min = coalesce(t.t_min, excluded.t_min), t_max = coalesce(t.t_max, excluded.t_max),
     wind_max = coalesce(t.wind_max, excluded.wind_max), pm = coalesce(t.pm, excluded.pm), pm_grade = coalesce(t.pm_grade, excluded.pm_grade),
-    humidity = coalesce(t.humidity, excluded.humidity), weather_source = '네이버';
+    humidity = coalesce(excluded.humidity, t.humidity), weather_source = '네이버';
   perform public.ws_log('예약 작업', '종합업무일지 날씨', p_day::text, array_to_string(filled, ','));
   return jsonb_build_object('ok', true, 'filled', to_jsonb(filled));
 end $$;

@@ -1338,7 +1338,7 @@ function logWeatherJob_() { logWeatherFill_(workDay_(Date.now())); }
 function logWeatherMaybe_(day, early) {
   const now = new Date();
   if (day !== workDay_(now.getTime()) || (!early && Number(Utilities.formatDate(now, TZ, 'HH')) < 13)) return;
-  const cache = CacheService.getScriptCache(), key = 'lgwx_' + day;
+  const cache = CacheService.getScriptCache(), key = (early ? 'lgwx_e_' : 'lgwx_') + day;   // 아침(공조기) 읽기가 오후 읽기를 막지 않게
   if (cache.get(key)) return;
   try {
     const row = sbLive_() ? null : logRows_(logBook_('일지시트ID', '종합업무일지')).filter(function (r) { return r['일자'] === day; })[0];   // Supabase는 빈 칸만 채우니 그냥 부름
