@@ -350,6 +350,30 @@ async function open(b, opts) {
     return out;
   });
   ok(r22.AV === '10' && r22['공조실'] === '01' && r22.EPS === '00' && r22.store === '00', '22) 알람밸브 칸은 AV만 · 공조기 칸은 공조실만 ' + JSON.stringify(r22));
+  // 23) 저장된 도형은 탭 잠금 · 알람밸브 영역 10 안쪽은 한 줄 · 후방복도는 수·점검에서 뺌 (결정 548)
+  const r23 = await f.evaluate(() => {
+    const code = FLOORS[currentFloorIdx].code, tabs = () => ['store', 'utility'].map(t => document.getElementById('tab-type-' + t).disabled ? 0 : 1).join('');
+    const av = currentStores.find(s => s.name && s.name.includes('AV실'));
+    openEditModalForStore(av); const util = tabs(); cancelStoreEdit();
+    toggleAddStoreMode(); drawingPoints = [{ x: 9800, y: 4900 }, { x: 10000, y: 4900 }, { x: 10000, y: 5100 }, { x: 9800, y: 5100 }]; finishDrawingPolygon();
+    const fresh = tabs(), id = currentStores[currentStores.length - 1].id; editNameInput.value = '새매장'; saveStoreEdit();
+    const st = () => currentStores.find(s => s.id === id);
+    openEditModalForStore(st()); const store = tabs(); cancelStoreEdit();
+    saveFloorZones(code, getFloorZones(code).filter(z => z.category !== 'fire').concat([
+      { id: 'j1', name: '알람밸브 영역 1', category: 'fire', geometry: 'polygon', points: [{ x: 9400, y: 4400 }, { x: 9900, y: 4400 }, { x: 9900, y: 4700 }, { x: 9400, y: 4700 }] },
+      { id: 'j2', name: '알람밸브 영역 2', category: 'fire', geometry: 'polygon', points: [{ x: 9909, y: 4400 }, { x: 10300, y: 4400 }, { x: 10300, y: 4700 }, { x: 9907, y: 4700 }] }]));
+    renderFloorZones(code);
+    const plan = edgeFixPlan(8, 'shape').filter(u => u.zone === 'j2');
+    window.confirm = () => true; openEdgeFix('shape'); edgeFixApply(); closeEdgeFix();
+    const j2 = getFloorZones(code).find(z => z.id === 'j2').points.map(p => p.x);
+    const count = () => { setStoreFilter('store'); return document.getElementById('store-total-count').textContent; };
+    const n0 = count(); st().name = '1F 후방복도'; const n1 = count(); const lines = storeCheckLines().filter(l => l.includes('후방'));
+    selectAndHighlightStore(st()); const badge = document.getElementById('status-badge').textContent, chip = document.getElementById('status-store-id').hidden; closeAllPopovers(); st().name = '새매장';
+    return { util, fresh, store, plan: plan.length, j2: Math.min(...j2), n0, n1, lines, badge, chip };
+  });
+  ok(r23.util === '01' && r23.fresh === '11' && r23.store === '10', '23) 저장된 매장·기능실은 다른 탭 잠금, 새 도형은 둘 다 ' + JSON.stringify(r23));
+  ok(r23.plan === 1 && r23.j2 === 9900, '23-1) 9 떨어진 알람밸브 영역이 먼저 그린 영역에 한 줄로 ' + r23.j2);
+  ok(parseInt(r23.n1) === parseInt(r23.n0) - 1 && !r23.lines.length && r23.badge === '후방복도' && r23.chip, '23-2) 후방복도는 매장 수·점검에서 빠지고 창에 「후방복도」');
   ok(!p.errs.length, '7) 화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
   console.log(fail ? `\n${fail}개 실패` : '\n지도 공조존 시험 모두 통과');
