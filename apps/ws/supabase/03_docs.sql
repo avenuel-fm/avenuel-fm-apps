@@ -329,11 +329,29 @@ returns jsonb language sql stable security definer set search_path = public as $
   from public.daily_log where log_date between p_from and p_to and not deleted;
 $$;
 
--- 금일작업에 가져오는 자료 (결정 268): 명일 작업 일정·TBM 표는 안 가져옴 → 여기서는 빈 답. 주간작업 연동은 26_workhist.sql 이 이 함수를 다시 정의함 (03 → 26 순서로 실행)
+-- 금일작업에 가져오는 자료 (결정 268): 명일 작업 일정·TBM 표는 안 가져옴. 주간작업(dw_day) 표가 있으면 바로 읽어 오고, 아직 없으면(초기 설치 중 03→26 순서) 빈 답.
+--   ※ 03_docs.sql 을 나중에 다시 Run 해도 주간작업 연동이 풀리지 않도록 dw_day 존재 여부를 확인해 조회함
 create or replace function public.ws_log_tbm(p_day date)
-returns jsonb language sql stable security definer set search_path = public as $$
-  select jsonb_build_object('전기방재', '[]'::jsonb, '기계건축', '[]'::jsonb);
-$$;
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  res jsonb;
+begin
+  if to_regclass('public.dw_day') is null then
+    return jsonb_build_object('전기방재', '[]'::jsonb, '기계건축', '[]'::jsonb);
+  end if;
+  execute $q$
+    with l as (
+      select 0 o, (extract(epoch from d.saved_at) * 1000000)::bigint i, p dept,
+             public.ws_clean(concat_ws(' ', nullif(btrim(d.floor), ''), d.content), 100) t
+      from public.dw_day d, unnest(d.parts) p where d.work_day = $1 and not d.deleted
+    ), u as (select distinct on (dept, t) dept, t, o, i from l where dept is not null and t <> '' order by dept, t, o, i
+    ), n as (select dept, t, row_number() over (partition by dept order by o, i) k from u)
+    select jsonb_build_object(
+      '전기방재', coalesce((select jsonb_agg(t order by k) from n where dept = '전기방재' and k <= 15), '[]'::jsonb),
+      '기계건축', coalesce((select jsonb_agg(t order by k) from n where dept = '기계건축' and k <= 15), '[]'::jsonb))
+  $q$ into res using p_day;
+  return res;
+end $$;
 
 -- 일지 날짜: 고른 날(앞날은 안 됨), 없거나 틀리면 오늘 근무일
 create or replace function public.ws_log_day(p text)

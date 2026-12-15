@@ -957,6 +957,9 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok((await call('ws_dw_delete', [tk, xd.item.id])).ok && !(await call('ws_log_get', [tk, ''])).tbm['전기방재'].includes('복도 조명 안정기 교체(수정)'), '일지 연동: 삭제하면 금일작업에서도 빠짐');
   await call('ws_dw_save', [tk, J({ parts: ['전기방재'], workers: '박', floor: '2F', content: '배관 점검' })]);
   ok((await call('ws_dw_list', [tk, '박', '', ''])).list.length === 1 && (await call('ws_dw_list', [tk, '배관', '', ''])).list.length === 1 && (await call('ws_dw_list', [tk, '2f', '', ''])).list.length === 1 && (await call('ws_dw_list', [tk, 'zzz', '', ''])).list.length === 0, '주간작업: 작업자·내용·위치로 검색');
+  // 03_docs.sql 을 나중에 다시 실행해도 주간작업 → 종합업무일지 연동이 풀리지 않아야 함
+  await db.exec(SQL('03_docs.sql'));
+  ok((await call('ws_log_get', [tk, ''])).tbm['전기방재'][0] === '2F 배관 점검', '일지 연동: 03_docs.sql 재실행 뒤에도 주간작업 그대로 들어옴');
   const xn = await call('ws_dn_save', [tk, J({ day: '', co: ' OO인테리어 ', floor: '3F', content: '매장 천장 방염 도장', note: '기타', photos: [{ file: XP('n1') }, { file: XP('n2') }, { file: XP('n3') }], fire: [{ file: XP('f1') }], pledge: [] })]);
   ok(xn.ok && /^WS-WN-\d{8}-001$/.test(xn.item.id) && xn.item.co === 'OO인테리어' && xn.item.photos.length === 3 && xn.item.fire.length === 1 && xn.item.pledge.length === 0, '야간작업: 저장 (현장 3 · 방염서류 1 · 각서 없음)');
   ok((await call('ws_dn_save', [tk, J({ co: '', content: 'x' })])).ok === false && (await call('ws_dn_save', [tk, J({ co: 'a', content: '' })])).ok === false, '야간작업: 업체명·작업내용 필수');
