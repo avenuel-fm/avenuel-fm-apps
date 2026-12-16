@@ -157,11 +157,11 @@ const MOCK_WEBAUTHN = () => {
     await mob.selectOption('#loginStaff', 'S001');
     for (const d of '1234') await mob.tap('.key:has-text("' + d + '")');
     await mob.locator('.grid6').waitFor();
-    ok(await mob.locator('#bioPromptCard').isVisible() && await mob.locator('#btnBioFoot').textContent() === '지문 등록', '4) 모바일 PIN 로그인 직후 1회 지문 등록 안내 및 하단 등록 버튼 표시');
+    ok(await mob.locator('#bioPromptCard').isVisible() && await mob.locator('#btnBioFoot').count() === 0 && await mob.locator('#btnOpenSet').isVisible(), '4) 모바일 PIN 로그인 직후 1회 지문 등록 안내 및 환경설정 버튼 표시 (메인 하단 지문 버튼 없음)');
 
     await mob.tap('#btnBioPromptReg');
-    await mob.waitForFunction(() => document.querySelector('#btnBioFoot')?.textContent === '지문 해제');
-    ok(await mob.locator('#bioPromptCard').count() === 0 && LOGS.includes('reg:S001'), '5) 지문 등록 완료 후 안내 카드 닫히고 하단 버튼 「지문 해제」로 변경');
+    await mob.waitForFunction(() => !document.querySelector('#bioPromptCard'));
+    ok(LOGS.includes('reg:S001'), '5) 지문 등록 완료 후 안내 카드 닫힘');
 
     // 환경설정에도 지문 로그인 카드 표시 확인
     await mob.tap('button:has-text("환경설정")');
@@ -203,13 +203,24 @@ const MOCK_WEBAUTHN = () => {
     await mob.locator('.grid6').waitFor();
     ok(LOGS.includes('bioLogin:S001'), '12) 당일 서명 완료 후에는 지문만으로 바로 메인 진입');
 
-    // 지문 해제
-    await mob.tap('#btnBioFoot');
-    await mob.waitForFunction(() => document.querySelector('#btnBioFoot')?.textContent === '지문 등록');
+    // 지문 해제 (환경설정 안에서)
+    await mob.tap('#btnOpenSet');
+    await mob.locator('#btnSetBioRemove').waitFor();
+    await mob.tap('#btnSetBioRemove');
+    await mob.locator('#btnSetBioReg').waitFor();
     await mob.tap('button:has-text("로그아웃")');
     await mob.locator('#loginStaff').waitFor();
-    ok(await mob.locator('#btnBioLogin').count() === 0 && LOGS.includes('rem:S001'), '13) 지문 해제 후 로그인 화면에서 지문 버튼 사라짐');
-    ok(errs.length === 0, '14) 모바일 지문 로그인 흐름 화면 오류 없음 (' + errs.join(', ') + ')');
+    ok(await mob.locator('#btnBioLogin').count() === 0 && LOGS.includes('rem:S001'), '13) 환경설정에서 지문 해제 후 로그인 화면에서 지문 버튼 사라짐');
+
+    // 일반 직원(S002): 환경설정 메뉴 열리고 4개 항목(장비 전력·단가, 저장 대기, 지문 로그인, 기기 등록 풀기)만 표시
+    await mob.selectOption('#loginStaff', 'S002');
+    for (const d of '5678') await mob.tap('.key:has-text("' + d + '")');
+    await mob.locator('#btnOpenSet').waitFor();
+    await mob.tap('#btnOpenSet');
+    await mob.locator('#btnSetKw').waitFor();
+    const setTxt = await mob.locator('.wrap.list').textContent();
+    ok(setTxt.includes('장비 전력 · 단가') && setTxt.includes('저장 대기') && setTxt.includes('지문 로그인') && setTxt.includes('기기 등록 풀기') && !setTxt.includes('메인 메뉴') && !setTxt.includes('알림 표시 시간'), '14) 일반 직원 환경설정에 4개 항목만 표시되고 관리자 항목 숨김');
+    ok(errs.length === 0, '15) 모바일 지문 로그인·환경설정 흐름 화면 오류 없음 (' + errs.join(', ') + ')');
 
     await mobCtx.close();
   } finally {

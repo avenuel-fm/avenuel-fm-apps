@@ -12,11 +12,6 @@ function renderMain() {
       '<button type="button" class="btn sm pri" id="btnBioPromptReg" onclick="bioRegisterNow()">지문 등록</button>' +
       '<button type="button" class="btn sm" id="btnBioPromptLater" onclick="bioDismissPrompt()">나중에</button></div>'
     : '';
-  const bioFoot = (typeof isMobileBioCapable === 'function' && isMobileBioCapable() && u)
-    ? (bioHasLocal(u.staff_id)
-      ? '<button type="button" class="btn" id="btnBioFoot" onclick="bioRemoveNow()">지문 해제</button>'
-      : '<button type="button" class="btn" id="btnBioFoot" onclick="bioRegisterNow()">지문 등록</button>')
-    : '';
   return topbar('잠실점 에비뉴엘 · ' + today, '업무지원') + '<div class="wrap" style="display:flex;flex-direction:column;gap:var(--sp-3)">' +
     '<div class="banner b-gray">이 버전은 테스트판 입니다.' + (S.ver ? ' <b>v' + h(S.ver) + '</b>' : '') + '</div>' +
     bioCard +
@@ -30,14 +25,13 @@ function renderMain() {
     t('cad', 'CAD', '도면 보기 · 올리기', ICON.cad) +   // CAD (WS_CAD.md): 전 직원 열람·업로드. 환경설정에서 끄기 가능 (결정 210)
     '</div>' + mainTodo() +
     '<div class="mainfoot"><button class="btn theme-btn" onclick="toggleTheme()">' + themeLabel() + '</button>' +
-    bioFoot +
-    (isBoss() ? '<button class="btn" onclick="openSet()">환경설정</button>' : '') + '</div>' +
+    '<button class="btn" id="btnOpenSet" onclick="openSet()">환경설정</button></div>' +
     '</div>';
 }
 /* ── 지도 (결정 130): 도면 앱(fm/map)을 이 화면 안에 띄움 → 주소창은 업무지원 그대로. 자료는 PIN 로그인 표로만 (supabase/13_map.sql) ── */
 function renderMap() {
   if (typeof themeDark === 'function' && themeDark()) toggleTheme();   // 어둡게 상태에서도 지도 열면 밝게 모드로 강제 전환
-  return '<div class="mapview keep-color">' + topbar('업무지원 ›', '지도') + '<iframe class="mapframe keep-color" src="../map/index.html?v=0.26.140" title="에비뉴엘 도면" allow="fullscreen" onload="idleWatchFrame(this)"></iframe>' +
+  return '<div class="mapview keep-color">' + topbar('업무지원 ›', '지도') + '<iframe class="mapframe keep-color" src="../map/index.html?v=0.26.142" title="에비뉴엘 도면" allow="fullscreen" onload="idleWatchFrame(this)"></iframe>' +
     '<button class="btn mapback" onclick="back()">' + ICON.back + '뒤로</button></div>';   // 뒤로는 왼쪽 아래 작은 버튼 (결정 160)
 }
 /** 지도 전체화면: 지도 칸을 화면 가득 + 되면 기기 전체화면 (아이폰은 기기 전체화면이 없어 화면 가득만) */
