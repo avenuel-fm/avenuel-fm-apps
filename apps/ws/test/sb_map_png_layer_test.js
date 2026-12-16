@@ -87,7 +87,8 @@ async function openAs(b, r) {
   }));
   ok(edit1.banner && edit1.name === '1F_소방배관도' && edit1.handles === 'e,n,ne,nw,s,se,sw,w', '2) 파일명이 레이어명으로 자동 입력 · 사방 8방향 손잡이 표시 ' + JSON.stringify(edit1));
 
-  // 동쪽(e) 손잡이 끌어 크기 조절 + 투명도 55%
+  // 동쪽(e) 손잡이 끌어 크기 조절 + 투명도 55% (지도 panX·panY는 고정 유지)
+  const pan0 = await f.evaluate(() => ({ panX, panY }));
   const eHandle = await f.evaluate(() => { const r = document.querySelector('#png-edit-handles .png-resize-handle[data-dir="e"]').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
   const frBox = await p.locator('iframe.mapframe').boundingBox();
   await p.mouse.move(frBox.x + eHandle.x, frBox.y + eHandle.y);
@@ -96,8 +97,8 @@ async function openAs(b, r) {
   await p.mouse.up();
   await f.evaluate(() => { document.getElementById('png-opacity-input').value = '55'; onPngOpacityInput('55'); });
   await p.waitForTimeout(150);
-  const resized = await f.evaluate(() => ({ w: pngEditState.w, op: pngEditState.opacity }));
-  ok(resized.w > edit1.st.w && resized.op === 55, '3) 사방 손잡이로 크기 조절 · 투명도 55% 반영 ' + JSON.stringify([edit1.st.w, resized]));
+  const resized = await f.evaluate(() => ({ w: pngEditState.w, op: pngEditState.opacity, panX, panY }));
+  ok(resized.w > edit1.st.w && resized.op === 55 && resized.panX === pan0.panX && resized.panY === pan0.panY, '3) 사방 손잡이로 크기 조절 · 투명도 55% · 지도 고정 유지 ' + JSON.stringify([edit1.st.w, pan0, resized]));
   await shot(p, 'shot_map_png_place.png');
 
   // 확인 → 로컬 저장 (서버 kv에는 아직 안 올라감)
