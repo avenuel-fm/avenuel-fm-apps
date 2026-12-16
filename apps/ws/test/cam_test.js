@@ -1,12 +1,12 @@
 const { chromium } = require('playwright');
 (async () => {
-  const items = await (await fetch('http://localhost:8123/seed')).json();
+  const items = await (await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed')).json();
   const tok = items[0].token;
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, permissions: ['camera'] });
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
-  await p.goto('http://localhost:8124/ws/?fe=' + tok);
+  await p.goto('http://localhost:' + (process.env.WS_FM_PORT || 8124) + '/ws/?fe=' + tok);
   await p.waitForSelector('#send');
   console.log('열린 주소:', p.url().replace(tok, '<번호>'));
   console.log('제목:', await p.locator('h1').textContent());
@@ -35,12 +35,12 @@ const { chromium } = require('playwright');
   await p.waitForSelector('text=보냈습니다', { timeout: 8000 });
   console.log('전송 결과:', await p.locator('.main b').first().textContent());
   console.log('저장 번호 표시:', await p.locator('text=저장 번호').textContent());
-  const run = (fn, ...args) => fetch('http://localhost:8123/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
-  const L = await run('login', '1234', 'pc'); const st = await run('feStatus', L.token, '');
+  const run = (fn, ...args) => fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
+  const L = await run('login', '1234', 'pc', null, 'S001'); const st = await run('feStatus', L.token, '');
   const it = st.items.find(i => i.name === items[0].name);
   console.log('현황 집계:', '전체 ' + st.counts.total + '대 · 점검완료 ' + st.counts.ok + ' ·', it.name, '→', it.state);
   // 구글 웹앱 안 화면(대체 경로)도 그대로 동작하는지
-  const p2 = await c.newPage(); await p2.goto('http://localhost:8123/check?fe=' + items[1].token); await p2.waitForSelector('#send');
+  const p2 = await c.newPage(); await p2.goto('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/check?fe=' + items[1].token); await p2.waitForSelector('#send');
   console.log('구글 웹앱 안 화면도 열림:', await p2.locator('h1').textContent());
   console.log('오류:', errs.length ? errs : '없음');
   await b.close();

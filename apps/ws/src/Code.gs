@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.26.112', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.26.141', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -32,7 +32,7 @@ const SHEETS = {
   '기본휴일': ['이름', '요일', '바꾼사람', '바꾼시각'],
   '위험성목록': ['순서', '낱말', '위험요인', '재해형태', '가능성', '중대성', '개선조치1', '개선조치2', '개선조치3', '개선조치4', '사용여부'],
   '전열매장': ['es_id', '층', '매장번호', '매장명', '사용여부', '등록일시', '등록자', '삭제일시'],
-  '전열기기': ['eh_id', 'es_id', '층', '매장명', '관리번호', '기기명', '용량W', '제조사', '책임자정', '책임자부', '승인일자', 'qr_token', '출력일시', '사용여부', '등록일시', '등록자', '수정일시', '삭제일시'],
+  '전열기기': ['eh_id', 'es_id', '층', '매장명', '관리번호', '기기명', '용량W', '제조사', '책임자정', '책임자부', '승인일자', '리튬배터리', 'qr_token', '출력일시', '사용여부', '등록일시', '등록자', '수정일시', '삭제일시'],
   '공사현장': ['cs_id', '현장명', '공사내용', '업체', '사용여부', '등록일시', '등록자', '끝낸일시'],
   '공사점검항목': ['순서', '항목', '설명', '사용여부', '바꾼사람', '바꾼시각', '점검사용'],
   '공사점검': ['ck_id', '점검일', 'cs_id', '현장명', '공사내용', '업체', '점검자_id', '점검자', '점검시각', '항목', '양호', '미흡', '해당없음', '사진번호', 'pdf_id', 'PDF만든시각', '수정시각', '고친사람', '삭제여부', '회차'],
@@ -460,6 +460,15 @@ function include(name) {
   return HtmlService.createHtmlOutputFromFile(name).getContent();
 }
 
+/** 로그인 없는 공개 ?api= 통로 분당 횟수 제한 (CacheService 1분 창) */
+function apiRateLimit_(name, maxPerMin) {
+  const cache = CacheService.getScriptCache();
+  const k = 'apirl_' + name + '_' + Math.floor(Date.now() / 60000);
+  const n = Number(cache.get(k) || 0) + 1;
+  cache.put(k, String(n), 70);
+  if (n > maxPerMin) throw new Error('요청이 너무 많습니다. 잠시 뒤 다시 해 주세요.');
+}
+
 function api_(p) {
   let out;
   try {
@@ -477,11 +486,14 @@ function api_(p) {
       if (sbLive_()) logWeatherMaybe_(day, p.wx === '1');   // 예약이 빠진 날: Supabase 화면이 일지를 열 때 날씨 채움 (구글 판 logGet 과 같음). wx=1 = 공조기 화면: 오후 1시 전에도, 날씨만
       out = { ok: true, day: day };   // 가동시간은 Supabase ws_log_ac 로 옮김 (결정 192) — 이 통로는 날씨 채우기만
     } else if (p.api === 'air') {
+      apiRateLimit_('air', 30);
       out = air_();   // 종합업무일지 대기환경정보 상자 — 공개 날씨 값뿐이라 키 없이
     } else if (p.api === 'caddrive') {
+      apiRateLimit_('caddrive', 15);
       // CAD 변환 도면(DXF) 드라이브 사본: ws-files 의 cad/YYYY-MM/<32자>.dxf 만 → 시설팀 통합업무/20_업무지원/CAD변환파일/YYYY-MM
       out = cadDrive_(p.path, p.name);
     } else if (p.api === 'pdf') {
+      apiRateLimit_('pdf', 30);
       // Supabase 판 앱 안 PDF 보기: 드라이브로 옮긴 PDF를 대신 받아 줌 (브라우저는 드라이브에서 직접 못 받음). 키 없이 — 이미 「링크가 있는 사람 보기」인 PDF만
       out = pdfApi_(p.id);
     } else {
@@ -529,7 +541,7 @@ function cadDrive_(path, name) {
   const folder = folderPath_(['시설팀 통합업무', '20_업무지원', 'CAD변환파일', m[1]]);
   const tag = 'cad:' + path;
   let id = '';
-  for (const it = folder.getFilesByName(nm); !id && it.hasNext();) { const x = it.next(); if (x.getDescription() === tag) id = x.getId(); }
+  for (const it = folder.getFiles(); !id && it.hasNext();) { const x = it.next(); if (x.getDescription() === tag) id = x.getId(); }   // 이름이 아니라 경로 표시로 찾음: 파일 하나에 복사본 하나
   if (!id) {
     const blob = sbReq_('get', '/storage/v1/object/ws-files/' + path).getBlob();
     if (blob.getBytes().length > 50 * 1024 * 1024) throw new Error('도면이 너무 큽니다 (50MB 넘음)');
@@ -561,26 +573,46 @@ function summary_() {
  * - 오늘 서명이 없고 signPng도 없으면 { needSign, name } 만 돌려줌 (표는 주지 않음 → 서명 안 하면 로그인 안 됨)
  * - 서명과 함께 다시 부르면 서명을 저장하고 기기 표
  */
-function login(pin, deviceId, signPng) {
+/** 로그인 화면용 활성 직원 이름 목록 (PIN 정보 제외) */
+function loginNames() {
+  const items = staffRows_().filter(function (s) { return s['사용여부'] !== 'N'; }).map(function (s) {
+    return { id: String(s['staff_id'] || ''), name: String(s['이름'] || ''), part: String(s['파트명'] || '') };
+  }).sort(function (a, b) { return a.name.localeCompare(b.name, 'ko') || a.id.localeCompare(b.id); });
+  return { ok: true, items: items };
+}
+
+function login(pin, deviceId, signPng, staffId) {
   pin = String(pin || '');
   deviceId = String(deviceId || 'none').slice(0, 64);
+  const sid = String(staffId || '').trim().slice(0, 64);
+  if (!sid) return { ok: false, error: '이름을 먼저 골라 주세요.' };
   const cache = CacheService.getScriptCache();
-  const lockKey = 'pinlock_' + deviceId;
-  if (cache.get(lockKey)) return { ok: false, error: '5번 틀려서 이 기기는 5분 동안 입력할 수 없습니다.' };
-  const allLock = cache.get(PIN_ALL_LOCK);
-  if (allLock) return { ok: false, error: 'PIN이 여러 번 틀려 ' + Math.max(1, Math.ceil((Number(allLock) - Date.now()) / 60000)) + '분 동안 모든 로그인을 막았습니다. 잠시 뒤 다시 해 주세요.' };
+  const lockKey = 'pinlock_staff_' + sid;
+  const lockUntil = cache.get(lockKey);
+  if (lockUntil) {
+    const mins = Math.max(1, Math.ceil((Number(lockUntil) - Date.now()) / 60000));
+    return { ok: false, error: 'PIN을 5번 틀려 ' + mins + '분 동안 이 계정의 로그인을 막았습니다. 잠시 뒤 다시 해 주세요.' };
+  }
   if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN 4자리를 넣어 주세요.' };
   const staff = staffRows_().filter(function (s) { return s['사용여부'] !== 'N'; });
-  const me = staff.filter(function (s) { return hashPin_(pin, s['pin_salt']) === s['pin_hash']; })[0];
+  const me = staff.filter(function (s) { return String(s['staff_id'] || '') === sid && hashPin_(pin, s['pin_salt']) === s['pin_hash']; })[0];
   if (!me) {
-    pinFailAll_(cache);
-    const failKey = 'pinfail_' + deviceId;
+    const failKey = 'pinfail_staff_' + sid;
     const n = Number(cache.get(failKey) || 0) + 1;
-    if (n >= 5) { cache.put(lockKey, '1', 300); cache.remove(failKey); return { ok: false, error: '5번 틀려서 이 기기는 5분 동안 입력할 수 없습니다.' }; }
+    if (n >= 5) {
+      const locksKey = 'pinlocks_staff_' + sid;
+      const locks = Number(cache.get(locksKey) || 0) + 1;
+      const sec = locks >= 3 ? 3600 : locks === 2 ? 900 : 300;
+      cache.put(lockKey, String(Date.now() + sec * 1000), sec);
+      cache.put(locksKey, String(locks), 21600);
+      cache.remove(failKey);
+      log_('보안', 'PIN 계정 잠금', sid, (sec / 60) + '분 잠금 (6시간 안 ' + locks + '번째)');
+      return { ok: false, error: 'PIN을 5번 틀려 ' + (sec / 60) + '분 동안 이 계정의 로그인을 막았습니다. 잠시 뒤 다시 해 주세요.' };
+    }
     cache.put(failKey, String(n), 300);
     return { ok: false, error: 'PIN이 맞지 않습니다. (' + n + '/5)' };
   }
-  cache.remove('pinfail_' + deviceId);
+  cache.remove('pinfail_staff_' + sid);
   const day = workDay_(Date.now());
   const mode = loginMode_(me, Date.now());   // 출근현황으로 서명·PIN만·막힘 (결정 92)
   if (mode === 'block') { log_(me['이름'], '휴일 접속 막음', me['staff_id'], day); return { ok: false, blocked: true, error: BLOCK_MSG }; }
@@ -981,7 +1013,12 @@ function nextWorkGet(token, date) {
   const def = nwDefaultDate_(Date.now());
   const d = date || def;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return { ok: false, error: '일자 형식이 맞지 않습니다' };
-  return Object.assign({ ok: true, defaultDate: def, workDay: workDay_(Date.now()) }, nwSheet_(d));
+  const all = readTable_('명일작업').rows;
+  const seen = {};
+  all.forEach(function (r) { if (r['일자']) seen[r['일자']] = true; });
+  const dates = Object.keys(seen).sort().reverse().slice(0, 120);
+  const prevDate = dates.filter(function (x) { return x < d; })[0] || '';
+  return Object.assign({ ok: true, defaultDate: def, workDay: workDay_(Date.now()), prevDate: prevDate, dates: dates }, nwSheet_(d));
 }
 
 /** 저장 — 그 일자 줄을 모두 지우고 새로 씀. ver(불러올 때의 마지막 고친시각)가 다르면 덮어쓰지 않고 새 내용을 돌려줌 */
@@ -1301,7 +1338,7 @@ function logWeatherJob_() { logWeatherFill_(workDay_(Date.now())); }
 function logWeatherMaybe_(day, early) {
   const now = new Date();
   if (day !== workDay_(now.getTime()) || (!early && Number(Utilities.formatDate(now, TZ, 'HH')) < 13)) return;
-  const cache = CacheService.getScriptCache(), key = 'lgwx_' + day;
+  const cache = CacheService.getScriptCache(), key = (early ? 'lgwx_e_' : 'lgwx_') + day;   // 아침(공조기) 읽기가 오후 읽기를 막지 않게
   if (cache.get(key)) return;
   try {
     const row = sbLive_() ? null : logRows_(logBook_('일지시트ID', '종합업무일지')).filter(function (r) { return r['일자'] === day; })[0];   // Supabase는 빈 칸만 채우니 그냥 부름
@@ -1490,8 +1527,14 @@ function attPut(token, ym, rows, fileB64) {
   try {
     const t = readTable_('근무표');
     const cur = t.rows.filter(function (r) { return r['월'] === ym && r['삭제여부'] !== 'Y'; });
-    // 처음 올릴 때는 그 엑셀의 소장·부소장·총무만, 이미 있으면 지금 달의 대표만 바꿀 수 있음
-    if (!atBoss_(me, cur.length ? atMonthRows_(ym) : clean)) return { ok: false, error: '엑셀은 소장·부소장·총무만 올릴 수 있습니다' };
+    // 이미 있는 달은 지금 달 대표(소장·부소장·총무), 빈 달 첫 업로드는 직원 탭 소장·부소장 또는 직전 달 총무만 허용 (올리는 엑셀 직책은 신뢰하지 않음)
+    const prevDate = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 2, 1));
+    const prevYm = prevDate.getUTCFullYear() + '-' + String(prevDate.getUTCMonth() + 1).padStart(2, '0');
+    const canUp = cur.length
+      ? atBoss_(me, atMonthRows_(ym))
+      : (['소장', '부소장'].indexOf(me['역할']) !== -1
+         || atMonthRows_(prevYm).some(function (p) { return p.name === me['이름'] && p.role === '총무'; }));
+    if (!canUp) return { ok: false, error: '엑셀은 소장·부소장·총무만 올릴 수 있습니다' };
     const at = now_();
     clean.forEach(function (r, i) {
       appendRow_('근무표', { '월': ym, '순서': String(i + 1), '구역': r.sec, '직책': r.role, '이름': r.name, '일별': JSON.stringify(r.days), '올린사람': me['이름'], '올린시각': at, '삭제여부': '' });
@@ -1605,10 +1648,8 @@ function pdfApi_(id) {
   if (f.getMimeType() !== 'application/pdf') throw new Error('PDF 파일이 아닙니다');
   const a = String(f.getSharingAccess());
   if (a !== String(DriveApp.Access.ANYONE_WITH_LINK) && a !== String(DriveApp.Access.ANYONE)) {
-    // 앱이 만든 PDF(업무지원 폴더 안)는 「링크가 있는 사람 보기」여야 함 → 빠진 것은 여기서 공유 (11-14 TBM 11-12 PDF). 폴더 밖 파일은 거절
+    // 앱 폴더 안 PDF는 내용만 돌려줌 — 공유는 저장할 때만 겁니다(shareLink_). 읽기가 공유 설정을 바꾸지 않음. 폴더 밖 파일은 거절
     if (!inAppFolder_(f)) throw new Error('볼 수 없는 파일입니다');
-    f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    log_('시스템', 'PDF 공유 다시 걸기', id,f.getName() + ' (공유 안 되어 있던 것: ' + a + ')');
   }
   if (f.getSize() > 25 * 1024 * 1024) throw new Error('파일이 너무 큽니다');
   return { ok: true, name: f.getName(), b64: Utilities.base64Encode(f.getBlob().getBytes()) };
@@ -1802,7 +1843,21 @@ function ehOut_(T, floor) {
     empty: !T.dv.rows.length, execUrl: publicUrl_(), dpi: labelSize_().dpi };
 }
 function ehItem_(r) {
-  return { id: r['eh_id'], no: r['관리번호'], name: r['기기명'], w: r['용량W'], maker: r['제조사'], m1: r['책임자정'], m2: r['책임자부'], date: r['승인일자'], printed: r['출력일시'], token: r['qr_token'] };
+  return { id: r['eh_id'], no: r['관리번호'], name: r['기기명'], w: r['용량W'], maker: r['제조사'], m1: r['책임자정'], m2: r['책임자부'], date: r['승인일자'], li: r['리튬배터리'] === 'Y', printed: r['출력일시'], token: r['qr_token'] };
+}
+/** 전체 층 매장·기기 (리튬배터리 집계 · 엑셀 내려받기 · 지도 비교) */
+function ehAll(token) {
+  auth_(token);
+  const T = ehTables_(), stores = T.st.rows.filter(ehLive_), items = T.dv.rows.filter(ehLive_), by = {};
+  items.forEach(function (r) { (by[r['es_id']] = by[r['es_id']] || []).push(r); });
+  const list = stores.slice().sort(function (a, b) {
+    const fi = EH_FLOORS.indexOf(a['층']) - EH_FLOORS.indexOf(b['층']);
+    return fi !== 0 ? fi : (Number(a['매장번호']) || 0) - (Number(b['매장번호']) || 0);
+  }).map(function (x) {
+    return { id: x['es_id'], floor: x['층'], no: Number(x['매장번호']) || 0, name: x['매장명'],
+      items: (by[x['es_id']] || []).sort(function (a, b) { const pa = a['관리번호'].replace(/-\d+$/, ''), pb = b['관리번호'].replace(/-\d+$/, ''); return pa < pb ? -1 : pa > pb ? 1 : ehSeq_(a['관리번호']) - ehSeq_(b['관리번호']); }).map(ehItem_) };
+  });
+  return { ok: true, floors: EH_FLOORS, stores: list, mapStores: {} };
 }
 
 /* 매장 추가·이름 바꾸기. 매장번호 = 그 층에서 쓴 가장 큰 번호 + 1 (지운 매장·기기 번호도 셈 — 다시 쓰지 않음) */
@@ -1874,7 +1929,8 @@ function ehSave(token, d) {
   const v = {
     '기기명': cleanText_(d.name, 40), '제조사': cleanText_(d.maker, 40),
     '책임자정': cleanText_(d.m1, 30), '책임자부': cleanText_(d.m2, 30),
-    '용량W': String(d.w == null ? '' : d.w).replace(/[,\sWw]/g, ''), '승인일자': String(d.date || '')
+    '용량W': String(d.w == null ? '' : d.w).replace(/[,\sWw]/g, ''), '승인일자': String(d.date || ''),
+    '리튬배터리': d.li ? 'Y' : ''
   };
   if (!v['기기명']) return { ok: false, error: '기기명을 넣어 주세요.' };
   if (!/^\d{1,5}(\.\d)?$/.test(v['용량W']) || !(Number(v['용량W']) > 0)) return { ok: false, error: '용량은 W 숫자로 넣어 주세요 (예: 1500).' };
@@ -1891,7 +1947,7 @@ function ehSave(token, d) {
       const changed = Object.keys(v).some(function (k) { return r[k] !== v[k]; });
       if (!changed) return ehOut_(T, r['층']);
       // 필증에 찍힌 값이 바뀌면 다시 인쇄해야 하므로 「미출력」으로
-      v['출력일시'] = ['책임자정', '승인일자', '용량W'].some(function (k) { return r[k] !== v[k]; }) ? '' : r['출력일시'];
+      v['출력일시'] = ['책임자정', '승인일자', '용량W', '리튬배터리'].some(function (k) { return (r[k] || '') !== (v[k] || ''); }) ? '' : r['출력일시'];
       v['수정일시'] = now_();
       updateRow_('전열기기', r._row, v);
       Object.assign(r, v);
@@ -1962,7 +2018,8 @@ function ehViewPage_(qr) {
   const row = function (k, x) { return '<tr><th>' + k + '</th><td>' + esc(x) + '</td></tr>'; };
   const body = v.ok
     ? '<table class="eht">' + row('관리번호', i.no) + row('사용장소', i.floor + ' · ' + i.store) + row('기기명', i.name) + row('용량', i.w ? Number(i.w).toLocaleString() + ' W' : '') +
-      row('제조사', i.maker) + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) + row('승인', '시설소장') + '</table>'
+      row('제조사', i.maker) + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) +
+      (i.li ? row('배터리', '리튬배터리 사용') : '') + row('승인', '시설소장') + '</table>'
     : '<div class="banner">' + esc(v.error) + (v.no ? '<br><small>' + esc(v.no) + '</small>' : '') + '</div>';
   return include('Styles') + '<style>.w{max-width:520px;margin:0 auto;padding:20px 16px}.eht{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line2);border-radius:12px;overflow:hidden;font-size:16px}' +
     '.eht th{width:96px;text-align:left;background:var(--blue-bg);color:var(--blue-d);padding:12px;font-size:14px;border-top:1px solid var(--line3)}.eht td{padding:12px;border-top:1px solid var(--line3);font-weight:700}' +
@@ -1988,7 +2045,7 @@ function ehImport(token, sheets, save) {
     const dv = P.items.map(function (x, i) {
       const k = shortToken_(used); used[k] = 1;
       return { 'eh_id': 'WS-EH-' + day + '-' + pad3_(i + 1), 'es_id': st[x.store]['es_id'], '층': x.floor, '매장명': st[x.store]['매장명'], '관리번호': x.no, '기기명': x.name, '용량W': x.w, '제조사': x.maker,
-        '책임자정': x.m1, '책임자부': x.m2, '승인일자': x.date, 'qr_token': k, '출력일시': '', '사용여부': x.gone ? 'N' : 'Y', '등록일시': t, '등록자': '엑셀 가져오기', '수정일시': '', '삭제일시': x.gone ? t : '' };
+        '책임자정': x.m1, '책임자부': x.m2, '승인일자': x.date, '리튬배터리': x.li ? 'Y' : '', 'qr_token': k, '출력일시': '', '사용여부': x.gone ? 'N' : 'Y', '등록일시': t, '등록자': '엑셀 가져오기', '수정일시': '', '삭제일시': x.gone ? t : '' };
     });
     appendRows_('전열매장', st);
     appendRows_('전열기기', dv);

@@ -15,13 +15,11 @@ returns boolean language sql immutable set search_path = public as $$
   select coalesce(v, '') in ('', '9-7') or coalesce(v, '') ~ '^[AP](반|검진)$|^[전후]반$';
 $$;
 
--- 소장·부소장·총무: 직원 역할 또는 그 달 엑셀 직책(이름으로). p_rows 를 주면 그 줄들(처음 올리는 엑셀)로 봄
+-- 소장·부소장·총무: 직원 역할(소장·부소장) 또는 그 달 엑셀 직책(소장·부소장·총무). 올리는 엑셀(p_rows)은 신뢰하지 않음
 create or replace function public.ws_at_boss(me public.staff, p_ym text, p_rows jsonb default null)
 returns boolean language sql stable security definer set search_path = public as $$
   select me.role in ('소장', '부소장')
-      or case when p_rows is null
-              then exists (select 1 from public.roster where ym = p_ym and not deleted and name = me.name and role in ('소장', '부소장', '총무'))
-              else exists (select 1 from jsonb_array_elements(p_rows) e where e->>'name' = me.name and e->>'role' in ('소장', '부소장', '총무')) end;
+      or exists (select 1 from public.roster where ym = p_ym and not deleted and name = me.name and role in ('소장', '부소장', '총무'));
 $$;
 
 -- 상태 고치기·기본 휴일: 대표 3명 + 그 달 엑셀 파트장 (사용자 12-03). 엑셀 올리기는 ws_at_boss 그대로
@@ -119,9 +117,18 @@ begin
   if jsonb_array_length(clean) = 0 or jsonb_array_length(clean) > 80 then return jsonb_build_object('ok', false, 'error', '직원 줄을 읽지 못했습니다 (엑셀 모양 확인)'); end if;
   perform pg_advisory_xact_lock(hashtext('ws_at_' || p_ym));
   has_cur := exists (select 1 from public.roster where ym = p_ym and not deleted);
-  -- 처음 올릴 때는 그 엑셀의 소장·부소장·총무만, 이미 있으면 지금 달의 대표만
-  if not public.ws_at_boss(me, p_ym, case when has_cur then null else clean end) then
-    return jsonb_build_object('ok', false, 'error', '엑셀은 소장·부소장·총무만 올릴 수 있습니다');
+  -- 이미 있는 달은 그 달 대표(소장·부소장·총무), 처음 올리는 빈 달은 직원 탭의 소장·부소장 또는 직전 달 총무만 허용
+  if has_cur then
+    if not public.ws_at_boss(me, p_ym) then
+      return jsonb_build_object('ok', false, 'error', '엑셀은 소장·부소장·총무만 올릴 수 있습니다');
+    end if;
+  else
+    if not (me.role in ('소장', '부소장')
+            or exists (select 1 from public.roster
+                        where ym = to_char((p_ym || '-01')::date - interval '1 month', 'YYYY-MM')
+                          and not deleted and name = me.name and role = '총무')) then
+      return jsonb_build_object('ok', false, 'error', '엑셀은 소장·부소장·총무만 올릴 수 있습니다');
+    end if;
   end if;
   if p_file is not null and jsonb_typeof(p_file) = 'object' then
     fid := public.ws_add_file('roster_xlsx', p_file, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

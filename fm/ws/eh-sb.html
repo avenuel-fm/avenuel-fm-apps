@@ -7,7 +7,7 @@
 <title>전열기기 신고필증 · 에비뉴엘 시설팀</title>
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <style>
 /* 공통 틀 v0.1 — 도면협의 Styles.html 기준 이름 (통합 설계정의서 12장) */
 /* DESIGN-TOKENS:START */
@@ -137,7 +137,7 @@ function themeLabel() { return themeDark() ? '밝게' : '어둡게'; }
     var v = r.data, i = v.item || {};
     out.innerHTML = v.ok
       ? '<table class="eht">' + row('관리번호', i.no) + row('사용장소', i.floor + ' · ' + i.store) + row('기기명', i.name) + row('용량', i.w ? Number(i.w).toLocaleString() + ' W' : '') +
-        row('제조사', i.maker) + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) + row('승인', '시설소장') + '</table>'
+        row('제조사', i.maker) + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) + (i.li ? row('배터리', '리튬배터리 사용') : '') + row('승인', '시설소장') + '</table>'
       : bad(v.error, v.no);
   }).catch(function (e) { out.innerHTML = bad('필증 정보를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.'); });
 })();

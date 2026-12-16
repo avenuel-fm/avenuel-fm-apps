@@ -185,7 +185,8 @@ function pickDraw(ym) {
   let g = WEEK.map(w => '<span class="w">' + w + '</span>').join('') + '<span></span>'.repeat(first);
   for (let d = 1; d <= last; d++) {
     const ds = ym + '-' + String(d).padStart(2, '0'), wd = (first + d - 1) % 7;
-    g += '<button class="' + (wd === 0 ? 'sun ' : wd === 6 ? 'sat ' : '') + (ds === o.cur ? 'on ' : '') + (ds === o.home ? 'today' : '') + '" data-d="' + ds + '" onclick="pickGo(\'' + ds + '\')" aria-label="' + m + '월 ' + d + '일"' + (o.max && ds > o.max ? ' disabled' : '') + '><b>' + d + '</b></button>';
+    const mk = o.marks && o.marks.indexOf(ds) !== -1;
+    g += '<button class="' + (wd === 0 ? 'sun ' : wd === 6 ? 'sat ' : '') + (ds === o.cur ? 'on ' : '') + (ds === o.home ? 'today ' : '') + (mk ? 'has' : '') + '" data-d="' + ds + '" onclick="pickGo(\'' + ds + '\')" aria-label="' + m + '월 ' + d + '일' + (mk ? ' 저장됨' : '') + '"' + (o.max && ds > o.max ? ' disabled' : '') + '><b>' + d + '</b>' + (mk ? '<i class="atdot" aria-hidden="true"></i>' : '') + '</button>';
   }
   const mv = k => new Date(Date.UTC(y, m - 1 + k, 1)).toISOString().slice(0, 7), nx = mv(1);
   dialog('<div style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)"><button class="btn sm" onclick="pickDraw(\'' + mv(-1) + '\')" aria-label="앞 달">‹</button><b style="flex:1;text-align:center;font-size:var(--size-l)">' + y + '년 ' + m + '월</b>' +

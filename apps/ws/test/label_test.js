@@ -2,12 +2,14 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const QRLIB = fs.readFileSync(require.resolve('qrcodejs2/qrcode.min.js'), 'utf8');
 (async () => {
-  await (await fetch('http://localhost:8123/seed')).json();
+  await (await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed')).json();
   const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 });
   await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ contentType: 'application/javascript', body: QRLIB }));
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
   const p = await c.newPage(); const errs=[]; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('http://localhost:8123/index');
+  await p.goto('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/index');
+  await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
+  await p.selectOption('#loginStaff', 'S001');
   for (const k of '1234') await p.click(`.key:text-is("${k}")`);
   await p.waitForSelector('.grid6'); await p.click('.tile:has(b:text-is("점검"))'); await p.click('text=소화기/소화전/공기호흡기 점검');
   await p.screenshot({ path: 'shot_fire_menu.png' });   // ③ 소화전·공기호흡기 현황·④⑤ 입력은 sb_equip_test.js 가 시험 (결정 224)
@@ -20,6 +22,8 @@ const QRLIB = fs.readFileSync(require.resolve('qrcodejs2/qrcode.min.js'), 'utf8'
   const boxes = p.locator('.fe input[type=checkbox]'); const n = await boxes.count();
   for (let i = 0; i < n; i++) await boxes.nth(i).check();
   if (n !== 5) console.log('FAIL 고를 소화기가 5대가 아님:', n);
+  await p.evaluate(() => loadQr());   // 목록을 다시 불러와도 직접 고른 것은 남음
+  if (await p.locator('.fe input:checked').count() !== 5) console.log('FAIL 다시 불러오니 선택이 풀림');
   await p.evaluate(() => { window.print = () => { window.__printed = true; }; });
   await p.click('button:has-text("출력")'); await p.waitForSelector('text=라벨 미리보기');
   await p.screenshot({ path: 'shot_preview.png' });

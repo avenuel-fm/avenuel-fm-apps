@@ -1,7 +1,7 @@
 /* ── 시방서 검색 (결정 140, WS_시방서검색.md): 도면협의 지침 검색 자료를 읽기만. 검색 방식은 fm/dw/app.html searchGuide 와 같음 ── */
 const SP_KW = ['방화구획', '방화셔터', '감지기', '방염', '분전반', '스프링클러', '제연'];
 async function openSpec() {
-  S.sp = S.sp || { q: '', off: {}, old: false, sel: null, zoom: 1, big: false, imgs: {}, hits: [] };
+  S.sp = S.sp || { q: '', off: {}, old: false, sel: null, pg: null, zoom: 1, big: false, imgs: {}, hits: [] };
   go('spec');
   try {
     if (S.sp.boot) {}
@@ -34,31 +34,73 @@ function spFind(t, term) {
 function spSearch() {
   const q = S.sp.q.trim(), counts = {}, out = [], skip = {};
   spG().forEach(g => { counts[g.id] = 0; if (g.archived && !S.sp.old) skip[g.id] = true; });
-  S.sp.terms = q ? spTerms(q) : [];
+  const parts = q ? q.split(/\s+/).filter(Boolean) : [];
+  const wholeTerms = q ? spTerms(q) : [];
+  const groups = parts.length > 1 ? parts.map(w => spTerms(w)) : [];
+  const synSeen = new Set([spCmp(q), ...parts.map(spCmp)]), synOut = [];
+  const addSyn = list => list.forEach(w => { const c = spCmp(w); if (c && !synSeen.has(c)) { synSeen.add(c); synOut.push(w); } });
+  addSyn(wholeTerms); groups.forEach(addSyn);
+  S.sp.terms = q ? [q, ...synOut] : [];
   if (!q) return { hits: out, counts };
   if (S.sp.cnt) Object.assign(counts, S.sp.cnt);   // 외부용: 지침별 건수는 서버가 셈
   for (const e of S.sp.idx || []) {
     if (skip[e.d]) continue;
-    const t = String(e.t || ''); let f = null;
-    for (const w of S.sp.terms) { f = spFind(t, w); if (f) break; }
-    if (!f) { const meta = spCmp((e.h || '') + ' ' + (e.l || '')); if (!S.sp.terms.some(w => meta.indexOf(spCmp(w)) >= 0)) continue; }
+    const t = String(e.t || ''), meta = spCmp((e.h || '') + ' ' + (e.l || ''));
+    let ms = [], matched = false;
+    for (const w of wholeTerms) { const f = spFind(t, w); if (f) { ms.push(f); matched = true; break; } }
+    if (!matched && wholeTerms.some(w => meta.indexOf(spCmp(w)) >= 0)) matched = true;
+    if (!matched && groups.length > 1) {
+      let allOk = true;
+      for (const grp of groups) {
+        let f = null;
+        for (const w of grp) { f = spFind(t, w); if (f) break; }
+        if (f) ms.push(f);
+        else if (!grp.some(w => meta.indexOf(spCmp(w)) >= 0)) { allOk = false; break; }
+      }
+      if (allOk) matched = true;
+      else ms = [];
+    }
+    if (!matched) continue;
     if (!S.sp.cnt) counts[e.d] = (counts[e.d] || 0) + 1;
-    if (!S.sp.off[e.d] && out.length < 80) out.push({ e, at: f ? f[0] : -1, len: f ? f[1] : 0 });
+    if (!S.sp.off[e.d] && out.length < 80) {
+      ms.sort((a, b) => a[0] - b[0]);
+      out.push({ e, at: ms.length ? ms[0][0] : -1, len: ms.length ? ms[0][1] : 0, ms });
+    }
   }
   return { hits: out, counts };
 }
 function spSnip(x) {
   const t = String(x.e.t || '');
-  if (x.at < 0) return h(t.length > 150 ? t.slice(0, 150) + '…' : t);
-  const s = Math.max(0, x.at - 60), en = Math.min(t.length, x.at + x.len + 90);
-  return (s > 0 ? '…' : '') + h(t.slice(s, x.at)) + '<span class="mk">' + h(t.slice(x.at, x.at + x.len)) + '</span>' + h(t.slice(x.at + x.len, en)) + (en < t.length ? '…' : '');
+  const ms = (x.ms && x.ms.length) ? x.ms : (x.at >= 0 ? [[x.at, x.len]] : []);
+  if (!ms.length) return h(t.length > 150 ? t.slice(0, 150) + '…' : t);
+  const spans = [];
+  for (const [a, l] of ms) {
+    const b = a + l;
+    if (!spans.length || a > spans[spans.length - 1][1]) spans.push([a, b]);
+    else if (b > spans[spans.length - 1][1]) spans[spans.length - 1][1] = b;
+  }
+  const s = Math.max(0, spans[0][0] - 60), en = Math.min(t.length, Math.max(spans[0][1] + 90, Math.min(spans[0][0] + 150, spans[spans.length - 1][1] + 30)));
+  let out = s > 0 ? '…' : '', cur = s;
+  for (const [a, b] of spans) {
+    if (b <= cur || a >= en) continue;
+    const sa = Math.max(a, cur), sb = Math.min(b, en);
+    out += h(t.slice(cur, sa)) + '<span class="mk">' + h(t.slice(sa, sb)) + '</span>';
+    cur = sb;
+  }
+  return out + h(t.slice(cur, en)) + (en < t.length ? '…' : '');
 }
 /** 노란 상자: 검색어가 걸친 글자 위치 상자 (fm/dw hlBoxes) */
 function spBoxes(x) {
   const b = x.e.b || [];
-  if (!b.length || x.at < 0) return b;
-  const t = String(x.e.t), cAt = t.slice(0, x.at).replace(/\s+/g, '').length, cLen = Math.max(1, t.slice(x.at, x.at + x.len).replace(/\s+/g, '').length);
-  const out = b.filter((box, i) => box[4] < cAt + cLen && (i + 1 < b.length ? b[i + 1][4] : 1e9) > cAt);
+  const ms = (x.ms && x.ms.length) ? x.ms : (x.at >= 0 ? [[x.at, x.len]] : []);
+  if (!b.length || !ms.length) return b;
+  const t = String(x.e.t), out = [], seen = new Set();
+  for (const [at, len] of ms) {
+    const cAt = t.slice(0, at).replace(/\s+/g, '').length, cLen = Math.max(1, t.slice(at, at + len).replace(/\s+/g, '').length);
+    b.forEach((box, i) => {
+      if (!seen.has(i) && box[4] < cAt + cLen && (i + 1 < b.length ? b[i + 1][4] : 1e9) > cAt) { seen.add(i); out.push(box); }
+    });
+  }
   return out.length ? out : [b[0]];
 }
 function renderSpec() {
@@ -77,7 +119,7 @@ function renderSpec() {
     '<section id="spRes" aria-live="polite"></section><div id="spPv" class="sppvw"></div></div></div>' +
     '<div id="spBig"></div>';
 }
-function spQ(v, setBox) { S.sp.q = v; S.sp.sel = null; if (setBox) $('spQ').value = v; spGo(); }
+function spQ(v, setBox) { S.sp.q = v; S.sp.sel = null; S.sp.pg = null; if (setBox) $('spQ').value = v; spGo(); }
 /** 외부용(spec.html)은 서버에서 찾아 받은 뒤 그림 — 전체 색인을 내려주지 않음, 고른 지침만 최대 80건 (결정 146) */
 let spT = 0, spN = 0;
 function spGo() {
@@ -113,12 +155,20 @@ function spDraw() {
       '<div class="spact"><button type="button" class="btn sm" onclick="event.stopPropagation();spSel(' + i + ',1)">쪽 크게 보기</button><button type="button" class="btn sm pri" onclick="event.stopPropagation();spCopy(' + i + ')">참조 복사 ' + h(spRef(x.e)) + '</button></div></div>').join('');
   spFit(); spPv();
 }
-function spOn(id) { S.sp.off[id] = !S.sp.off[id]; S.sp.sel = null; spGo(); }
-function spOld() { S.sp.old = !S.sp.old; S.sp.sel = null; spGo(); }
+function spOn(id) { S.sp.off[id] = !S.sp.off[id]; S.sp.sel = null; S.sp.pg = null; spGo(); }
+function spOld() { S.sp.old = !S.sp.old; S.sp.sel = null; S.sp.pg = null; spGo(); }
 function spSel(i, big) {
+  if (S.sp.sel !== i) S.sp.pg = null;
   S.sp.sel = i; S.sp.big = !!big;
   document.querySelectorAll('#spRes .sphit').forEach((el, k) => el.classList.toggle('on', k === i));
   spPv();
+}
+function spPageStep(d) {
+  const x = S.sp.hits[S.sp.sel]; if (!x) return;
+  const g = spGuide(x.e.d), max = Math.max(g.pages || 0, x.e.p);
+  const cur = S.sp.pg || x.e.p, next = Math.max(1, Math.min(max, cur + d));
+  if (next === cur) return;
+  S.sp.pg = next; spPv();
 }
 function spZoom(d) { S.sp.zoom = Math.max(0.75, Math.min(2.5, S.sp.zoom + d)); spPv(); }
 function spBigClose() { S.sp.big = false; spPv(); }
@@ -136,18 +186,19 @@ function spImg(d, p) {
 function spPv() {
   const side = $('spPv'), big = $('spBig'), x = S.sp.hits[S.sp.sel];
   if (!side || !big) return;
-  side.innerHTML = x ? spPvHtml(x, false) : '';
-  big.innerHTML = x && S.sp.big ? '<div class="spsheet" onclick="if(event.target===this)spBigClose()" role="dialog" aria-modal="true" aria-label="쪽 크게 보기">' + spPvHtml(x, true) + '</div>' : '';
+  const pg = x ? (S.sp.pg || x.e.p) : 0;
+  side.innerHTML = x ? spPvHtml(x, false, pg) : '';
+  big.innerHTML = x && S.sp.big ? '<div class="spsheet" onclick="if(event.target===this)spBigClose()" role="dialog" aria-modal="true" aria-label="쪽 크게 보기">' + spPvHtml(x, true, pg) + '</div>' : '';
   const sel = S.sp.sel;
   if (!x) return;
-  spImg(x.e.d, x.e.p).then(r => {
-    if (S.sp.sel !== sel || S.sp.hits[sel] !== x) return;
+  spImg(x.e.d, pg).then(r => {
+    if (S.sp.sel !== sel || S.sp.hits[sel] !== x || (S.sp.pg || x.e.p) !== pg) return;
     document.querySelectorAll('.sppv').forEach(pv => {
       const b = pv.querySelector('.sppv-b'), o = pv.querySelector('.spo');
       if (o) { o.style.display = r.pdf ? '' : 'none'; o.onclick = () => window.open(r.pdf, '_blank'); }
-      if (!r.img) { b.innerHTML = '<div class="sppv-t"><div class="spnote" style="margin-bottom:var(--sp-2)">이 쪽의 그림이 없습니다. 도면협의 앱 <b>지침 관리</b>에서 이 지침을 다시 만들면 생깁니다.</div>' + spSnip(x) + '</div>'; return; }
-      b.innerHTML = '<div class="sppg"><img alt="' + h(spGuide(x.e.d).short + ' ' + x.e.p + '쪽') + '" src="' + h(r.img) + '">' +
-        spBoxes(x).map(z => '<span class="hl" style="left:' + ((z[0] - 0.004) * 100) + '%;top:' + ((z[1] - 0.004) * 100) + '%;width:' + ((z[2] - z[0] + 0.008) * 100) + '%;height:' + ((z[3] - z[1] + 0.008) * 100) + '%"></span>').join('') + '</div>';
+      if (!r.img) { b.innerHTML = '<div class="sppv-t"><div class="spnote" style="margin-bottom:var(--sp-2)">이 쪽의 그림이 없습니다. 도면협의 앱 <b>지침 관리</b>에서 이 지침을 다시 만들면 생깁니다.</div>' + (pg === x.e.p ? spSnip(x) : '') + '</div>'; return; }
+      const hls = pg === x.e.p ? spBoxes(x).map(z => '<span class="hl" style="left:' + ((z[0] - 0.004) * 100) + '%;top:' + ((z[1] - 0.004) * 100) + '%;width:' + ((z[2] - z[0] + 0.008) * 100) + '%;height:' + ((z[3] - z[1] + 0.008) * 100) + '%"></span>').join('') : '';
+      b.innerHTML = '<div class="sppg"><img alt="' + h(spGuide(x.e.d).short + ' ' + pg + '쪽') + '" src="' + h(r.img) + '">' + hls + '</div>';
       const img = b.querySelector('img'), place = () => {   // 100% = 쪽 한 장이 칸 안에 다 들어오는 크기, + 로 키우면 그때 스크롤 (사용자 11-17)
         const fit = Math.min(b.clientWidth - 24, (b.clientHeight - 24) * (img.naturalWidth || 600) / (img.naturalHeight || 848));
         b._fit = Math.max(200, fit);
@@ -199,12 +250,17 @@ document.addEventListener('touchstart', e => {
   b.addEventListener('touchmove', move, { passive: false }); b.addEventListener('touchend', end); b.addEventListener('touchcancel', end);
 }, { passive: true });
 document.addEventListener('gesturestart', e => { if (e.target.closest && e.target.closest('.sppv-b')) e.preventDefault(); });   // 아이패드 사파리 화면 전체 확대 막기
-function spPvHtml(x, big) {
-  return '<div class="sppv' + (big ? ' big' : '') + '"><div class="sppv-h">' + spTag(x.e.d) + '<b class="spttl">' + h(spWhere(x.e) || spGuide(x.e.d).title) + '</b><span class="spnote pcon">PDF ' + x.e.p + '쪽</span>' +
+function spPvHtml(x, big, pg) {
+  const p = pg || x.e.p, g = spGuide(x.e.d), max = Math.max(g.pages || 0, x.e.p);
+  const nav = '<span class="spnav"><button type="button" class="btn sm" onclick="spPageStep(-1)" aria-label="이전 쪽"' + (p <= 1 ? ' disabled' : '') + '>◀ 이전</button>' +
+    '<span class="spnote">p.' + p + (max ? ' / ' + max : '') + '</span>' +
+    '<button type="button" class="btn sm" onclick="spPageStep(1)" aria-label="다음 쪽"' + (p >= max ? ' disabled' : '') + '>다음 ▶</button>' +
+    (p !== x.e.p ? '<button type="button" class="btn sm" onclick="spPageStep(' + (x.e.p - p) + ')">검색 쪽</button>' : '') + '</span>';
+  return '<div class="sppv' + (big ? ' big' : '') + '"><div class="sppv-h">' + spTag(x.e.d) + '<b class="spttl">' + h(spWhere(x.e) || g.title) + '</b><span class="spnote pcon">PDF ' + p + '쪽</span>' +
     '<span class="sptools"><button type="button" class="btn sm" onclick="spZoom(-0.25)" aria-label="작게">−</button><span class="spnote">' + Math.round(S.sp.zoom * 100) + '%</span><button type="button" class="btn sm" onclick="spZoom(0.25)" aria-label="크게">+</button>' +
     '<button type="button" class="btn sm spo" style="display:none">PDF 원본</button>' + (big ? '<button type="button" class="btn sm" onclick="spBigClose()" aria-label="닫기">' + ICON.x + '</button>' : '') + '</span></div>' +
     '<div class="sppv-b"><div class="spnote" style="padding:var(--sp-8);text-align:center">쪽 그림을 불러오는 중…</div></div>' +
-    '<div class="sppv-f"><button type="button" class="btn sm pri" onclick="spCopy(' + S.sp.sel + ')">참조 복사 ' + h(spRef(x.e)) + '</button></div></div>';
+    '<div class="sppv-f">' + nav + '<button type="button" class="btn sm pri" onclick="spCopy(' + S.sp.sel + ')">참조 복사 ' + h(spRef(x.e)) + '</button></div></div>';
 }
 // PC 마우스 오른쪽 버튼 막기 (휴대폰 길게 누르기는 그대로)
 if (window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches) document.addEventListener('contextmenu', e => e.preventDefault());

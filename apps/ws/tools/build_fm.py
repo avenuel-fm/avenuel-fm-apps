@@ -201,7 +201,7 @@ EH_SB = r"""<!-- 자동 생성: tools/build_fm.py (Code.gs ehViewPage_ 의 Supab
     var v = r.data, i = v.item || {};
     out.innerHTML = v.ok
       ? '<table class="eht">' + row('관리번호', i.no) + row('사용장소', i.floor + ' · ' + i.store) + row('기기명', i.name) + row('용량', i.w ? Number(i.w).toLocaleString() + ' W' : '') +
-        row('제조사', i.maker) + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) + row('승인', '시설소장') + '</table>'
+        row('제조사', i.maker) + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) + (i.li ? row('배터리', '리튬배터리 사용') : '') + row('승인', '시설소장') + '</table>'
       : bad(v.error, v.no);
   }).catch(function (e) { out.innerHTML = bad('필증 정보를 불러오지 못했습니다. 잠시 뒤 다시 열어 주세요.'); });
 })();
@@ -217,6 +217,8 @@ print('../../fm/ws/eh-sb.html', len(eh), 'bytes')
 #    로그인 = 앱과 같은 기기 등록(ws_sb_auth) + 같은 사이트 저장소의 ws_token. 서버 함수는 supabase/23_fire_equip.sql
 BOOT_EQ = r"""<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
+<script src="offline.js"></script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});</script>
 <script>
 (function () {
   var C = window.WS_CONFIG || {}, BUCKET = C.SUPABASE_BUCKET_NAME || 'ws-files';
@@ -228,25 +230,23 @@ BOOT_EQ = r"""<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.
     return new Blob([a], { type: x[1] });
   }
   function rid() { return (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2)).replace(/-/g, ''); }
-  function up(qr, d, ym) {   // 사진은 화면이 이미 설정 크기(사진긴변px·사진품질)로 줄여 옴 → 그대로 올림
-    var b = blob(d); if (!b) return Promise.reject(new Error('사진 내용이 올바르지 않습니다'));
-    var path = 'equip/' + qr + '/' + ym + '/' + rid() + '.jpg';
-    return sb.storage.from(BUCKET).upload(path, b, { contentType: 'image/jpeg', upsert: false }).then(function (r) {
-      if (r.error) throw new Error('사진을 올리지 못했습니다: ' + r.error.message);
-      return { path: path, url: sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl };
-    });
-  }
+  if (window.WS_OFFLINE) { WS_OFFLINE.sb = sb; WS_OFFLINE.tokenFn = function () { try { return localStorage.getItem('ws_token') || ''; } catch (e) { return ''; } }; }
+  var chip = document.createElement('button'); chip.className = 'btn sm offchip'; chip.style.cssText = 'display:none;position:fixed;top:6px;right:8px;z-index:5;background:transparent;color:#fff;border-color:#fff'; chip.onclick = function () { WS_OFFLINE.open(); }; document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(chip); WS_OFFLINE.ready.then(function () { chip.textContent = '저장 대기 ' + WS_OFFLINE.count() + '건'; chip.style.display = WS_OFFLINE.count() ? '' : 'none'; }); });
   window.EQ = {
     rpc: rpc,
     save: function (qr, token, d, photos, ym) {
       var keys = Object.keys(photos);
       // 이미 있는데 덮어쓰기를 안 골랐으면 사진을 올리기 전에 알림 (버킷에 쓸모없는 파일이 남지 않게)
-      var first = d.overwrite ? Promise.resolve(null) : rpc('ws_eq_open', { p_token: token, p_qr: qr });
+      var OFF = window.WS_OFFLINE, files = [];
+      for (var n = 0; n < keys.length; n++) {
+        var b = blob(photos[keys[n]]); if (!b) return Promise.reject(new Error('사진 내용이 올바르지 않습니다'));
+        files.push({ key: keys[n], blob: b, path: 'equip/' + qr + '/' + ym + '/' + rid() + '.jpg' });   // 올릴 경로는 입력할 때 한 번만 정함
+      }
+      var first = d.overwrite ? Promise.resolve(null) : rpc('ws_eq_open', { p_token: token, p_qr: qr }).catch(function (e) { if (OFF.isNet(e)) return null; throw e; });
       return first.then(function (i) {
         if (i && i.ok && i.exists) return { ok: false, exists: true, error: '이번 달 입력이 이미 있습니다.' };
-        return Promise.all(keys.map(function (k) { return up(qr, photos[k], ym); })).then(function (f) {
-          var files = {}; keys.forEach(function (k, n) { files[k] = f[n]; });
-          return rpc('ws_eq_submit', { p_token: token, p_qr: qr, p_d: d, p_files: files });
+        return OFF.send({ kind: 'eq_check', label: '소화전·공기호흡기 점검', token: token, args: { qr: qr, d: d }, files: files }).then(function (res) {
+          return res.status === 'queued' ? { ok: true, queued: true } : res.r;
         });
       });
     }

@@ -241,6 +241,139 @@ async function open(b, opts) {
     return { radioName, savedName, chips };
   });
   ok(r17.radioName === 'B1 공조실' && r17.savedName === 'B1 1번 공조실' && r17.chips.includes('B1 #1 (B1 1번 공조실)'), '17) B1 공조실 자동 이름 및 공조존 드로잉 공조기 조회 ' + JSON.stringify(r17));
+  // 18) 공조기 25대 이상 등록 시 「몇 번 공조기입니까?」 선택창 스크롤 적용 및 저장 버튼 화면 내 표시
+  const r18 = await f.evaluate(() => {
+    const st = currentStores[currentStores.length - 1];
+    openEditModalForStore(st);
+    for (let n = 2; n <= 26; n++) { document.getElementById('hvac-ahu-no').value = String(n); hvacFormAdd(); }
+    saveStoreEdit();
+    openHvacDialog(null, [[{ x: 9500, y: 4300 }, { x: 9700, y: 4300 }, { x: 9700, y: 4500 }]]);
+    const list = document.querySelector('#hvac-dialog .hvac-chip-list');
+    const dlg = document.querySelector('#hvac-dialog .symbol-place-dialog');
+    const okBtn = document.querySelector('#hvac-ok');
+    const cs = list ? getComputedStyle(list) : null;
+    const dlgR = dlg ? dlg.getBoundingClientRect() : null;
+    const okR = okBtn ? okBtn.getBoundingClientRect() : null;
+    return {
+      ov: cs && cs.overflowY,
+      sh: list ? list.scrollHeight : 0,
+      ch: list ? list.clientHeight : 0,
+      okInView: okR ? (okR.bottom <= window.innerHeight && okR.top >= 0) : false,
+      dlgInView: dlgR ? (dlgR.height <= window.innerHeight) : false
+    };
+  });
+  await f.locator('#hvac-dialog .symbol-place-dialog').screenshot({ path: 'C:/Users/Administrator/.gemini/antigravity/brain/2cd198a6-e491-40c8-82cb-cf5dd517e933/hvac_dialog_scroll.png' });
+  await f.evaluate(() => closeHvacDialog());
+  ok(r18.ov === 'auto' && r18.sh > r18.ch && r18.okInView && r18.dlgInView, '18) 공조기 선택창 스크롤·화면 안 표시 ' + JSON.stringify(r18));
+  // 19) 같은 공조기(B1 #2) 면이 2개일 때 일반 보기에서 이름표 1개만 표시 + 면 위에 그려짐(덮임 없음)
+  const r19 = await f.evaluate(() => {
+    const code = FLOORS[currentFloorIdx].code;
+    const list = getFloorZones(code).concat([
+      { id: 'dup_a', category: 'hvac', ahu: 'B1 #2', name: 'B1 #2 공조기', color: '#E5352B', geometry: 'polygon', points: [{ x: 9000, y: 4000 }, { x: 9200, y: 4000 }, { x: 9200, y: 4200 }, { x: 9000, y: 4200 }] },
+      { id: 'dup_b', category: 'hvac', ahu: 'B1 #2', name: 'B1 #2 공조기', color: '#E5352B', geometry: 'polygon', points: [{ x: 9100, y: 4000 }, { x: 9500, y: 4000 }, { x: 9500, y: 4300 }, { x: 9100, y: 4300 }] }
+    ]);
+    saveFloorZones(code, list);
+    zoneFilterState.hvac = true;
+    hvacRender(code);
+    const visLbls = Array.from(document.querySelectorAll('#hvac-zones-layer .hvac-label[data-ahu="B1 #2"]')).filter(e => e.style.display !== 'none');
+    const lastChild = document.querySelector('#hvac-zones-layer')?.lastElementChild?.getAttribute('class');
+    return { visCount: visLbls.length, lastChild };
+  });
+  ok(r19.visCount === 1 && r19.lastChild === 'hvac-labels-layer', '19) 같은 공조기 중복 이름표 1개만 · 면 위에 표시 ' + JSON.stringify(r19));
+  // 20) 알람밸브 영역: 이름·이름표 아무 데로나 · AV실에 맞춰 누르면 그 영역만 · 레이어 2열 (결정 542)
+  const r20 = await f.evaluate(() => {
+    const code = FLOORS[currentFloorIdx].code;
+    saveFloorZones(code, getFloorZones(code).concat([
+      { id: 'al1', name: '방화구역 1', category: 'fire', geometry: 'polygon', points: [{ x: 9400, y: 4400 }, { x: 9900, y: 4400 }, { x: 9900, y: 4700 }, { x: 9400, y: 4700 }] },
+      { id: 'al2', name: '방화구역 2', category: 'fire', geometry: 'polygon', points: [{ x: 9900, y: 4400 }, { x: 10300, y: 4400 }, { x: 10300, y: 4700 }, { x: 9900, y: 4700 }] }]));
+    renderFloorZones(code);
+    toggleAddStoreMode(); drawingPoints = [{ x: 9500, y: 4900 }, { x: 9700, y: 4900 }, { x: 9700, y: 5100 }, { x: 9500, y: 5100 }]; finishDrawingPolygon();
+    const id = currentStores[currentStores.length - 1].id, st = () => currentStores.find(s => s.id === id);
+    const vis = () => [...document.querySelectorAll('#safety-zones-layer .safety-zone-item[data-zone-category="fire"]')].filter(g => g.style.display !== 'none').map(g => g.dataset.zoneId);
+    openEditModalForStore(st()); setEditType('utility'); document.querySelector('input[name="util-type-opt"][value="AV"]').click();
+    const shown = !document.getElementById('alarm-group').hidden, opts = [...document.getElementById('alarm-pick').options].map(o => o.textContent);
+    document.getElementById('alarm-pick').value = 'al1'; editNameInput.value = '1번 AV실'; saveStoreEdit();
+    const v0 = vis(); selectAndHighlightStore(st()); const v1 = vis();
+    const btn = document.getElementById('btn-status-connect-util'), line = document.getElementById('status-hvac-line').textContent, label = btn.textContent;
+    btn.click(); const v2 = vis(); btn.click(); const v3 = vis(); closeAllPopovers(); const v4 = vis();
+    return { shown, opts, v0, v1, v2, v3, v4, line, label };
+  });
+  ok(r20.shown && r20.opts.join() === '영역 고르기,알람밸브 영역 1,알람밸브 영역 2' && r20.label === '알람밸브 영역' && r20.line.includes('알람밸브 영역 1') && !r20.v0.length && r20.v1.join() === 'al1' && !r20.v2.length && r20.v3.join() === 'al1' && !r20.v4.length,
+    '20) AV실에 알람밸브 영역 맞춤 · 누르면 그 영역만 ' + JSON.stringify(r20));
+  await f.evaluate(() => { onZoneCheckboxChange('fire', true); selectFloor(currentFloorIdx, true); });
+  await p.waitForTimeout(600);
+  await f.evaluate(() => onZoneCheckboxChange('fire', true));
+  const lb = await fl.locator('.safety-zone-item[data-zone-id="al1"] .zone-label-badge').boundingBox();
+  await p.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2); await p.mouse.down(); await p.mouse.move(lb.x + lb.width / 2 + 60, lb.y + lb.height / 2 + 90, { steps: 5 }); await p.mouse.up();
+  await p.waitForTimeout(300);
+  const pos = await f.evaluate(() => getFloorZones(FLOORS[currentFloorIdx].code).find(z => z.id === 'al1').labelPos);
+  await shot(p, 'shot_map_alarm_label.png');
+  ok(pos && (pos.x > 9660 || pos.x < 9640) && pos.y > 4560, '20-1) 이름표를 테두리 밖 자리로 끌어 저장 ' + JSON.stringify(pos));
+  await f.evaluate(() => { onZoneCheckboxChange('fire', false); toggleSymbolFilterDropdown(); });
+  const menu = await f.evaluate(() => { const m = document.getElementById('symbol-filter-dropdown-menu'), r = m.getBoundingClientRect(); return { cols: m.querySelectorAll('.layer-cols > div').length, text: m.textContent.replace(/\s+/g, ' '), bottom: r.bottom, left: r.left, h: innerHeight }; });
+  await shot(p, 'shot_map_layer_menu.png');
+  ok(menu.cols === 2 && menu.bottom <= menu.h && menu.left >= 0 && /알람밸브 영역/.test(menu.text) && !/제연|그리드|청정|분말|방화구역/.test(menu.text), '20-2) 레이어 2열 · 화면 안 · 뺀 항목 없음 ' + JSON.stringify(menu));
+  // 21) 마우스 올려도 색 그대로 · 고르기 칸 · 색상표 · 수정 창·구역 편집에서 이름표 끌기 (결정 546)
+  const posOf = () => f.evaluate(() => getFloorZones(FLOORS[currentFloorIdx].code).find(z => z.id === 'al1').labelPos);
+  const dragLabel = async (dx, dy) => {
+    const b2 = await fl.locator('.safety-zone-item[data-zone-id="al1"] .zone-label-badge').boundingBox(), x = b2.x + b2.width / 2, y = b2.y + b2.height / 2;
+    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(300);
+  };
+  await f.evaluate(() => { closeAllPopovers(); openEditModalForStore(currentStores.find(s => s.name && s.name.includes('AV실'))); });
+  await p.waitForTimeout(400);
+  const e1 = await f.evaluate(() => ({ vis: [...document.querySelectorAll('#safety-zones-layer [data-zone-category="fire"]')].filter(g => g.style.display !== 'none').map(g => g.dataset.zoneId),
+    sw: [...document.querySelectorAll('#edit-modal .color-swatch')].map(b => b.dataset.color), picker: !!document.querySelector('input[type="color"]#edit-color-picker') }));
+  ok(e1.vis.join() === 'al1' && e1.sw.length === 8 && e1.sw.includes('#fbcfe8') && !e1.sw.includes('#e2e8f0') && !e1.picker, '21) 수정 창: 고른 영역 보임 · 색상표 8칸(핑크) ' + JSON.stringify(e1));
+  await shot(p, 'shot_map_alarm_edit.png');
+  const p0 = await posOf(); await dragLabel(-50, -30); const p1 = await posOf();
+  ok(p1.x < p0.x && p1.y < p0.y, '21-1) 수정 창 연 채 이름표 끌기 ' + JSON.stringify([p0, p1]));
+  await f.evaluate(() => cancelStoreEdit());
+  ok(await f.evaluate(() => [...document.querySelectorAll('#safety-zones-layer [data-zone-category="fire"]')].every(g => g.style.display === 'none')), '21-2) 창 닫으면 다시 숨김');
+  await f.evaluate(() => { toggleAddZoneMode(); setZoneCategory('fire'); });
+  await p.waitForTimeout(400);
+  const k0 = await f.evaluate(() => drawingZonePoints.length);
+  await dragLabel(40, 25);
+  const p2 = await posOf(), k1 = await f.evaluate(() => drawingZonePoints.length);
+  ok(p2.x > p1.x && p2.y > p1.y && k0 === 0 && k1 === 0, '21-3) 구역 추가/편집 중 이름표 끌기 · 점 안 찍힘 ' + JSON.stringify([p1, p2, k1]));
+  const hb = await fl.locator('.safety-zone-item[data-zone-id="al1"] polygon').boundingBox();
+  await p.mouse.move(hb.x + 8, hb.y + 8); await p.waitForTimeout(300);
+  const hov = await f.evaluate(() => { const e = document.querySelector('.safety-zone-item[data-zone-id="al1"] polygon'); return { h: e.matches(':hover'), fill: getComputedStyle(e).fill, w: getComputedStyle(e).strokeWidth }; });
+  ok(hov.h && hov.w === '5px' && /rgba\(.*0\.\d+\)/.test(hov.fill), '21-4) 마우스 올려도 반투명 색 그대로 · 테두리만 굵게 ' + JSON.stringify(hov));
+  await shot(p, 'shot_map_alarm_hover.png');
+  await f.evaluate(() => exitAddZoneMode());
+  // 22) 알람밸브 칸은 AV일 때만, 공조기 칸은 공조실일 때만 눈에 보임 (매장은 둘 다 안 보임)
+  const r22 = await f.evaluate(() => {
+    openEditModalForStore(currentStores.find(s => s.name && s.name.includes('AV실')));
+    const see = () => ['alarm-group', 'hvac-ahu-group'].map(id => document.getElementById(id).getClientRects().length ? 1 : 0).join('');
+    const pick = v => document.querySelector(`input[name="util-type-opt"][value="${v}"]`).click();
+    const out = {}; ['AV', '공조실', 'EPS'].forEach(v => { pick(v); out[v] = see(); }); setEditType('store'); out.store = see(); cancelStoreEdit();
+    return out;
+  });
+  ok(r22.AV === '10' && r22['공조실'] === '01' && r22.EPS === '00' && r22.store === '00', '22) 알람밸브 칸은 AV만 · 공조기 칸은 공조실만 ' + JSON.stringify(r22));
+  // 23) 저장된 도형은 탭 잠금 · 알람밸브 영역 10 안쪽은 한 줄 · 후방복도는 수·점검에서 뺌 (결정 548)
+  const r23 = await f.evaluate(() => {
+    const code = FLOORS[currentFloorIdx].code, tabs = () => ['store', 'utility'].map(t => document.getElementById('tab-type-' + t).disabled ? 0 : 1).join('');
+    const av = currentStores.find(s => s.name && s.name.includes('AV실'));
+    openEditModalForStore(av); const util = tabs(); cancelStoreEdit();
+    toggleAddStoreMode(); drawingPoints = [{ x: 9800, y: 4900 }, { x: 10000, y: 4900 }, { x: 10000, y: 5100 }, { x: 9800, y: 5100 }]; finishDrawingPolygon();
+    const fresh = tabs(), id = currentStores[currentStores.length - 1].id; editNameInput.value = '새매장'; saveStoreEdit();
+    const st = () => currentStores.find(s => s.id === id);
+    openEditModalForStore(st()); const store = tabs(); cancelStoreEdit();
+    saveFloorZones(code, getFloorZones(code).filter(z => z.category !== 'fire').concat([
+      { id: 'j1', name: '알람밸브 영역 1', category: 'fire', geometry: 'polygon', points: [{ x: 9400, y: 4400 }, { x: 9900, y: 4400 }, { x: 9900, y: 4700 }, { x: 9400, y: 4700 }] },
+      { id: 'j2', name: '알람밸브 영역 2', category: 'fire', geometry: 'polygon', points: [{ x: 9909, y: 4400 }, { x: 10300, y: 4400 }, { x: 10300, y: 4700 }, { x: 9907, y: 4700 }] }]));
+    renderFloorZones(code);
+    const plan = edgeFixPlan(8, 'shape').filter(u => u.zone === 'j2');
+    window.confirm = () => true; openEdgeFix('shape'); edgeFixApply(); closeEdgeFix();
+    const j2 = getFloorZones(code).find(z => z.id === 'j2').points.map(p => p.x);
+    const count = () => { setStoreFilter('store'); return document.getElementById('store-total-count').textContent; };
+    const n0 = count(); st().name = '1F 후방복도'; const n1 = count(); const lines = storeCheckLines().filter(l => l.includes('후방'));
+    selectAndHighlightStore(st()); const badge = document.getElementById('status-badge').textContent, chip = document.getElementById('status-store-id').hidden; closeAllPopovers(); st().name = '새매장';
+    return { util, fresh, store, plan: plan.length, j2: Math.min(...j2), n0, n1, lines, badge, chip };
+  });
+  ok(r23.util === '01' && r23.fresh === '11' && r23.store === '10', '23) 저장된 매장·기능실은 다른 탭 잠금, 새 도형은 둘 다 ' + JSON.stringify(r23));
+  ok(r23.plan === 1 && r23.j2 === 9900, '23-1) 9 떨어진 알람밸브 영역이 먼저 그린 영역에 한 줄로 ' + r23.j2);
+  ok(parseInt(r23.n1) === parseInt(r23.n0) - 1 && !r23.lines.length && r23.badge === '후방복도' && r23.chip, '23-2) 후방복도는 매장 수·점검에서 빠지고 창에 「후방복도」');
   ok(!p.errs.length, '7) 화면 오류 없음 ' + p.errs.join(' | '));
   await b.close(); srv.close();
   console.log(fail ? `\n${fail}개 실패` : '\n지도 공조존 시험 모두 통과');

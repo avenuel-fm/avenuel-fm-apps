@@ -121,9 +121,10 @@
             stroke-width: 2;
             fill: none;
         }
-        .type-tab-btn:hover {
+        @media (hover:hover) { .type-tab-btn:hover {
             color: var(--text-main);
-        }
+        } }
+        .type-tab-btn:disabled, .type-tab-btn:disabled:hover { opacity: .35; cursor: default; color: var(--text-secondary); }
         .type-tab-btn.active {
             background: var(--white);
             color: var(--primary);
@@ -220,9 +221,9 @@
             position: relative;
             padding: 0;
         }
-        .color-swatch:hover {
+        @media (hover:hover) { .color-swatch:hover {
             transform: scale(1.15);
-        }
+        } }
         .color-swatch.active {
             transform: scale(1.15);
             box-shadow: none;
@@ -238,29 +239,6 @@
             font-weight: 800;
             color: var(--navy);
         }
-        .custom-color-picker-wrap {
-            width: 26px;
-            height: 26px;
-            border-radius: var(--radius);
-            overflow: hidden;
-            border: 1px dashed var(--border-medium);
-            cursor: pointer;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-            background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red);
-            box-shadow: none;
-        }
-        .custom-color-picker-wrap input[type="color"] {
-            position: absolute;
-            inset: -10px;
-            width: 50px;
-            height: var(--control-h);
-            opacity: 0;
-            cursor: pointer;
-        }
-
         /* 동적 항목 추가/삭제 UI */
         .fields-section {
             display: flex;
@@ -292,9 +270,9 @@
             gap: var(--sp-1);
             transition: all 0.15s;
         }
-        .btn-add-field:hover {
+        @media (hover:hover) { .btn-add-field:hover {
             background: var(--tint);
-        }
+        } }
         .dynamic-fields-list {
             display: flex;
             flex-direction: column;
@@ -349,11 +327,11 @@
             flex-shrink: 0;
             transition: all 0.15s;
         }
-        .btn-del-field:hover {
+        @media (hover:hover) { .btn-del-field:hover {
             background: var(--danger-light);
             color: var(--navy);
             border-color: var(--line);
-        }
+        } }
 
         .modal-footer {
             display: flex;
@@ -373,27 +351,27 @@
             color: var(--text-secondary);
             transition: all 0.15s;
         }
-        .btn-sm:hover {
+        @media (hover:hover) { .btn-sm:hover {
             background: var(--bg-hover);
             color: var(--text-main);
-        }
+        } }
         .btn-sm-danger {
             background: var(--danger-light);
             color: var(--navy);
             border-color: var(--line);
             margin-right: auto;
         }
-        .btn-sm-danger:hover {
+        @media (hover:hover) { .btn-sm-danger:hover {
             background: var(--tint);
-        }
+        } }
         .btn-sm-primary {
             background: var(--primary);
             color: var(--white);
             border-color: var(--primary);
         }
-        .btn-sm-primary:hover {
+        @media (hover:hover) { .btn-sm-primary:hover {
             background: var(--primary-hover);
-        }
+        } }
 
 
         /* 기능실 간편 선택 라디오 칩 */
@@ -411,11 +389,11 @@
             cursor: pointer;
             transition: all 0.15s ease;
         }
-        .util-radio-chip:hover {
+        @media (hover:hover) { .util-radio-chip:hover {
             background: var(--primary-light);
             border-color: var(--primary-border);
             color: var(--primary);
-        }
+        } }
         .util-radio-chip input[type="radio"] {
             cursor: pointer;
             accent-color: var(--primary);
@@ -450,6 +428,10 @@
 .modal-header-title .mh-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-2); }   /* 윗줄 현황·고유번호 / 아랫줄 이름·주요 기능실 (결정 370) */
 .store-form-sec[hidden], .facility-info-table[hidden] { display: none; }
 .util-kind-chip[hidden] { display: none; }
+/* 전열필증 리튬배터리 사용 매장 연동: 화재주의매장 안내 */
+.fire-warn-banner { margin-top: var(--sp-2); padding: var(--sp-1) var(--sp-2); background: var(--navy); color: var(--white, #fff); border-radius: var(--radius); display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); font-size: var(--size-s); font-weight: 700; }
+.fire-warn-banner small { font-size: var(--size-s); font-weight: 500; }
+.fire-warn-banner[hidden] { display: none; }
 .store-form-note { margin-top: var(--sp-2); font-size: var(--size-s); color: var(--text-sub); line-height: 1.5; }
 .store-form-title { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--size-s); font-weight: 700; color: var(--navy); }
 .store-form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-2); }
@@ -538,11 +520,16 @@ svg text.lbl-movable, svg text.editable-store-name.lbl-movable { cursor: move !i
 #hvac-zones-layer, #hvac-zones-layer * { pointer-events: none; }
 #hvac-zones-layer .hvac-label, #hvac-zones-layer .hvac-label * { pointer-events: auto; cursor: move; touch-action: none; }
 #hvac-dialog { position: fixed; inset: 0; z-index: 3000; }
-#hvac-ahu-group[hidden] { display: none; }   /* .form-group 의 flex 가 숨김을 덮어 모든 도형에 보였음 (결정 440) */
+#hvac-ahu-group[hidden], #alarm-group[hidden] { display: none; }   /* .form-group 의 flex 가 숨김을 덮어 모든 도형에 보였음 (결정 440) */
 .hvac-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
 .hvac-row select, .hvac-row input[type="text"] { height: 32px; width: 80px; margin: 0; padding: 0 8px; border: 1px solid var(--border-light); border-radius: var(--radius); font: inherit; }
+.hvac-row #alarm-pick { width: 140px; font-size: 13px; }
+#hvac-dialog .symbol-place-dialog { max-height: calc(100vh - 32px); display: flex; flex-direction: column; overflow: hidden; }
 #hvac-dialog .hvac-row input { width: 80px; }
-.hvac-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--border-light); border-radius: var(--radius); background: #fff; color: var(--text-main); font-size: 13px; }
+#hvac-dialog .hvac-chip-list { max-height: min(260px, 42vh); overflow-y: auto; align-content: flex-start; padding: 6px; border: 1px solid var(--border-light); border-radius: var(--radius); background: #F8FAFC; }
+.hvac-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border: 1px solid var(--border-light); border-radius: var(--radius); background: #fff; color: var(--text-main); font-size: 13px; cursor: pointer; }
+.btn-edit-rotate { height: 38px; padding: 0 10px; border: 1px solid var(--navy, #1E3A5F); border-radius: var(--radius, 2px); background: #fff; color: var(--navy, #1E3A5F); font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+@media (hover:hover) { .btn-edit-rotate:hover { background: var(--tint, #F1F4F8); } }
 .hvac-chip i { width: 12px; height: 12px; }
 .hvac-chip button { border: 0; background: none; cursor: pointer; font-size: 15px; color: var(--text-muted); }
 #hvac-dialog .hvac-color { width: 24px; height: 24px; padding: 0; border: 2px solid #fff; cursor: pointer; }

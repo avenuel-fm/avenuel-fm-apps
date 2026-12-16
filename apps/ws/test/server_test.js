@@ -7,7 +7,12 @@ const assert = (c, m) => { if (!c) { console.error('FAIL', m); process.exitCode 
 console.log(setup_().split('\n')[0]);
 assert(addStaff_('홍길동', '1234', '전방파트', '소장').ok, '직원 등록');
 assert(!addStaff_('김철수', '1234', '기건파트', '직원').ok, '같은 PIN 거부');
-assert(!login('9999', 'dev1').ok, '틀린 PIN 거부');
+// 이름+PIN 로그인(결정 508): 기존 시험 호출은 PIN에 해당하는 직원번호를 찾아 넘기고, 이름 누락·계정별 잠금은 _rawLogin으로 직접 검증
+const _rawLogin = login;
+const _sidByPin = pin => { const m = staffRows_().find(s => s['사용여부'] !== 'N' && hashPin_(String(pin), s['pin_salt']) === s['pin_hash']); return m ? m['staff_id'] : 'S001'; };
+global.login = function (pin, dev, sig, sid) { return _rawLogin(pin, dev, sig, sid !== undefined ? sid : _sidByPin(pin)); };
+assert(!_rawLogin('1234', 'dev0', SIG, '').ok && /이름을 먼저 골라/.test(_rawLogin('1234', 'dev0', SIG, '').error), '이름 없이 로그인 시도 거부');
+assert(!login('9999', 'dev1', null, 'S001').ok, '틀린 PIN 거부');
 const L = login('1234', 'dev1', SIG); assert(L.ok && L.user.name === '홍길동', '로그인');
 let T = L.token;  // 기기 표는 다음 오전 8시까지라, 날짜를 넘기면 다시 로그인 (결정 48)
 let threw = false; try { auth_(T + 'x'); } catch (e) { threw = true; } assert(threw, '위조 토큰 거부');
@@ -264,14 +269,16 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
 // 점검 1·3·4·5·8 (결정 74)
 {
   const { files: F } = require('./mock_env.js');
-  // 1) 기기 번호를 바꿔 가며 틀려도 전체 30번이면 모두 10분 막음
-  NOW.d = new Date('2026-12-20T09:00:00+09:00'); CacheService.getScriptCache().remove('pinfail_all');   // 앞 시험에서 틀린 횟수 지움 (가짜 캐시는 10분이 지나도 안 사라짐)
-  for (let i = 0; i < 29; i++) login('0000', 'atk' + i);
-  assert(login('1234', 'ok1', SIG).ok, '점검1: 29번 틀려도 아직 로그인됨');
-  login('0000', 'atk-last');
-  const blocked = login('1234', 'ok2', SIG);
-  assert(!blocked.ok && /모든 로그인/.test(blocked.error), '점검1: 기기를 바꿔 가며 30번 틀리면 맞는 PIN도 10분 막음');
-  CacheService.getScriptCache().remove('pinlock_all');
+  // 1) 기기 번호를 바꿔 가며 틀려도 같은 계정이면 5번에 잠금, 다른 직원은 영향 없음
+  NOW.d = new Date('2026-12-20T09:00:00+09:00');
+  const cc1 = CacheService.getScriptCache(); cc1.remove('pinfail_staff_S001'); cc1.remove('pinlock_staff_S001'); cc1.remove('pinlocks_staff_S001');
+  for (let i = 0; i < 4; i++) _rawLogin('0000', 'atk' + i, null, 'S001');
+  assert(_rawLogin('1234', 'ok1', SIG, 'S001').ok, '점검1: 4번 틀려도 아직 로그인됨');
+  for (let i = 0; i < 5; i++) _rawLogin('0000', 'atk2-' + i, null, 'S001');
+  const blocked = _rawLogin('1234', 'ok2', SIG, 'S001');
+  assert(!blocked.ok && /5분 동안 이 계정의 로그인/.test(blocked.error), '점검1: 기기를 바꿔 가며 5번 틀리면 해당 계정 5분 잠금');
+  assert(_rawLogin('5678', 'ok-other', SIG, 'S002').ok, '점검1: 다른 직원(김철수) 로그인은 막히지 않음');
+  cc1.remove('pinlock_staff_S001'); cc1.remove('pinlocks_staff_S001');
   const hong = login('1234', 'ok3', SIG); assert(hong.ok, '점검1: 잠금 풀리면 다시 로그인');
   // 3) 서명 그림은 한 번 읽으면 기억
   let reads = 0; const orig = DriveApp.getFileById; DriveApp.getFileById = id => { reads++; return orig(id); };
@@ -332,14 +339,14 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
 {
   const { files: F } = require('./mock_env.js');
   const cache = CacheService.getScriptCache();
-  // PIN 전체 잠금: 6시간 안에 3번째 잠금부터 1시간
-  NOW.d = new Date('2026-12-23T09:00:00+09:00'); cache.remove('pinfail_all'); cache.remove('pinlock_all'); cache.remove('pinlock_cnt');
-  const lockOnce = () => { for (let i = 0; i < 30; i++) login('0000', 'b' + i); };
-  lockOnce(); const m1 = login('1234', 'x1', SIG).error; cache.remove('pinlock_all');
-  lockOnce(); cache.remove('pinlock_all');
-  lockOnce(); const m3 = login('1234', 'x3', SIG).error;
-  assert(/10분 동안 모든 로그인/.test(m1) && /60분 동안 모든 로그인/.test(m3), '결정80: 첫 잠금 10분, 6시간 안 3번째 잠금은 1시간 (' + m3 + ')');
-  cache.remove('pinlock_all'); cache.remove('pinlock_cnt');
+  // PIN 계정별 잠금: 6시간 안에 1차 5분 → 2차 15분 → 3차 60분
+  NOW.d = new Date('2026-12-23T09:00:00+09:00'); cache.remove('pinfail_staff_S001'); cache.remove('pinlock_staff_S001'); cache.remove('pinlocks_staff_S001');
+  const lockOnce = () => { for (let i = 0; i < 5; i++) _rawLogin('0000', 'b' + i, null, 'S001'); };
+  lockOnce(); const m1 = _rawLogin('1234', 'x1', SIG, 'S001').error; cache.remove('pinlock_staff_S001');
+  lockOnce(); const m2 = _rawLogin('1234', 'x2', SIG, 'S001').error; cache.remove('pinlock_staff_S001');
+  lockOnce(); const m3 = _rawLogin('1234', 'x3', SIG, 'S001').error;
+  assert(/5분 동안/.test(m1) && /15분 동안/.test(m2) && /60분 동안/.test(m3), '결정80·보안: 계정 잠금 5분→15분→60분 (' + m1 + ' / ' + m2 + ' / ' + m3 + ')');
+  cache.remove('pinlock_staff_S001'); cache.remove('pinlocks_staff_S001');
   const h = login('1234', 'x4', SIG); assert(h.ok, '결정80: 잠금이 풀리면 다시 로그인');
   // 앱 연결 키는 로그인 비밀키와 따로
   const P = PropertiesService.getScriptProperties();
@@ -362,7 +369,7 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   assert(checkSubmit(fe.token, { photo: pic, signA: sg, signB: sg, state: '이상없음', overwrite: true }).ok && Object.values(F).filter(f => f.trashed).length === trashed0 + 3, '결정80: 성공하면 그때 옛 파일 3개 휴지통');
   // 밖에서 부를 수 있는 함수(이름이 _로 안 끝남)는 정한 것만 — 시트 메뉴·예약 함수는 모두 _
   const pub = [...fs.readFileSync(require('path').join(__dirname, '..', 'src', 'Code.gs'), 'utf8').matchAll(/^function\s+([A-Za-z0-9$]+)\s*\(/gm)].map(m => m[1]).filter(x => !/_$/.test(x));
-  const ALLOWED = ['adminStaff', 'adminSetToast', 'adminSetMenu', 'adminStaffSave', 'adminStaffPin', 'adminStaffRemove', 'onOpen', 'doPost', 'doGet', 'include', 'login', 'signToday', 'bootstrap', 'tbmGet', 'tbmSave', 'tbmSavePdf', 'nextWorkGet', 'nextWorkSave', 'attGet', 'attPut', 'attFix', 'attHoliday', 'attPart', 'attRole', 'attRemove', 'feList', 'feAdd', 'feDelete', 'labelSave', 'feStatus', 'feDetail', 'checkInit', 'checkSubmit', 'ehList', 'ehStoreSave', 'ehStoreDelete', 'ehSave', 'ehDelete', 'ehPrinted', 'ehImport', 'csHome', 'csSiteSave', 'csSiteEnd', 'csItemsSave', 'csGet', 'csSave', 'csSavePdf', 'logGet', 'logSave', 'logSavePdf', 'logAir'];
+  const ALLOWED = ['adminStaff', 'adminSetToast', 'adminSetMenu', 'adminStaffSave', 'adminStaffPin', 'adminStaffRemove', 'onOpen', 'doPost', 'doGet', 'include', 'loginNames', 'login', 'signToday', 'bootstrap', 'tbmGet', 'tbmSave', 'tbmSavePdf', 'nextWorkGet', 'nextWorkSave', 'attGet', 'attPut', 'attFix', 'attHoliday', 'attPart', 'attRole', 'attRemove', 'feList', 'feAdd', 'feDelete', 'labelSave', 'feStatus', 'feDetail', 'checkInit', 'checkSubmit', 'ehList', 'ehStoreSave', 'ehStoreDelete', 'ehSave', 'ehDelete', 'ehPrinted', 'ehImport', 'ehAll', 'csHome', 'csSiteSave', 'csSiteEnd', 'csItemsSave', 'csGet', 'csSave', 'csSavePdf', 'logGet', 'logSave', 'logSavePdf', 'logAir'];
   const extra = pub.filter(x => ALLOWED.indexOf(x) === -1);
   assert(!extra.length, '결정80: 밖에서 부를 수 있는 함수는 화면용으로 정한 것만 ' + extra.join(', '));
 }
@@ -408,13 +415,14 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   assert(!attPut(day, '2026-11', ROWS).ok, '결정88: 대표가 아닌 직원은 엑셀 못 올림');
   assert(!attPut(chong, '2026-13', ROWS).ok, '결정88: 잘못된 달 거부');
   const XL = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + 'A'.repeat(400);
-  assert(attPut(chong, '2026-11', ROWS, XL).count === 6, '결정88: 총무(엑셀 직책)는 처음 올리기 가능 · 6줄');
+  assert(!attPut(chong, '2026-11', ROWS, XL).ok, '결정88·보안: 빈 달에 엑셀 직책만으로 총무 행세하면 거절');
+  assert(attPut(boss, '2026-11', ROWS, XL).count === 6, '결정88: 소장은 빈 달 처음 올리기 가능 · 6줄');
   assert(Object.values(files).some(f => f.name === '2026-11_근무스케줄.xlsx'), '결정88: 원본 엑셀 드라이브 보관');
   g = attGet(day, '2026-11-07');
   const v = n => g.people.find(x => x.name === n).v;
   assert(g.people.length === 6 && g.people[4].name === '' && v('야간가짜') === '야' && v('병가가짜') === '병가', '결정88: 7일 상태 · 공석 줄');
   assert(g.ju[6] === 3 && g.ju[7] === 3 && g.ju[0] === 3, '결정88: 주간 인원 = 출근·A반 (병가·야·휴 빼고) ' + g.ju.slice(0, 8));
-  assert(g.months.join() === '2026-11' && g.upBy === '총무가짜', '결정88: 달 목록 · 올린 사람');
+  assert(g.months.join() === '2026-11' && g.upBy === '홍길동', '결정88: 달 목록 · 올린 사람');
   assert(!g.canFix && !g.canBoss, '결정88: 주간 직원은 못 고침');
   assert(attGet(night, '2026-11-07').canFix && attGet(night, '2026-11-08').canFix && !attGet(night, '2026-11-10').canFix, '결정88: 야간 근무자는 그날·다음 날 아침만 고침');
   assert(!attFix(day, '2026-11-07', '주간가짜', '휴').ok, '결정88: 권한 없으면 고치기 거부');
@@ -433,6 +441,8 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   assert(attGet(day, '2026-11-08').people.find(x => x.name === '주간가짜').v === 'A반', '결정88: 엑셀에 값이 있으면(8일 A반) 엑셀 값이 먼저');
   assert(attHoliday(boss, '주간가짜', [], '2026-11-07').people.find(x => x.name === '주간가짜').v === '', '결정88: 기본 휴일 비우면 다시 출근');
   assert(attGet(day, '').date === '2026-11-07', '결정88: 날짜 비우면 오늘 근무일');
+  assert(attPut(chong, '2026-12', ROWS).ok, '결정88·보안: 직전 달(2026-11) 총무는 다음 달(2026-12) 첫 올리기 허용');
+  assert(!attPut(chong, '2027-02', ROWS).ok, '결정88·보안: 직전 달(2027-01)이 비어 있으면 이전 총무라도 거절');
 }
 // 출근현황으로 로그인 나누기 (결정 92) — 위 결정88 시험의 11월 근무표 그대로 씀
 {
@@ -771,5 +781,16 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   const aq = airParse_(AIRH, '20261203');
   assert(aq.ok && aq.station === '송파구' && aq.at === '07:00' && aq.pm10.now === '28' && aq.pm10.am === '보통' && aq.pm10.pm === '좋음' && aq.pm25.now === '23' && aq.pm25.am === '', '대기: 지금 값·오늘 오전·오후 읽기');
   assert(airParse_('', '20261203').ok === false, '대기: 못 읽으면 ok:false');
+  // 2순위 12번: 로그인 없는 공개 ?api= 통로(air · pdf · caddrive) 분당 횟수 제한
+  const rlCache = CacheService.getScriptCache();
+  const minBucket = Math.floor(Date.now() / 60000);
+  rlCache.put('apirl_air_' + minBucket, '30', 70);
+  rlCache.put('apirl_pdf_' + minBucket, '30', 70);
+  rlCache.put('apirl_caddrive_' + minBucket, '15', 70);
+  const rAir = JSON.parse(doGet({ parameter: { api: 'air' } }).getContent());
+  const rPdf = JSON.parse(doGet({ parameter: { api: 'pdf', id: '12345678901234567890' } }).getContent());
+  const rCad = JSON.parse(doGet({ parameter: { api: 'caddrive', path: 'cad/2026-12/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.dxf', name: 'a' } }).getContent());
+  assert(!rAir.ok && /요청이 너무 많습니다/.test(rAir.error) && !rPdf.ok && /요청이 너무 많습니다/.test(rPdf.error) && !rCad.ok && /요청이 너무 많습니다/.test(rCad.error), '2순위 12번: ?api=air·pdf·caddrive 분당 횟수 초과 시 차단');
+  rlCache.remove('apirl_air_' + minBucket); rlCache.remove('apirl_pdf_' + minBucket); rlCache.remove('apirl_caddrive_' + minBucket);
   void s2;
 }

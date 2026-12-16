@@ -279,18 +279,34 @@ const bbox = (f, id) => f.evaluate(id => { const el = currentStores.find(s => s.
   });
   ok(v17.found && v17.title && v17.n === 4 && v17.onLine === 2 && v17.back, '17) 외벽 맞춤 정리: 점 7 → 4 · 외벽선에 붙음 · 되돌리기 ' + JSON.stringify(v17));
 
-  // 18) 세로 이름: 체크하면 한 글자씩 아래로 · 층을 다시 열어도 남음 · 풀면 가로 (결정 452)
+  // 18) 매장명 회전 버튼: 누를 때마다 90도씩(0→90→180→270→0) 회전 · 다시 열어도 유지 · 취소 시 복구
   const v18 = await f.evaluate(async () => {
     const pick = () => currentStores.find(s => s.isCustom && s.type !== 'utility' && !isCorridorEl(s.polygonElement));
-    const id = pick().id, st = () => currentStores.find(s => s.id === id), spans = () => Array.from(st().textElement.querySelectorAll('tspan'));
-    const save = v => { openEditModalForStore(st()); const was = document.getElementById('edit-vertical').checked; editNameInput.value = '세로 매장'; document.getElementById('edit-vertical').checked = v; saveStoreEdit(); return was; };
-    save(true);
-    const on = spans().map(t => t.textContent).join('|'), ys = spans().map(t => +t.getAttribute('y')), xs = new Set(spans().map(t => t.getAttribute('x'))).size;
+    const id = pick().id, st = () => currentStores.find(s => s.id === id);
+    openEditModalForStore(st());
+    editNameInput.value = '회전 매장';
+    const btn = document.getElementById('edit-rotate');
+    const lbl0 = btn.textContent.trim();
+    btn.click(); const lbl90 = btn.textContent.trim(), tr90 = st().textElement.getAttribute('transform') || '';
+    btn.click(); const lbl180 = btn.textContent.trim();
+    btn.click(); const lbl270 = btn.textContent.trim();
+    btn.click(); const lblBack0 = btn.textContent.trim();
+    btn.click(); // 90°로 저장
+    saveStoreEdit();
     await selectFloor(currentFloorIdx, true); await new Promise(r => setTimeout(r, 500));
-    const again = spans().length, was = save(false);
-    return { on, down: ys.every((y, i) => !i || y > ys[i - 1]), xs, again, was, off: spans().map(t => t.textContent).join('|') };
+    const afterReload = st().textElement.getAttribute('transform') || '';
+    openEditModalForStore(st());
+    const reloadedBtn = document.getElementById('edit-rotate').textContent.trim();
+    document.getElementById('edit-rotate').click(); // 180° 미리보기 후 취소
+    cancelStoreEdit();
+    const afterCancel = st().textElement.getAttribute('transform') || '';
+    openEditModalForStore(st());
+    document.getElementById('edit-rotate').click(); document.getElementById('edit-rotate').click(); document.getElementById('edit-rotate').click(); // 0° 복귀
+    saveStoreEdit();
+    const tr0 = st().textElement.getAttribute('transform') || '';
+    return { lbl0, lbl90, lbl180, lbl270, lblBack0, tr90, afterReload, reloadedBtn, afterCancel, tr0 };
   });
-  ok(v18.on === '세|로|매|장' && v18.down && v18.xs === 1 && v18.again === 4 && v18.was && !v18.off.startsWith('세|'), '18) 세로 이름 · 다시 열어도 유지 · 풀면 가로 ' + JSON.stringify(v18));
+  ok(/0°/.test(v18.lbl0) && /90°/.test(v18.lbl90) && /180°/.test(v18.lbl180) && /270°/.test(v18.lbl270) && /0°/.test(v18.lblBack0) && /^rotate\(90 /.test(v18.tr90) && /^rotate\(90 /.test(v18.afterReload) && /90°/.test(v18.reloadedBtn) && /^rotate\(90 /.test(v18.afterCancel) && !v18.tr0, '18) 매장명 90° 회전 버튼 · 재로드 유지 · 취소 복구 ' + JSON.stringify(v18));
 
   // 19) 얇은 겹침(폭 약 3)도 가운데에서 나눔 · 지도를 누르면 심벌명 바로 없어짐 (결정 452)
   const v19 = await f.evaluate(([ia, ib]) => {

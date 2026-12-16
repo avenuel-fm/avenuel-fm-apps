@@ -14,12 +14,12 @@ const reg = err => '<div style="max-width:420px;margin:0 auto;min-height:100vh;d
   '<button class="btn pri big" style="width:100%">기기 등록</button></div>' +
   '<small style="text-align:center;color:var(--muted);line-height:1.6">계정은 시설팀 관리자에게 받습니다<br>등록은 「환경설정 › 기기 등록 풀기」 전까지 유지됩니다</small></div>';
 (async () => {
-  await fetch('http://localhost:8123/seed');
+  await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed');
   const b = await chromium.launch();
   const c = await b.newContext({ viewport: { width: 390, height: 760 }, hasTouch: true, deviceScaleFactor: 2 });
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
   const p = await c.newPage();
-  await p.goto('http://localhost:8123/index'); await p.locator('.key').first().waitFor();
+  await p.goto('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/index'); await p.locator('.key').first().waitFor();
   await p.screenshot({ path: OUT + '/0_지금_PIN.png' });
   await p.evaluate(h => { document.getElementById('app').innerHTML = h; }, reg(''));
   await p.screenshot({ path: OUT + '/1_기기등록.png' });

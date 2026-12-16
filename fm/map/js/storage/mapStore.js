@@ -10,7 +10,7 @@ var mapStore = (function () {
     let cache = {}, live = {};
     const vers = {}, bases = {};
     const queue = {};   // 칸마다 저장을 차례로 (나중 값이 마지막에 도착하게, 판도 이어서)
-    let failCount = 0, warned = false, canEdit = false, canUploadLayer = false, isBoss = false, canRestore = false, viewAt = '';
+    let failCount = 0, warned = false, canEdit = false, canUploadLayer = false, isBoss = false, canRestore = false, viewAt = '', ehLithium = [];
     const api = (window.parent !== window && window.parent.WS_MAP) || null;
 
     function warnOnce(msg) {
@@ -34,6 +34,7 @@ var mapStore = (function () {
         Object.assign(vers, r.vers || {}); Object.assign(bases, r.bases || {});
         canEdit = !!r.canEdit; isBoss = !!r.isBoss;
         canRestore = r.canRestore === undefined ? isBoss : !!r.canRestore;   // 서버가 아직 옛 판이면 소장만 (결정 214)
+        ehLithium = Array.isArray(r.ehLithium) ? r.ehLithium : [];
         const parentRole = (r.role || (window.parent && window.parent.S && window.parent.S.user && window.parent.S.user.role) || '');
         canUploadLayer = r.canUploadLayer !== undefined ? !!r.canUploadLayer : ['소장', '부소장', '관리자'].includes(parentRole);
         Object.keys(BUILDINGS).forEach(b => BUILDINGS[b].floors.forEach(f => { f.svgUrl = (r.urls[b] || {})[f.code] || ''; }));
@@ -61,6 +62,7 @@ var mapStore = (function () {
         get canUploadLayer() { return canUploadLayer && !viewAt; },
         get isBoss() { return isBoss; },
         get canRestore() { return canRestore; },
+        get ehLithium() { return ehLithium; },
         get viewAt() { return viewAt; },
         readOnly,
         /** 공유 PNG 사용자 레이어 전용 저장·삭제 (소장·부소장·관리자, lotte_png_* 칸만) */
