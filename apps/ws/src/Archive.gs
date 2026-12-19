@@ -134,3 +134,100 @@ function archiveBackup_() {
   });
   return day + ' 표 ' + ARC_TABLES.length + '개';
 }
+
+/* ───────────────────────── 사진·PDF 1.1GB 초과 시 즉시 드라이브 백업 (결정 556) ─────────────────────────
+   최근 2일까지만 남기고 전체 백업 → Supabase 원본 삭제 → 소장 모바일 팝업 알림용 ws_archive_notices 기록 (메일 없음) */
+const ARC_QUOTA_BYTES = 1181116006;   // 1.1 * 1024^3
+const ARC_QUOTA_DAYS = 2;
+
+function archiveQuotaMenu_() {
+  migrateConf_();
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'archiveQuotaCheck_') ScriptApp.deleteTrigger(tr); });
+  ScriptApp.newTrigger('archiveQuotaCheck_').timeBased().everyMinutes(15).create();
+  const r = archiveQuotaCheck_();
+  SpreadsheetApp.getUi().alert('15분마다 Supabase 사진·PDF 용량(1.1GB)을 확인해 초과 시 즉시 드라이브로 백업하도록 켰습니다.\n\n지금 확인 결과: ' + JSON.stringify(r));
+}
+
+function archiveQuotaCheck_() {
+  migrateConf_();
+  const st = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_storage_quota_status', {}).getContentText());
+  if (!st || !st.over) return { ok: true, over: false, bytes: (st && st.bytes) || 0 };
+  return archiveQuotaRun_(false);
+}
+
+function archiveQuotaContinue_() {
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'archiveQuotaContinue_') ScriptApp.deleteTrigger(tr); });
+  return archiveQuotaRun_(true);
+}
+
+function archiveNotice_(jobId, phase, beforeBytes, afterBytes, moved, detail) {
+  try {
+    sbReq_('post', '/rest/v1/rpc/ws_archive_notice_add', {
+      p_job_id: String(jobId || ''),
+      p_phase: String(phase || 'started'),
+      p_bytes_before: Number(beforeBytes) || 0,
+      p_bytes_after: Number(afterBytes) || 0,
+      p_moved_count: Number(moved) || 0,
+      p_detail: String(detail || '')
+    });
+  } catch (e) { /* 알림 기록 실패해도 백업은 계속 */ }
+}
+
+function archiveQuotaRun_(cont, budgetMs) {
+  migrateConf_();
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return { ok: true, busy: true };
+  try {
+    const p = PropertiesService.getScriptProperties();
+    if (!cont || !p.getProperty('ARCQ_CUTOFF')) {
+      const st0 = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_storage_quota_status', {}).getContentText());
+      if (!st0 || !st0.over) return { ok: true, over: false, bytes: (st0 && st0.bytes) || 0 };
+      const jobId = 'Q-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMddHHmmss');
+      p.setProperties({
+        ARCQ_JOB: jobId,
+        ARCQ_BEFORE: String(st0.bytes || 0),
+        ARCQ_CUTOFF: new Date(Date.now() - ARC_QUOTA_DAYS * 86400000).toISOString(),
+        ARCQ_CURSOR: '',
+        ARCQ_N: '0',
+        ARCQ_FAILS: '[]'
+      });
+      archiveNotice_(jobId, 'started', st0.bytes || 0, 0, 0, '사진·PDF 1.1GB 초과 — 최근 2일 제외 전체 백업 시작');
+    }
+    const jobId = p.getProperty('ARCQ_JOB') || 'Q-0';
+    const beforeBytes = Number(p.getProperty('ARCQ_BEFORE')) || 0;
+    const cutoff = p.getProperty('ARCQ_CUTOFF');
+    const end = Date.now() + (budgetMs == null ? ARC_BUDGET : budgetMs);
+    let cursor = p.getProperty('ARCQ_CURSOR') || '', n = Number(p.getProperty('ARCQ_N')) || 0, fails = JSON.parse(p.getProperty('ARCQ_FAILS') || '[]');
+    const save = function () { p.setProperties({ ARCQ_CURSOR: cursor, ARCQ_N: String(n), ARCQ_FAILS: JSON.stringify(fails.slice(-200)) }); };
+    let more = true;
+    page: while (Date.now() < end) {
+      const rows = JSON.parse(sbReq_('get', '/rest/v1/files?select=id,kind,storage_path,file_name,drive_folder&is_archived=eq.false&storage_path=not.is.null' +
+        '&created_at=lt.' + encodeURIComponent(cutoff) + (cursor ? '&id=gt.' + cursor : '') + '&order=id&limit=' + ARC_PAGE).getContentText());
+      if (!rows.length) { more = false; break; }
+      for (let i = 0; i < rows.length; i++) {
+        if (Date.now() >= end) break page;
+        try { archiveOne_(rows[i]); n++; } catch (e) { fails.push((rows[i].file_name || rows[i].storage_path) + ': ' + e.message); }
+        cursor = rows[i].id;
+        save();
+      }
+    }
+    save();
+    if (more) {
+      ScriptApp.newTrigger('archiveQuotaContinue_').timeBased().after(60000).create();
+      return { ok: true, done: false, n: n };
+    }
+    let orphans = 0;
+    try { orphans = archiveOrphans_(); } catch (e) { fails.push('버킷 정리: ' + e.message); }
+    let afterBytes = 0;
+    try {
+      const st1 = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_storage_quota_status', {}).getContentText());
+      afterBytes = (st1 && st1.bytes) || 0;
+    } catch (e) {}
+    p.deleteProperty('ARCQ_CUTOFF');
+    log_('자동 백업', '1.1GB 초과 즉시 백업', jobId, '옮김 ' + n + ', 버킷 정리 ' + orphans + ', 남은 ' + afterBytes + 'B, 실패 ' + fails.length);
+    archiveNotice_(jobId, 'completed', beforeBytes, afterBytes, n, fails.length ? ('실패 ' + fails.length + '건') : '');
+    return { ok: true, done: true, n: n, orphans: orphans, afterBytes: afterBytes, fails: fails };
+  } finally {
+    lock.releaseLock();
+  }
+}
