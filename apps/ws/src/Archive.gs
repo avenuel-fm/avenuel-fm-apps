@@ -108,13 +108,14 @@ function archiveOrphans_() {
       items.forEach(function (it) {
         const path = prefix + it.name;
         if (it.id === null) walk(path + '/');   // 폴더
-        else if (!live[path] && new Date(it.created_at).getTime() < old) dead.push(path);
+        else if (!live[path] && new Date(it.created_at).getTime() < old) dead.push({ p: path, t: new Date(it.created_at).getTime() || 0 });
       });
       if (items.length < 1000) break;
     }
   };
   walk('');
-  for (let i = 0; i < dead.length; i += 100) sbReq_('delete', '/storage/v1/object/ws-files', { prefixes: dead.slice(i, i + 100) });
+  dead.sort(function (a, b) { return a.t - b.t; });   // 오래된 날짜순 삭제
+  for (let i = 0; i < dead.length; i += 100) sbReq_('delete', '/storage/v1/object/ws-files', { prefixes: dead.slice(i, i + 100).map(function (x) { return x.p; }) });
   return dead.length;
 }
 
@@ -173,7 +174,19 @@ function archiveNotice_(jobId, phase, beforeBytes, afterBytes, moved, detail) {
   } catch (e) { /* 알림 기록 실패해도 백업은 계속 */ }
 }
 
-function archiveQuotaRun_(cont, budgetMs) {
+function archiveManualStart_(token) {
+  migrateConf_();
+  let v;
+  try {
+    v = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_boss_verify', { p_token: String(token || '') }).getContentText());
+  } catch (e) {
+    return { ok: false, error: '소장 권한 확인 실패: ' + (e && e.message ? e.message : e) };
+  }
+  if (!v || !v.ok) return { ok: false, error: '소장만 즉시 백업을 실행할 수 있습니다.' };
+  return archiveQuotaRun_(false, null, true);
+}
+
+function archiveQuotaRun_(cont, budgetMs, forceManual) {
   migrateConf_();
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) return { ok: true, busy: true };
@@ -181,33 +194,35 @@ function archiveQuotaRun_(cont, budgetMs) {
     const p = PropertiesService.getScriptProperties();
     if (!cont || !p.getProperty('ARCQ_CUTOFF')) {
       const st0 = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_storage_quota_status', {}).getContentText());
-      if (!st0 || !st0.over) return { ok: true, over: false, bytes: (st0 && st0.bytes) || 0 };
-      const jobId = 'Q-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMddHHmmss');
+      if (!forceManual && (!st0 || !st0.over)) return { ok: true, over: false, bytes: (st0 && st0.bytes) || 0 };
+      const jobId = (forceManual ? 'M-' : 'Q-') + Utilities.formatDate(new Date(), TZ, 'yyyyMMddHHmmss');
       p.setProperties({
         ARCQ_JOB: jobId,
-        ARCQ_BEFORE: String(st0.bytes || 0),
+        ARCQ_BEFORE: String((st0 && st0.bytes) || 0),
         ARCQ_CUTOFF: new Date(Date.now() - ARC_QUOTA_DAYS * 86400000).toISOString(),
-        ARCQ_CURSOR: '',
+        ARCQ_SKIP: '[]',
         ARCQ_N: '0',
-        ARCQ_FAILS: '[]'
+        ARCQ_FAILS: '[]',
+        ARCQ_MANUAL: forceManual ? '1' : '0'
       });
-      archiveNotice_(jobId, 'started', st0.bytes || 0, 0, 0, '사진·PDF 1.1GB 초과 — 최근 2일 제외 전체 백업 시작');
+      archiveNotice_(jobId, 'started', (st0 && st0.bytes) || 0, 0, 0, forceManual ? '소장 즉시 백업 — 최근 2일 제외 오래된 순 백업·삭제 시작' : '사진·PDF 1.1GB 초과 — 최근 2일 제외 전체 백업 시작');
     }
     const jobId = p.getProperty('ARCQ_JOB') || 'Q-0';
     const beforeBytes = Number(p.getProperty('ARCQ_BEFORE')) || 0;
     const cutoff = p.getProperty('ARCQ_CUTOFF');
+    const isManual = p.getProperty('ARCQ_MANUAL') === '1';
     const end = Date.now() + (budgetMs == null ? ARC_BUDGET : budgetMs);
-    let cursor = p.getProperty('ARCQ_CURSOR') || '', n = Number(p.getProperty('ARCQ_N')) || 0, fails = JSON.parse(p.getProperty('ARCQ_FAILS') || '[]');
-    const save = function () { p.setProperties({ ARCQ_CURSOR: cursor, ARCQ_N: String(n), ARCQ_FAILS: JSON.stringify(fails.slice(-200)) }); };
+    let skip = JSON.parse(p.getProperty('ARCQ_SKIP') || '[]'), n = Number(p.getProperty('ARCQ_N')) || 0, fails = JSON.parse(p.getProperty('ARCQ_FAILS') || '[]');
+    const save = function () { p.setProperties({ ARCQ_SKIP: JSON.stringify(skip.slice(-200)), ARCQ_N: String(n), ARCQ_FAILS: JSON.stringify(fails.slice(-200)) }); };
     let more = true;
     page: while (Date.now() < end) {
+      const skipQ = skip.length ? '&id=not.in.(' + skip.join(',') + ')' : '';
       const rows = JSON.parse(sbReq_('get', '/rest/v1/files?select=id,kind,storage_path,file_name,drive_folder&is_archived=eq.false&storage_path=not.is.null' +
-        '&created_at=lt.' + encodeURIComponent(cutoff) + (cursor ? '&id=gt.' + cursor : '') + '&order=id&limit=' + ARC_PAGE).getContentText());
+        '&created_at=lt.' + encodeURIComponent(cutoff) + skipQ + '&order=created_at.asc,id.asc&limit=' + ARC_PAGE).getContentText());
       if (!rows.length) { more = false; break; }
       for (let i = 0; i < rows.length; i++) {
         if (Date.now() >= end) break page;
-        try { archiveOne_(rows[i]); n++; } catch (e) { fails.push((rows[i].file_name || rows[i].storage_path) + ': ' + e.message); }
-        cursor = rows[i].id;
+        try { archiveOne_(rows[i]); n++; } catch (e) { fails.push((rows[i].file_name || rows[i].storage_path) + ': ' + e.message); skip.push(rows[i].id); }
         save();
       }
     }
@@ -224,7 +239,7 @@ function archiveQuotaRun_(cont, budgetMs) {
       afterBytes = (st1 && st1.bytes) || 0;
     } catch (e) {}
     p.deleteProperty('ARCQ_CUTOFF');
-    log_('자동 백업', '1.1GB 초과 즉시 백업', jobId, '옮김 ' + n + ', 버킷 정리 ' + orphans + ', 남은 ' + afterBytes + 'B, 실패 ' + fails.length);
+    log_(isManual ? '소장 즉시 백업' : '자동 백업', '오래된 순 드라이브 백업', jobId, '옮김 ' + n + ', 버킷 정리 ' + orphans + ', 남은 ' + afterBytes + 'B, 실패 ' + fails.length);
     archiveNotice_(jobId, 'completed', beforeBytes, afterBytes, n, fails.length ? ('실패 ' + fails.length + '건') : '');
     return { ok: true, done: true, n: n, orphans: orphans, afterBytes: afterBytes, fails: fails };
   } finally {

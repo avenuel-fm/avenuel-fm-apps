@@ -313,7 +313,8 @@ async function checkArchiveNotices() {
       const msg = x.phase === 'started'
         ? '사진·PDF 용량(' + fmtGb(x.bytesBefore) + ')이 1.1GB를 넘어 최근 2일 제외 전체 백업을 시작했습니다.'
         : '백업 완료: ' + x.movedCount + '건 이동 · 남은 용량 ' + fmtGb(x.bytesAfter) + (x.detail ? ' (' + x.detail + ')' : '');
-      return '<div style="padding:var(--sp-2) 0;border-bottom:1px solid var(--line)"><b style="font-size:var(--size-m);color:var(--ink)">' + h(ttl) + '</b><div style="font-size:var(--size-s);color:var(--sub);margin-top:2px">' + h(msg) + '</div>' + (x.createdAt ? '<small style="color:var(--muted)">' + h(x.createdAt) + '</small>' : '') + '</div>';
+      const prevTxt = x.phase === 'completed' ? ' · 이전 백업일시: ' + (x.prevCompletedAt || '없음 (첫 백업)') : '';
+      return '<div style="padding:var(--sp-2) 0;border-bottom:1px solid var(--line)"><b style="font-size:var(--size-m);color:var(--ink)">' + h(ttl) + '</b><div style="font-size:var(--size-s);color:var(--sub);margin-top:2px">' + h(msg) + '</div>' + (x.createdAt || prevTxt ? '<small style="color:var(--muted)">' + h((x.createdAt || '') + prevTxt) + '</small>' : '') + '</div>';
     }).join('');
     dialog('<div id="arcNoticeModal"><h3 style="margin:0 0 var(--sp-2);font-size:var(--size-l)">저장소 자동 백업 알림</h3>' + rows +
       '<div style="display:flex;justify-content:flex-end;margin-top:var(--sp-4)"><button type="button" class="btn pri" id="btnArcNoticeOk" onclick="ackArchiveNotices([' + ids.join(',') + '])">확인</button></div></div>');

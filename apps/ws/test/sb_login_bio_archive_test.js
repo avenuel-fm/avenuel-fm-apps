@@ -13,11 +13,11 @@ const USERS = {
 };
 const BIO_CREDS = { 'S001:dev': 'Y3JlZC1zMDAx' };
 let NOTICES = [
-  { id: 1, jobId: 'Q-1', phase: 'started', bytesBefore: 1200000000, bytesAfter: 0, movedCount: 0, detail: '', createdAt: '2026-12-19 16:00' },
-  { id: 2, jobId: 'Q-1', phase: 'completed', bytesBefore: 1200000000, bytesAfter: 120000000, movedCount: 42, detail: '', createdAt: '2026-12-19 16:02' }
+  { id: 1, jobId: 'Q-1', phase: 'started', bytesBefore: 1200000000, bytesAfter: 0, movedCount: 0, detail: '', createdAt: '2026-12-19 16:00', prevCompletedAt: '' },
+  { id: 2, jobId: 'Q-1', phase: 'completed', bytesBefore: 1200000000, bytesAfter: 120000000, movedCount: 42, detail: '', createdAt: '2026-12-23 16:02', prevCompletedAt: '2026-12-19 16:02' }
 ];
 const ACKED = [];
-let QUOTA_OVER = false, GAS_HITS = 0, TOK_SEQ = 0, BIO_GET_CALLS = 0, CANCEL_BIO = false;
+let QUOTA_OVER = false, GAS_HITS = 0, MANUAL_HITS = 0, TOK_SEQ = 0;
 
 const RPC = {
   ws_login_names() { return { ok: true, items: Object.values(USERS).map(u => ({ id: u.staff_id, name: u.name, part: u.part })) }; },
@@ -40,6 +40,11 @@ const RPC = {
   ws_menu() { return { ok: true, off: [] }; },
   ws_usage_todo() { return { ok: true, pending: [] }; },
   ws_storage_quota_status() { return { ok: true, bytes: QUOTA_OVER ? 1200000000 : 100000, limit: 1181116006, over: QUOTA_OVER, running: false }; },
+  ws_storage_summary() {
+    return { ok: true, storageBytes: 1701880627, storageLimit: 1073741824, dbBytes: 96636764, dbLimit: 536870912, mau: 12, mauLimit: 50000, lastBackupAt: '2026-12-19 16:02', updatedAt: '17:20' };
+  },
+  ws_admin_staff() { return { ok: true, toastSec: 2, staff: Object.values(USERS) }; },
+  ws_risk_get() { return { ok: true, rows: [] }; },
   ws_archive_notices_get(a) {
     const sid = String(a.p_token || '').split('.')[0];
     const u = USERS[sid];
@@ -67,6 +72,15 @@ const srv = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://x');
     const j = o => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
     if (u.pathname === '/gas' && u.searchParams.get('api') === 'archiveQuota') { GAS_HITS++; return j({ ok: true }); }
+    if (u.pathname === '/gas' && u.searchParams.get('api') === 'archiveManual') { MANUAL_HITS++; return j({ ok: true, done: true, n: 5 }); }
+    if (u.pathname.startsWith('/ws/ws-api.js') || u.pathname.startsWith('/ws/config.js')) {
+      // fall through to static file with config.js URL rewrite
+    }
+    if (u.pathname.startsWith('/rest/v1/rpc/')) {
+      const fn = u.pathname.slice('/rest/v1/rpc/'.length);
+      const f = RPC[fn] || (() => ({ ok: true }));
+      try { return j(f(JSON.parse(body || '{}'))); } catch (e) { return j({ error: e.message }); }
+    }
     if (u.pathname.startsWith('/rpc/')) {
       const f = RPC[u.pathname.slice(5)] || (() => ({ ok: true }));
       try { j({ data: f(JSON.parse(body || '{}')) }); } catch (e) { j({ err: e.message }); }
@@ -122,6 +136,7 @@ const MOCK_WEBAUTHN = () => {
     const mobCtx = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     await mobCtx.route('https://cdn.jsdelivr.net/npm/@supabase/**', r => r.fulfill({ contentType: 'application/javascript', body: FAKE_SB }));
     await mobCtx.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
+    await mobCtx.route('**/rest/v1/rpc/ws_storage_summary', r => r.fulfill({ contentType: 'application/json', body: JSON.stringify(RPC.ws_storage_summary()) }));
     await mobCtx.addInitScript(MOCK_WEBAUTHN);
     const mob = await mobCtx.newPage();
     mob.on('dialog', d => d.accept());
@@ -150,7 +165,7 @@ const MOCK_WEBAUTHN = () => {
     // 3. 소장 모바일 로그인 시 백업 시작/완료 팝업 표시 및 확인 처리
     await mob.locator('#arcNoticeModal').waitFor();
     const modalTxt = await mob.locator('#arcNoticeModal').textContent();
-    ok(modalTxt.includes('구글 드라이브 백업 시작') && modalTxt.includes('구글 드라이브 백업 완료') && modalTxt.includes('42건 이동'), '4) 소장 모바일 로그인 시 백업 시작·완료 팝업 표시');
+    ok(modalTxt.includes('구글 드라이브 백업 시작') && modalTxt.includes('구글 드라이브 백업 완료') && modalTxt.includes('42건 이동') && modalTxt.includes('이전 백업일시: 2026-12-19 16:02'), '4) 소장 모바일 로그인 시 백업 시작·완료 팝업 및 이전 백업일시 표시');
     await mob.tap('#btnArcNoticeOk');
     await mob.waitForFunction(() => !document.querySelector('#arcNoticeModal'));
     ok(ACKED.length === 2 && NOTICES.length === 0, '5) 소장 팝업 확인 클릭 시 서버 확인 처리 완료');
@@ -182,6 +197,33 @@ const MOCK_WEBAUTHN = () => {
     });
     await mob.waitForTimeout(300);
     ok(GAS_HITS >= 1, '9) 사진·PDF 업로드 시 1.1GB 초과하면 즉시 백업(?api=archiveQuota) 호출');
+
+    // 7. 소장 환경설정 「저장소 백업 · 즉시 백업」 버튼 동작 확인
+    await mob.tap('#btnOpenSet');
+    await mob.locator('#btnSetBackupNow').waitFor();
+    ok(await mob.locator('#setBackupCard').textContent().then(t => t.includes('1.58 / 1.00 GB') && t.includes('2026-12-19 16:02')), '10) 소장 환경설정에 저장소 용량·마지막 백업·즉시 백업 버튼 표시');
+    await mob.tap('#btnSetBackupNow');
+    await mob.waitForTimeout(300);
+    ok(MANUAL_HITS >= 1, '11) 소장 즉시 백업 클릭 시 ?api=archiveManual 호출');
+
+    // 8. 일반 직원(S002) 환경설정에는 즉시 백업 버튼 미표시
+    await mob.tap('button:has-text("로그아웃")');
+    await mob.locator('#loginStaff').waitFor();
+    await mob.selectOption('#loginStaff', 'S002');
+    for (const d of '5678') await mob.tap('.key:has-text("' + d + '")');
+    await mob.locator('#btnOpenSet').waitFor();
+    await mob.tap('#btnOpenSet');
+    await mob.locator('#btnSetKw').waitFor();
+    ok(await mob.locator('#btnSetBackupNow').count() === 0, '12) 일반 직원 환경설정에는 즉시 백업 버튼 미표시');
+
+    // 9. /fm/index.html 하단 Supabase 사용량 요약 확인
+    await mob.goto('http://localhost:' + PORT + '/index.html');
+    await mob.locator('#sbSummary .sb-box').waitFor();
+    const sumTxt = await mob.locator('#sbSummary').textContent();
+    const overCount = await mob.locator('#sbSummary .sb-val.over').count();
+    const shotDir = 'C:\\Users\\Administrator\\.gemini\\antigravity\\brain\\2cd198a6-e491-40c8-82cb-cf5dd517e933\\scratch';
+    if (fs.existsSync(shotDir)) await mob.screenshot({ path: path.join(shotDir, 'shot_fm_summary.png'), fullPage: true });
+    ok(sumTxt.includes('Supabase 사용량 요약') && sumTxt.includes('158%') && sumTxt.includes('2026-12-19 16:02') && overCount === 1, '13) /fm/ 메인 화면 하단에 Supabase 사용량 요약 및 초과 강조 표시');
 
     await mobCtx.close();
   } finally {

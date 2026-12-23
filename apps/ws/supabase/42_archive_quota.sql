@@ -105,7 +105,13 @@ begin
     'bytesAfter', n.bytes_after,
     'movedCount', n.moved_count,
     'detail', n.detail,
-    'createdAt', to_char(n.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')
+    'createdAt', to_char(n.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI'),
+    'prevCompletedAt', coalesce((
+      select to_char(p.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')
+        from public.ws_archive_notices p
+       where p.phase = 'completed' and p.id < n.id
+       order by p.id desc limit 1
+    ), '')
   ) order by n.id), '[]'::jsonb)
     into items
     from public.ws_archive_notices n
@@ -126,13 +132,57 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
+create or replace function public.ws_storage_summary()
+returns jsonb language plpgsql stable security definer set search_path = public, storage, auth as $$
+declare
+  s_bytes bigint := 0;
+  d_bytes bigint := 0;
+  v_mau   int := 0;
+  v_last  text := '';
+begin
+  select coalesce(sum(coalesce((o.metadata->>'size')::bigint, 0)), 0)
+    into s_bytes from storage.objects o;
+  select pg_database_size(current_database()) into d_bytes;
+  select greatest(
+    coalesce((select count(*)::int from auth.users where last_sign_in_at >= date_trunc('month', now())), 0),
+    coalesce((select count(distinct staff_id)::int from public.ws_sessions where created_at >= date_trunc('month', now())), 0)
+  ) into v_mau;
+  select coalesce((
+    select to_char(created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')
+      from public.ws_archive_notices where phase = 'completed' order by id desc limit 1
+  ), '') into v_last;
+
+  return jsonb_build_object(
+    'ok', true,
+    'storageBytes', s_bytes,
+    'storageLimit', 1073741824,
+    'dbBytes', d_bytes,
+    'dbLimit', 536870912,
+    'mau', v_mau,
+    'mauLimit', 50000,
+    'lastBackupAt', v_last,
+    'updatedAt', to_char(now() at time zone 'Asia/Seoul', 'HH24:MI')
+  );
+end $$;
+
+create or replace function public.ws_boss_verify(p_token text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare me public.staff := public.ws_boss(p_token);
+begin
+  return jsonb_build_object('ok', true, 'staff_id', me.staff_id, 'name', me.name);
+end $$;
+
 revoke all on function public.ws_storage_quota_status(),
   public.ws_archive_notice_add(text, text, bigint, bigint, int, text),
   public.ws_archive_notices_get(text),
-  public.ws_archive_notices_ack(text, bigint[])
+  public.ws_archive_notices_ack(text, bigint[]),
+  public.ws_storage_summary(),
+  public.ws_boss_verify(text)
   from public, anon, authenticated;
 
 grant execute on function public.ws_storage_quota_status() to authenticated, service_role;
-grant execute on function public.ws_archive_notice_add(text, text, bigint, bigint, int, text) to service_role;
+grant execute on function public.ws_archive_notice_add(text, text, bigint, bigint, int, text),
+  public.ws_boss_verify(text) to service_role;
 grant execute on function public.ws_archive_notices_get(text),
   public.ws_archive_notices_ack(text, bigint[]) to authenticated;
+grant execute on function public.ws_storage_summary() to anon, authenticated, service_role;

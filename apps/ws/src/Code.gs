@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.26.143', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.26.144', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -500,6 +500,9 @@ function api_(p) {
     } else if (p.api === 'archiveQuota') {
       apiRateLimit_('archiveQuota', 2);
       out = archiveQuotaCheck_();
+    } else if (p.api === 'archiveManual') {
+      apiRateLimit_('archiveManual', 3);
+      out = archiveManualStart_(p.token);
     } else {
       throw new Error('알 수 없는 요청');
     }

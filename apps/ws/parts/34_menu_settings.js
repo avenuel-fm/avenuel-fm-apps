@@ -41,9 +41,28 @@ async function openSet() {
   S.set = null; go('set');
   try {
     const r = await call('adminStaff'); if (!r.ok) { toast(r.error); return back(); }
-    if (window.WS_API) { const k = await call('riskGet'); r.riskN = k && k.ok ? k.rows.length : null; }   // 위험성 목록은 Supabase 판에서만 (구글 판은 시트에서)
+    if (window.WS_API) {
+      const [k, sm] = await Promise.all([call('riskGet').catch(() => null), run('storageSummary').catch(() => null)]);
+      r.riskN = k && k.ok ? k.rows.length : null;
+      r.summary = sm && sm.ok ? sm : null;
+    }   // 위험성 목록·저장소 요약은 Supabase 판에서만
     S.set = r; if (S.view === 'set') render();
   } catch (e) {}
+}
+async function runManualBackup() {
+  if (!isBoss() || !window.WS_API || !S.token) return;
+  if (!confirm('지금 바로 구글드라이브로 백업하고 Supabase 저장소 파일을 오래된 날짜순으로 삭제할까요? (최근 2일 제외)')) return;
+  const b = $('btnSetBackupNow');
+  if (b) { b.disabled = true; b.textContent = '백업 중…'; }
+  try {
+    const r = await run('archiveManualNow', S.token);
+    if (r && r.ok === false) { toast(r.error || '즉시 백업을 시작하지 못했습니다.'); }
+    else { toast(r && r.done ? ('즉시 백업 완료 (' + (r.n || 0) + '건 이동)') : '즉시 백업을 시작했습니다. 완료되면 팝업으로 알려 드립니다.'); }
+  } catch (e) {
+    toast('즉시 백업 오류: ' + (e && e.message ? e.message : e));
+  } finally {
+    if (b) { b.disabled = false; b.textContent = '즉시 백업'; }
+  }
 }
 function renderSet() {
   const r = S.set;
@@ -73,7 +92,13 @@ function renderSet() {
     '<div class="card">' + r.staff.map(x => '<div class="strow"><span class="fname"><b>' + h(x.name) + '</b><small>' + h(x.part) + ' · ' + h(x.role) + ' · ' + h(x.staff_id) + '</small></span>' +
       '<button class="btn sm" onclick="staffDlg(\'' + x.staff_id + '\')">편집</button><button class="btn sm" onclick="staffPinDlg(\'' + x.staff_id + '\')">PIN 변경</button>' +
       (x.staff_id === S.user.staff_id ? '' : '<button class="btn sm warn" onclick="staffDel(\'' + x.staff_id + '\')">삭제</button>') + '</div>').join('') + '</div>' +
-    offHtml + bioHtml + devHtml + '</div>';
+    offHtml + bioHtml +
+    ((window.WS_API && isBoss()) ? '<h3 class="sth" style="margin-top:var(--sp-2)">저장소 백업</h3><div class="card strow" id="setBackupCard"><span class="fname"><b>Supabase 사진·PDF' +
+      (r.summary ? ' · ' + ((Number(r.summary.storageBytes) || 0) / 1073741824).toFixed(2) + ' / 1.00 GB' : '') +
+      '</b><small>최근 2일 제외 오래된 순으로 구글드라이브 백업 후 삭제' +
+      (r.summary && r.summary.lastBackupAt ? ' · 마지막 백업: ' + h(r.summary.lastBackupAt) : '') + '</small></span>' +
+      '<button class="btn sm pri" id="btnSetBackupNow" onclick="runManualBackup()">즉시 백업</button></div>' : '') +
+    devHtml + '</div>';
 }
 /* ── TBM 위험성 목록 편집 (Supabase 이관 3-6, 시안 docs/시안/WS-Supabase_위험성목록) — 목록 전체를 한 번에 저장 ── */
 async function openRisk() {
