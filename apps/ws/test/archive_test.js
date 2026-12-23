@@ -54,6 +54,11 @@ global.UrlFetchApp = { fetch: (u, o) => {
     const k = pth.slice('/storage/v1/object/ws-files/'.length), x = S.obj[k];
     return x ? res(200, '', Object.assign(Utilities.newBlob(x.data, x.type), { data: x.data })) : res(404, '{"error":"not_found"}');
   }
+  if (pth.startsWith('/storage/v1/object/ws-files/') && m === 'delete') {
+    const k = pth.slice('/storage/v1/object/ws-files/'.length).split('/').map(decodeURIComponent).join('/');
+    delete S.obj[k];
+    return res(200, { message: 'Successfully deleted' });
+  }
   if (pth === '/storage/v1/object/ws-files' && m === 'delete') { body.prefixes.forEach(k => delete S.obj[k]); return res(200, []); }
   if (pth === '/storage/v1/object/list/ws-files') {
     if (S.noBucket) return res(400, '{"statusCode":"404","error":"Bucket not found"}');
@@ -107,7 +112,7 @@ const put = (i, kind, days, folder, name, objDays) => {
   ok(!c.is_archived && S.obj[c.storage_path], '7일 안 된 파일은 그대로 (그 주 PDF 다시 만들기용)');
   ok(!d.is_archived && d.storage_path && !e.is_archived && S.obj[e.storage_path], '실패한 파일은 DB·원본 그대로 (다음 주에 다시)');
   const ordered = S.calls.map(x => x.o.method + ' ' + new URL(x.u).pathname);
-  const iPatch = ordered.findIndex(x => x === 'patch /rest/v1/files'), iDel = ordered.findIndex(x => x === 'delete /storage/v1/object/ws-files');
+  const iPatch = ordered.findIndex(x => x === 'patch /rest/v1/files'), iDel = ordered.findIndex(x => x.startsWith('delete /storage/v1/object/ws-files/'));
   ok(iPatch >= 0 && iPatch < iDel, '순서: DB를 고친 다음에만 원본 지움');
   ok(r.orphans === 1 && !S.obj['cs_photo/2026-10/stray.jpg'] && S.obj['cs_photo/2026-11/justnow.jpg'], '버킷 정리: DB에 없는 2일 지난 파일만 지움 (막 올린 것은 남김)');
   const bk = Object.values(D.files).filter(f => f.path === '시설팀 통합업무/20_업무지원/Supabase백업/2026-11-03');
@@ -198,7 +203,7 @@ alter default privileges in schema public grant all on tables to anon, authentic
 
   // ── 1순위 6번: 모든 SQL 표와 백업 목록(Archive.gs ARC_TABLES · 10_archive.sql · 34_p1_security_locks.sql) 대조 ──
   const sqlDir = path.join(__dirname, '..', 'supabase');
-  const EXCLUDE_TABLES = new Set(['ws_sessions', 'ws_pin_guard']);
+  const EXCLUDE_TABLES = new Set(['ws_sessions', 'ws_pin_guard', 'ws_bio_creds', 'ws_bio_challenges', 'ws_archive_notices']);
   const allSchemaTables = new Set();
   for (const f of fs.readdirSync(sqlDir).filter(x => /^\d+.*\.sql$/.test(x))) {
     const txt = fs.readFileSync(path.join(sqlDir, f), 'utf8');

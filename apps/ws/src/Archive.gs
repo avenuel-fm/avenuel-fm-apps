@@ -64,7 +64,7 @@ function archiveRun_(cont, budgetMs) {
       return { done: false, n: n, fails: fails };
     }
     let orphans = 0, backup = '';
-    try { orphans = archiveOrphans_(); } catch (e) { fails.push('버킷 정리: ' + e.message); }
+    try { const orp = archiveOrphans_(); orphans = orp.deleted; if (orp.fails.length) fails = fails.concat(orp.fails); } catch (e) { fails.push('버킷 정리: ' + e.message); }
     try { backup = archiveBackup_(); } catch (e) { fails.push('DB 백업: ' + e.message); }
     p.deleteProperty('ARC_CUTOFF');
     log_('예약 작업', 'Supabase 파일 드라이브로', '', '옮김 ' + n + ', 버킷 정리 ' + orphans + ', 백업 ' + backup + ', 실패 ' + fails.length);
@@ -76,6 +76,14 @@ function archiveRun_(cont, budgetMs) {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Supabase Storage 단건 공식 삭제 (Google Apps Script DELETE 는 body 없이 URL 경로로 호출해야 정상 동작) */
+function archiveDelObj_(storagePath) {
+  const segs = String(storagePath || '').split('/').filter(Boolean).map(encodeURIComponent).join('/');
+  if (!segs) return false;
+  sbReq_('delete', '/storage/v1/object/ws-files/' + segs);
+  return true;
 }
 
 /** 파일 하나: 드라이브 저장 → 공유 → DB 고침 → 원본 지움 (DB 고치기 전에 멈추면 원본은 그대로) */
@@ -90,11 +98,11 @@ function archiveOne_(f) {
   const up = JSON.parse(sbReq_('patch', '/rest/v1/files?id=eq.' + f.id + '&is_archived=eq.false',
     { file_url: driveFileUrl_(f.kind, id), drive_id: id, is_archived: true, storage_path: null }, { Prefer: 'return=representation' }).getContentText());
   if (up.length !== 1) throw new Error('DB 줄을 고치지 못함');
-  try { sbReq_('delete', '/storage/v1/object/ws-files', { prefixes: [f.storage_path] }); } catch (e) { /* 남은 원본은 아래 버킷 정리가 지움 */ }
+  try { return archiveDelObj_(f.storage_path); } catch (e) { return false; /* 남은 원본은 아래 버킷 정리가 지움 */ }
 }
 
-/** 버킷에만 있고 DB(files.storage_path)가 가리키지 않는 파일 지움: 저장이 거절된 사진, 원본 지우기 실패분. 막 올린 것은 남김(2일) */
-function archiveOrphans_() {
+/** 버킷에만 있고 DB(files.storage_path)가 가리키지 않는 파일 지움: 이미 백업된 잔여분·원본 지우기 실패분. 막 올린 것은 남김(2일) */
+function archiveOrphans_(endTime) {
   const live = {};
   for (let off = 0; ; off += 1000) {
     const rows = JSON.parse(sbReq_('get', '/rest/v1/files?select=storage_path&storage_path=not.is.null&order=id&limit=1000&offset=' + off).getContentText());
@@ -115,8 +123,17 @@ function archiveOrphans_() {
   };
   walk('');
   dead.sort(function (a, b) { return a.t - b.t; });   // 오래된 날짜순 삭제
-  for (let i = 0; i < dead.length; i += 100) sbReq_('delete', '/storage/v1/object/ws-files', { prefixes: dead.slice(i, i + 100).map(function (x) { return x.p; }) });
-  return dead.length;
+  let deleted = 0, more = false;
+  const fails = [];
+  for (let i = 0; i < dead.length; i++) {
+    if (endTime && Date.now() >= endTime) { more = true; break; }
+    try {
+      if (archiveDelObj_(dead[i].p)) deleted++;
+    } catch (e) {
+      fails.push(dead[i].p + ': ' + e.message);
+    }
+  }
+  return { deleted: deleted, more: more, fails: fails };
 }
 
 /** DB 표마다 CSV 하나 → 드라이브 Supabase백업/YYYY-MM-DD (엑셀에서 한글이 보이게 BOM) */
@@ -202,6 +219,7 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
         ARCQ_CUTOFF: new Date(Date.now() - ARC_QUOTA_DAYS * 86400000).toISOString(),
         ARCQ_SKIP: '[]',
         ARCQ_N: '0',
+        ARCQ_DEL: '0',
         ARCQ_FAILS: '[]',
         ARCQ_MANUAL: forceManual ? '1' : '0'
       });
@@ -212,8 +230,8 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
     const cutoff = p.getProperty('ARCQ_CUTOFF');
     const isManual = p.getProperty('ARCQ_MANUAL') === '1';
     const end = Date.now() + (budgetMs == null ? ARC_BUDGET : budgetMs);
-    let skip = JSON.parse(p.getProperty('ARCQ_SKIP') || '[]'), n = Number(p.getProperty('ARCQ_N')) || 0, fails = JSON.parse(p.getProperty('ARCQ_FAILS') || '[]');
-    const save = function () { p.setProperties({ ARCQ_SKIP: JSON.stringify(skip.slice(-200)), ARCQ_N: String(n), ARCQ_FAILS: JSON.stringify(fails.slice(-200)) }); };
+    let skip = JSON.parse(p.getProperty('ARCQ_SKIP') || '[]'), n = Number(p.getProperty('ARCQ_N')) || 0, del = Number(p.getProperty('ARCQ_DEL')) || 0, fails = JSON.parse(p.getProperty('ARCQ_FAILS') || '[]');
+    const save = function () { p.setProperties({ ARCQ_SKIP: JSON.stringify(skip.slice(-200)), ARCQ_N: String(n), ARCQ_DEL: String(del), ARCQ_FAILS: JSON.stringify(fails.slice(-200)) }); };
     let more = true;
     page: while (Date.now() < end) {
       const skipQ = skip.length ? '&id=not.in.(' + skip.join(',') + ')' : '';
@@ -222,26 +240,38 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
       if (!rows.length) { more = false; break; }
       for (let i = 0; i < rows.length; i++) {
         if (Date.now() >= end) break page;
-        try { archiveOne_(rows[i]); n++; } catch (e) { fails.push((rows[i].file_name || rows[i].storage_path) + ': ' + e.message); skip.push(rows[i].id); }
+        try { if (archiveOne_(rows[i])) del++; n++; } catch (e) { fails.push((rows[i].file_name || rows[i].storage_path) + ': ' + e.message); skip.push(rows[i].id); }
         save();
       }
     }
     save();
     if (more) {
       ScriptApp.newTrigger('archiveQuotaContinue_').timeBased().after(60000).create();
-      return { ok: true, done: false, n: n };
+      return { ok: true, done: false, n: n, deleted: del };
     }
-    let orphans = 0;
-    try { orphans = archiveOrphans_(); } catch (e) { fails.push('버킷 정리: ' + e.message); }
+    let orphans = 0, moreOrphans = false;
+    try {
+      const orp = archiveOrphans_(end);
+      orphans = orp.deleted;
+      del += orphans;
+      moreOrphans = orp.more;
+      if (orp.fails.length) fails = fails.concat(orp.fails);
+    } catch (e) { fails.push('버킷 정리: ' + e.message); }
+    save();
+    if (moreOrphans) {
+      ScriptApp.newTrigger('archiveQuotaContinue_').timeBased().after(60000).create();
+      return { ok: true, done: false, n: n, deleted: del };
+    }
     let afterBytes = 0;
     try {
       const st1 = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_storage_quota_status', {}).getContentText());
       afterBytes = (st1 && st1.bytes) || 0;
     } catch (e) {}
     p.deleteProperty('ARCQ_CUTOFF');
-    log_(isManual ? '소장 즉시 백업' : '자동 백업', '오래된 순 드라이브 백업', jobId, '옮김 ' + n + ', 버킷 정리 ' + orphans + ', 남은 ' + afterBytes + 'B, 실패 ' + fails.length);
-    archiveNotice_(jobId, 'completed', beforeBytes, afterBytes, n, fails.length ? ('실패 ' + fails.length + '건') : '');
-    return { ok: true, done: true, n: n, orphans: orphans, afterBytes: afterBytes, fails: fails };
+    log_(isManual ? '소장 즉시 백업' : '자동 백업', '오래된 순 드라이브 백업', jobId, '옮김 ' + n + ', Supabase 삭제 ' + del + ', 남은 ' + afterBytes + 'B, 실패 ' + fails.length);
+    const det = 'Supabase 삭제 ' + del + '건' + (fails.length ? ' · 실패 ' + fails.length + '건' : '');
+    archiveNotice_(jobId, 'completed', beforeBytes, afterBytes, n, det);
+    return { ok: true, done: true, n: n, deleted: del, orphans: orphans, afterBytes: afterBytes, fails: fails };
   } finally {
     lock.releaseLock();
   }
