@@ -917,7 +917,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   // ══ 위험작업신청서 (25_risk.sql, 결정 236) ══
   await db.exec(SQL('25_risk.sql')); await db.exec(SQL('25_risk.sql'));
   const RP = n => { const p = 'risk_photo/' + ym + '/' + n + '.jpg'; return { url: PUB + p, path: p }; };
-  ok(/permission denied/.test(await asErr('anon', "select ws_rw_list('x','','','')")) && /permission denied/.test(await asErr('authenticated', 'select ws_rw_floors()')), '위험작업: 비로그인·도우미 못 부름');
+  ok(/permission denied/.test(await asErr('anon', "select ws_rw_list('x','','','')")) && /permission denied/.test(await asErr('anon', "select ws_rw_update('x','1','','','')")) && /permission denied/.test(await asErr('authenticated', 'select ws_rw_floors()')), '위험작업: 비로그인·도우미 못 부름');
   let rka = await call('ws_rw_add', [tk, '', ' OO인테리어 ', '3F', J(RP('r1')), 'cid00000001aa']);
   ok(rka.ok && rka.item.co === 'OO인테리어' && rka.item.floor === '3F' && /^WS-RK-\d{8}-001$/.test(rka.item.id) && rka.item.src.endsWith('/r1.jpg'), '위험작업: 사진 저장 (업체명 다듬기 · 위치 · 번호)');
   const rkb = await call('ws_rw_add', [tk, '', ' OO인테리어 ', '3F', J(RP('r1')), 'cid00000001aa']);
@@ -926,13 +926,20 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(rkc.ok && rkc.item.co === '' && rkc.item.floor === '' && /-002$/.test(rkc.item.id), '위험작업: 업체·위치 비워도 저장 · 없는 층은 비움');
   ok(/파일 정보/.test(await callErr('ws_rw_add', [tk, '', '', '', J({ url: 'https://evil/x.jpg', path: 'risk_photo/2026-11/a.jpg' }), ''])), '위험작업: 버킷 밖 사진 주소 → 거부');
   ok((await call('ws_rw_add', [tk, '2099-01-01', '', '', J(RP('r3')), ''])).ok === false, '위험작업: 먼 미래 날짜 → 거부');
+  let rku = await call('ws_rw_update', ['emp', rka.item.id, '', ' 수정인테리어 ', '5F']);
+  ok(rku.ok && rku.item.co === '수정인테리어' && rku.item.floor === '5F', '위험작업: 저장된 문구(업체명·위치) 수정 (전 직원)');
+  ok((await call('ws_rw_update', [tk, rka.item.id, '2099-01-01', 'x', '1F'])).ok === false, '위험작업: 수정 시 먼 미래 날짜 → 거부');
+  rku = await call('ws_rw_update', [tk, rka.item.id, '', 'OO인테리어', '3F']);
+  ok(rku.ok && rku.item.co === 'OO인테리어' && rku.item.floor === '3F', '위험작업: 수정 원복');
+  const rko = await call('ws_rw_add', [tk, '2025-10-15', '예전업체', '1F', J(RP('r4')), '']);
+  ok(rko.ok && rko.item.day === '2025-10-15', '위험작업: 과거 날짜 사진 저장');
   let rkl = await call('ws_rw_list', [tk, '', '', '']);
-  ok(rkl.ok && rkl.admin && rkl.list.length === 2 && rkl.list[0].id === rka.item.id && rkl.floors.length === 11, '위험작업: 목록 (같은 날은 저장한 순서)');
+  ok(rkl.ok && rkl.admin && rkl.list.length === 3 && rkl.list[0].id === rka.item.id && rkl.list[2].id === rko.item.id && rkl.floors.length === 11, '위험작업: 목록 (같은 날은 저장한 순서 · 과거 월 포함)');
   ok((await call('ws_rw_list', [tk, '인테리어', '', ''])).list.length === 1 && (await call('ws_rw_list', [tk, '3f', '', ''])).list.length === 1 && (await call('ws_rw_list', [tk, 'zzz', '', ''])).list.length === 0, '위험작업: 업체명·위치 글자로 검색');
   ok((await call('ws_rw_list', ['emp', '', '', ''])).admin === true, '위험작업: 직원도 지우기 버튼 보임 (사용자 11-27)');
   ok((await call('ws_admin_set_menu', [tk, ['docs.risk']])).ok && /사용 중지/.test(await callErr('ws_rw_list', ['emp', '', '', ''])) && (await call('ws_rw_list', [tk, '', '', ''])).ok, '위험작업: 메뉴를 끄면 직원은 서버에서도 막힘 · 소장은 엶');
   await call('ws_admin_set_menu', [tk, []]);
-  ok((await call('ws_rw_delete', ['emp', rka.item.id])).ok && (await call('ws_rw_list', [tk, '', '', ''])).list.length === 1 && (await call('ws_rw_delete', [tk, rka.item.id])).ok === false, '위험작업: 직원도 지움 (숨김 처리) · 지운 것을 또 지우면 안내');
+  ok((await call('ws_rw_delete', ['emp', rka.item.id])).ok && (await call('ws_rw_list', [tk, '', '', ''])).list.length === 2 && (await call('ws_rw_delete', [tk, rka.item.id])).ok === false && (await call('ws_rw_update', [tk, rka.item.id, '', 'x', '1F'])).ok === false, '위험작업: 직원도 지움 (숨김 처리) · 지운 것을 또 지우거나 수정하면 안내');
 
   // ══ 주간/야간 작업내역 (26_workhist.sql, 결정 240) ══
   await db.exec(SQL('26_workhist.sql')); await db.exec(SQL('26_workhist.sql'));

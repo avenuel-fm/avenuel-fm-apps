@@ -354,6 +354,7 @@
       let blob; try { blob = dataUrlToBlob(dataUri); } catch (e) { return { ok: false, error: '사진을 읽지 못했습니다. 다시 찍어 주세요.' }; }
       return rpc('ws_rw_add', { p_token: token, p_day: day || '', p_co: co || '', p_floor: floor || '', p_file: await upload('risk_photo', blob, 'jpg'), p_cid: cid || '' });
     },
+    rwUpdate: (token, id, day, co, floor) => rpc('ws_rw_update', { p_token: token, p_id: String(id || ''), p_day: day || '', p_co: co || '', p_floor: floor || '' }),
     rwDelete: (token, id) => rpc('ws_rw_delete', { p_token: token, p_id: String(id || '') }),
 
     /* ── 주간/야간 작업내역 (supabase/26_workhist.sql): 사진은 버킷 dw_photo/ 에 먼저 — 화면이 이미 줄여 보내므로 그대로 ── */
