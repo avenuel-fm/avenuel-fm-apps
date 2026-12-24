@@ -49,6 +49,26 @@ returns jsonb language sql stable security definer set search_path = public as $
   from jsonb_array_elements(p_stores) with ordinality a(s, i);
 $$;
 
+-- 직전 3개월 평균 사용량(금월 - 전월, 정상 증가분만)을 계량기 번호(k)별 객체로 반환
+create or replace function public.ws_mt_avg3_(p_kind text, p_ym text)
+returns jsonb language sql stable security definer set search_path = public as $$
+  with recent as (
+    select stores from public.meter_reads where kind = p_kind and ym < p_ym order by ym desc limit 3
+  ),
+  vals as (
+    select m->>'k' as mk,
+           (m->>'v')::numeric - (m->>'prev')::numeric as u
+      from recent r,
+           jsonb_array_elements(r.stores) s,
+           jsonb_array_elements(s->'meters') m
+     where coalesce(m->>'v', '') ~ '^\d{1,9}(\.\d{1,3})?$'
+       and coalesce(m->>'prev', '') ~ '^\d{1,9}(\.\d{1,3})?$'
+       and (m->>'v')::numeric >= (m->>'prev')::numeric
+  )
+  select coalesce(jsonb_object_agg(mk, round(avg_u, 3)), '{}'::jsonb)
+    from (select mk, avg(u) as avg_u from vals group by mk) t;
+$$;
+
 create or replace function public.ws_mt_get(p_token text, p_kind text, p_ym text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
@@ -59,6 +79,7 @@ begin
   if p_kind is null or p_kind not in ('elec', 'water') or coalesce(p_ym, '') !~ '^\d{4}-(0[1-9]|1[0-2])$' then return jsonb_build_object('ok', false, 'error', '검침월이 올바르지 않습니다.'); end if;
   select * into r from public.meter_reads where kind = p_kind and ym = p_ym;
   return jsonb_build_object('ok', true, 'ym', p_ym, 'saved', r.ym is not null, 'by', coalesce(r.saved_by, ''),
+    'avg3', public.ws_mt_avg3_(p_kind, p_ym),
     'stores', public.ws_mt_out_(case when r.ym is null then public.ws_mt_base_(p_kind, p_ym) else r.stores end));
 end $$;
 
@@ -126,5 +147,5 @@ end $$;
 update public.meter_reads set stores = public.ws_mt_preset_() || stores
  where kind = 'water' and not exists (select 1 from jsonb_array_elements(stores) e where e->>'k' ~ '^w[0-9]{2}$');
 
-revoke all on function public.ws_mt_preset_(), public.ws_mt_base_(text, text), public.ws_mt_out_(jsonb), public.ws_mt_get(text, text, text), public.ws_mt_save(text, jsonb) from public, anon, authenticated;
+revoke all on function public.ws_mt_preset_(), public.ws_mt_base_(text, text), public.ws_mt_out_(jsonb), public.ws_mt_avg3_(text, text), public.ws_mt_get(text, text, text), public.ws_mt_save(text, jsonb) from public, anon, authenticated;
 grant execute on function public.ws_mt_get(text, text, text), public.ws_mt_save(text, jsonb) to authenticated;

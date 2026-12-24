@@ -1000,12 +1000,12 @@ alter default privileges in schema public grant all on sequences to anon, authen
     const MP = (n, e) => { const p = 'dw_photo/' + ym + '/' + n + '.' + e; return { url: PUB + p, path: p }; };
     const now = (await one("select to_char(ws_work_day(), 'YYYY-MM') m")).m, prevYm = (await one("select to_char(ws_work_day() - interval '1 month', 'YYYY-MM') m")).m;
     const st = (k, name, v, more) => Object.assign({ k, name, meters: [{ k: k + 'm', t: '냉수', prev: '10', v, photo: null }] }, more);
-    ok(/permission denied/.test(await asErr('anon', "select ws_mt_get('x','elec','2026-01')")) && /permission denied/.test(await asErr('authenticated', "select ws_mt_base_('elec','2026-01')")), '검침: 비로그인·내부 함수 못 부름');
+    ok(/permission denied/.test(await asErr('anon', "select ws_mt_get('x','elec','2026-01')")) && /permission denied/.test(await asErr('authenticated', "select ws_mt_base_('elec','2026-01')")) && /permission denied/.test(await asErr('authenticated', "select ws_mt_avg3_('water','2026-01')")), '검침: 비로그인·내부 함수 못 부름');
     const w1 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: prevYm, stores: [st('a', 'A매장', '1,234', { signer: '김', sign: { file: MP('s1', 'png') } }), st('b', 'B매장', '50')] })]);
     const by = (r, k) => r.stores.find(s => s.k === k);
     ok(w1.ok && w1.stores.length === 34 && w1.stores[0].name === '직원식당' && w1.stores[31].name === '키이로' && w1.stores[0].meters.map(m => m.t).join() === '냉수,온수,환수' && by(w1, 'a').meters[0].v === '1234' && by(w1, 'a').sign.src.endsWith('s1.png'), '검침: 수도 첫 달 = 매장 32곳 · 저장 · 서명');
     const w2 = await call('ws_mt_get', [tk, 'water', now]);
-    ok(w2.ok && !w2.saved && by(w2, 'a').meters[0].prev === '1234' && by(w2, 'a').meters[0].v === '' && by(w2, 'a').sign === null && by(w2, 'a').meters[0].t === '냉수' && w2.stores.length === 34, '검침: 새 달 = 직전 달 매장 · 전월 = 직전 금월 · 서명 비움');
+    ok(w2.ok && !w2.saved && by(w2, 'a').meters[0].prev === '1234' && by(w2, 'a').meters[0].v === '' && by(w2, 'a').sign === null && by(w2, 'a').meters[0].t === '냉수' && w2.stores.length === 34 && Number(w2.avg3.am) === 1224 && Number(w2.avg3.bm) === 40, '검침: 새 달 = 직전 달 매장 · 전월 = 직전 금월 · 서명 비움 · 직전 3개월 평균 사용량 계산');
     const w3 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('b', 'B매장', '60')] })]);
     const w4 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('c', 'C매장', '1')], removed: ['a'] })]);
     ok(w3.stores.length === 34 && by(w3, 'a').name === 'A매장' && !by(w4, 'a') && by(w4, 'c') && by(w4, 'b').meters[0].v === '60' && w4.stores.length === 34, '검침: 고친 매장만 보내도 합쳐짐 · 지운 매장 빠짐');
