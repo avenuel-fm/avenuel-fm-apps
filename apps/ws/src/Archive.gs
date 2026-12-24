@@ -260,22 +260,29 @@ function archiveBackup_() {
   return day + ' 표 ' + ARC_TABLES.length + '개';
 }
 
-/* ───────────────────────── 전체 Storage 900MB 초과 시 즉시 드라이브 백업 → 300MB까지 삭제 (결정 556) ─────────────────────────
-   오래된 날짜순 백업 → Supabase 단건 삭제(300MB 이하까지) → 소장 진행률/예상남은시간 & 완료 팝업 (메일 없음) */
-const ARC_QUOTA_BYTES = 943718400;   // 900 MB
+/* ───────────────────────── 전체 Storage 80% 초과 시 자동 드라이브 백업 → 최근 300MB만 남기고 삭제 ─────────────────────────
+   오래된 날짜순 백업 → Supabase 단건 삭제(300MB 이하까지) → 소장 진행률/예상남은시간 & 완료(작업내용·경과시간) 팝업 */
+const ARC_QUOTA_BYTES = 858993459;   // 80% of 1 GB
 const ARC_TARGET_BYTES = 314572800;  // 300 MB
 const ARC_DRIVE_PATH = '내 드라이브 › 시설팀 통합업무 › 20_업무지원';
 
 function archiveQuotaMenu_() {
   migrateConf_();
-  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'archiveQuotaCheck_') ScriptApp.deleteTrigger(tr); });
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    const fn = tr.getHandlerFunction();
+    if (fn === 'archiveQuotaCheck_' || fn === 'archiveFilesToDrive' || fn === 'archiveContinue_') ScriptApp.deleteTrigger(tr);
+  });
   ScriptApp.newTrigger('archiveQuotaCheck_').timeBased().everyMinutes(15).create();
   const r = archiveQuotaCheck_();
-  SpreadsheetApp.getUi().alert('15분마다 Supabase 전체 Storage(900MB)를 확인해 초과 시 300MB 이하가 될 때까지 오래된 순으로 드라이브 백업·삭제하도록 켰습니다.\n\n지금 확인 결과: ' + JSON.stringify(r));
+  SpreadsheetApp.getUi().alert('15분마다 Supabase 전체 Storage(80%)를 확인해 초과 시 최근 300MB만 남기고 오래된 순으로 드라이브 백업·삭제하도록 켰습니다. (기존 주기 백업 예약은 제거됨)\n\n지금 확인 결과: ' + JSON.stringify(r));
 }
 
 function archiveQuotaCheck_() {
   migrateConf_();
+  ScriptApp.getProjectTriggers().forEach(function (tr) {
+    const fn = tr.getHandlerFunction();
+    if (fn === 'archiveFilesToDrive' || fn === 'archiveContinue_') ScriptApp.deleteTrigger(tr);
+  });
   const p = PropertiesService.getScriptProperties();
   if (p.getProperty('ARCQ_ACTIVE') === '1') return archiveQuotaRun_(true);
   const st = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_storage_quota_status', {}).getContentText());
@@ -305,7 +312,7 @@ function archiveProgress_(running, jobId, totalCount, doneCount, deletedCount, c
   } catch (e) {}
 }
 
-function archiveNotice_(jobId, phase, beforeBytes, afterBytes, moved, detail) {
+function archiveNotice_(jobId, phase, beforeBytes, afterBytes, moved, detail, elapsedSec) {
   try {
     sbReq_('post', '/rest/v1/rpc/ws_archive_notice_add', {
       p_job_id: String(jobId || ''),
@@ -313,7 +320,8 @@ function archiveNotice_(jobId, phase, beforeBytes, afterBytes, moved, detail) {
       p_bytes_before: Number(beforeBytes) || 0,
       p_bytes_after: Number(afterBytes) || 0,
       p_moved_count: Number(moved) || 0,
-      p_detail: String(detail || '')
+      p_detail: String(detail || ''),
+      p_elapsed_sec: Number(elapsedSec) || 0
     });
   } catch (e) { /* 알림 기록 실패해도 백업은 계속 */ }
 }
@@ -377,10 +385,11 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
         ARCQ_PROC: '0',
         ARCQ_DEL: '0',
         ARCQ_FAILS: '[]',
-        ARCQ_MANUAL: forceManual ? '1' : '0'
+        ARCQ_MANUAL: forceManual ? '1' : '0',
+        ARCQ_START_MS: String(Date.now())
       });
       archiveProgress_(true, jobId, totalCnt, 0, 0, '', (st0 && st0.bytes) || 0, (st0 && st0.bytes) || 0, '');
-      archiveNotice_(jobId, 'started', (st0 && st0.bytes) || 0, 0, 0, (forceManual ? '소장 즉시 백업' : '900MB 초과 자동 백업') + ' · 폴더: ' + ARC_DRIVE_PATH);
+      archiveNotice_(jobId, 'started', (st0 && st0.bytes) || 0, 0, 0, (forceManual ? '소장 즉시 백업' : '80% 초과 자동 백업') + ' · 폴더: ' + ARC_DRIVE_PATH, 0);
     }
     const jobId = p.getProperty('ARCQ_JOB') || 'Q-0';
     const beforeBytes = Number(p.getProperty('ARCQ_BEFORE')) || 0;
@@ -461,11 +470,13 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
       const st1 = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_storage_quota_status', {}).getContentText());
       afterBytes = (st1 && st1.bytes) || 0;
     } catch (e) {}
+    const startMs = Number(p.getProperty('ARCQ_START_MS')) || Date.now();
+    const elapsedSec = Math.max(1, Math.round((Date.now() - startMs) / 1000));
     p.deleteProperty('ARCQ_ACTIVE');
     archiveProgress_(false, jobId, totalCnt, n, del, curDate, beforeBytes, afterBytes, fails.length ? fails[fails.length - 1] : '');
-    log_(isManual ? '소장 즉시 백업' : '자동 백업', '오래된 순 드라이브 백업', jobId, '옮김 ' + n + ', Supabase 삭제 ' + del + ', 남은 ' + afterBytes + 'B, 실패 ' + fails.length);
+    log_(isManual ? '소장 즉시 백업' : '자동 백업', '오래된 순 드라이브 백업', jobId, '옮김 ' + n + ', Supabase 삭제 ' + del + ', 남은 ' + afterBytes + 'B, 경과 ' + elapsedSec + '초, 실패 ' + fails.length);
     const det = 'Supabase 삭제 ' + del + '건 · 폴더: ' + ARC_DRIVE_PATH + (fails.length ? ' · 실패 ' + fails.length + '건' : '');
-    archiveNotice_(jobId, 'completed', beforeBytes, afterBytes, n, det);
+    archiveNotice_(jobId, 'completed', beforeBytes, afterBytes, n, det, elapsedSec);
     return { ok: true, done: true, n: n, deleted: del, orphans: orphans, afterBytes: afterBytes, fails: fails };
   } finally {
     lock.releaseLock();

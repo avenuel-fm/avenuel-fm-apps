@@ -14,7 +14,7 @@ const USERS = {
 const BIO_CREDS = { 'S001:dev': 'Y3JlZC1zMDAx' };
 let NOTICES = [
   { id: 1, jobId: 'Q-1', phase: 'started', bytesBefore: 1200000000, bytesAfter: 0, movedCount: 0, detail: '', createdAt: '2026-12-19 16:00', prevCompletedAt: '' },
-  { id: 2, jobId: 'Q-1', phase: 'completed', bytesBefore: 1200000000, bytesAfter: 120000000, movedCount: 42, detail: '', createdAt: '2026-12-23 16:02', prevCompletedAt: '2026-12-19 16:02' }
+  { id: 2, jobId: 'Q-1', phase: 'completed', bytesBefore: 1200000000, bytesAfter: 120000000, movedCount: 42, detail: '', elapsedSec: 192, createdAt: '2026-12-23 16:02', prevCompletedAt: '2026-12-19 16:02' }
 ];
 const ACKED = [];
 let QUOTA_OVER = false, GAS_HITS = 0, MANUAL_HITS = 0, STOP_HITS = 0, TOK_SEQ = 0;
@@ -169,7 +169,7 @@ const MOCK_WEBAUTHN = () => {
     // 3. 소장 모바일 로그인 시 백업 시작/완료 팝업 표시 및 확인 처리
     await mob.locator('#arcNoticeModal').waitFor();
     const modalTxt = await mob.locator('#arcNoticeModal').textContent();
-    ok(modalTxt.includes('구글 드라이브 백업 시작') && modalTxt.includes('구글 드라이브 백업 완료') && modalTxt.includes('42건 이동') && modalTxt.includes('이전 백업일시: 2026-12-19 16:02'), '4) 소장 모바일 로그인 시 백업 시작·완료 팝업 및 이전 백업일시 표시');
+    ok(modalTxt.includes('구글 드라이브 백업 시작') && modalTxt.includes('구글 드라이브 백업 완료') && modalTxt.includes('작업내용: 42건 드라이브 백업') && modalTxt.includes('경과시간: 3분 12초') && modalTxt.includes('이전 백업일시: 2026-12-19 16:02'), '4) 소장 모바일 로그인 시 백업 시작·완료 팝업 및 작업내용·경과시간·이전 백업일시 표시');
     await mob.tap('#btnArcNoticeOk');
     await mob.waitForFunction(() => !document.querySelector('#arcNoticeModal'));
     ok(ACKED.length === 2 && NOTICES.length === 0, '5) 소장 팝업 확인 클릭 시 서버 확인 처리 완료');

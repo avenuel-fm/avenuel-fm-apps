@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.26.149', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.26.150', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -67,9 +67,8 @@ function onOpen() {
     .addSeparator()
     .addItem('⑩ Supabase로 옮기기 (바꿔 타는 날 한 번)', 'migrateMenu_')   // Migrate.gs (이관 4단계)
     .addItem('⑪ Supabase: 옛 파일 링크 공유 (「끝」까지 여러 번)', 'migrateShareMenu_')
-    .addItem('⑫ Supabase: 주 1회 드라이브로 옮기기 켜기 (바꿔 탄 뒤)', 'archiveMenu_')   // Archive.gs (이관 5단계)
-    .addItem('⑬ Supabase: 1.1GB 초과 즉시 백업 켜기 (15분 감시)', 'archiveQuotaMenu_')
-    .addItem('⑭ Supabase: 연결 확인 (읽기만, 언제든)', 'supabaseCheckMenu_')   // Migrate.gs
+    .addItem('⑫ Supabase: 80% 초과 자동 백업 켜기 (15분 감시)', 'archiveQuotaMenu_')
+    .addItem('⑬ Supabase: 연결 확인 (읽기만, 언제든)', 'supabaseCheckMenu_')   // Migrate.gs
     .addToUi();
 }
 

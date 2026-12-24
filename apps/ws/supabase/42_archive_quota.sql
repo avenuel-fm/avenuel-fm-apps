@@ -14,8 +14,11 @@ create table if not exists public.ws_archive_notices (
   detail       text not null default '',
   created_at   timestamptz not null default now(),
   acked_by     text,
-  acked_at     timestamptz
+  acked_at     timestamptz,
+  elapsed_sec  int not null default 0
 );
+
+alter table public.ws_archive_notices add column if not exists elapsed_sec int not null default 0;
 
 create index if not exists ws_archive_notices_unacked_idx
   on public.ws_archive_notices (id) where acked_at is null;
@@ -24,7 +27,7 @@ alter table public.ws_archive_notices enable row level security;
 revoke all on public.ws_archive_notices from anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 전체 Storage 총 용량(바이트) 및 900MB(943,718,400 bytes) 초과 / 300MB 목표
+-- 전체 Storage 총 용량(바이트) 및 80%(858,993,459 bytes) 초과 / 300MB 목표
 -- ---------------------------------------------------------------------------
 create table if not exists public.ws_archive_progress (
   id            int primary key default 1,
@@ -48,7 +51,7 @@ create or replace function public.ws_storage_quota_status()
 returns jsonb language plpgsql stable security definer set search_path = public, storage as $$
 declare
   total_bytes  bigint := 0;
-  limit_bytes  bigint := 943718400; -- 900 MB
+  limit_bytes  bigint := 858993459; -- 80% of 1 GB
   target_bytes bigint := 314572800; -- 300 MB
   is_running   boolean := false;
 begin
@@ -82,25 +85,28 @@ end $$;
 -- ---------------------------------------------------------------------------
 -- 백업 시작/완료 알림 기록 (Apps Script service_role 전용)
 -- ---------------------------------------------------------------------------
+drop function if exists public.ws_archive_notice_add(text, text, bigint, bigint, int, text);
 create or replace function public.ws_archive_notice_add(
   p_job_id       text,
   p_phase        text,
   p_bytes_before bigint default 0,
   p_bytes_after  bigint default 0,
   p_moved_count  int default 0,
-  p_detail       text default ''
+  p_detail       text default '',
+  p_elapsed_sec  int default 0
 )
 returns bigint language plpgsql volatile security definer set search_path = public as $$
 declare nid bigint;
 begin
-  insert into public.ws_archive_notices (job_id, phase, bytes_before, bytes_after, moved_count, detail)
+  insert into public.ws_archive_notices (job_id, phase, bytes_before, bytes_after, moved_count, detail, elapsed_sec)
   values (
     left(coalesce(p_job_id, ''), 64),
     case when p_phase in ('started', 'completed', 'failed') then p_phase else 'started' end,
     coalesce(p_bytes_before, 0),
     coalesce(p_bytes_after, 0),
     coalesce(p_moved_count, 0),
-    left(coalesce(p_detail, ''), 500)
+    left(coalesce(p_detail, ''), 500),
+    greatest(0, coalesce(p_elapsed_sec, 0))
   )
   returning id into nid;
   return nid;
@@ -126,6 +132,7 @@ begin
     'bytesAfter', n.bytes_after,
     'movedCount', n.moved_count,
     'detail', n.detail,
+    'elapsedSec', n.elapsed_sec,
     'createdAt', to_char(n.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI'),
     'prevCompletedAt', coalesce((
       select to_char(p.created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')
@@ -295,7 +302,7 @@ begin
 end $$;
 
 revoke all on function public.ws_storage_quota_status(),
-  public.ws_archive_notice_add(text, text, bigint, bigint, int, text),
+  public.ws_archive_notice_add(text, text, bigint, bigint, int, text, int),
   public.ws_archive_notices_get(text),
   public.ws_archive_notices_ack(text, bigint[]),
   public.ws_storage_summary(),
@@ -306,7 +313,7 @@ revoke all on function public.ws_storage_quota_status(),
   from public, anon, authenticated;
 
 grant execute on function public.ws_storage_quota_status() to authenticated, service_role;
-grant execute on function public.ws_archive_notice_add(text, text, bigint, bigint, int, text),
+grant execute on function public.ws_archive_notice_add(text, text, bigint, bigint, int, text, int),
   public.ws_boss_verify(text),
   public.ws_archive_progress_set(boolean, text, int, int, int, text, bigint, bigint, text, text),
   public.ws_archive_batch_done(jsonb) to service_role;

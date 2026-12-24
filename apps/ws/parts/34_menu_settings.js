@@ -154,7 +154,7 @@ function renderSet() {
         : '';
       return '<h3 class="sth" style="margin-top:var(--sp-2)">저장소 백업</h3><div class="card" id="setBackupCard"><div class="strow"><span class="fname"><b>Supabase 저장소' +
         (r.summary ? ' · ' + ((Number(r.summary.storageBytes) || 0) / 1073741824).toFixed(2) + ' / 1.00 GB' : '') +
-        '</b><small>900MB 초과 시 300MB 이하까지 오래된 순 백업·삭제<br>백업 폴더: ' + h(drivePath) +
+        '</b><small>80% 초과 시 최근 300MB만 남기고 오래된 순 자동 백업·삭제<br>백업 폴더: ' + h(drivePath) +
         (r.summary && r.summary.lastBackupAt ? '<br>마지막 백업: ' + h(r.summary.lastBackupAt) : '') + '</small></span>' +
         '<button class="btn sm ' + (running ? 'warn' : 'pri') + '" id="' + (running ? 'btnSetBackupStop' : 'btnSetBackupNow') + '" onclick="' + (running ? 'stopManualBackup()' : 'runManualBackup()') + '">' + (running ? '백업 중단' : '즉시 백업') + '</button></div>' + progBox + '</div>';
     })() : '') +
