@@ -152,13 +152,31 @@ async function rwEditSave() {
   if (e.fromView) rwView(r.item.id); else closeDialog();
   toast('수정했습니다');
 }
-/* 인쇄 = A4 세로. 지금 화면에 보이는 사진(검색 결과)을 일자별로, 한 줄 4장 */
+/* 현재 화면에 펼쳐져(활성화) 있는 날짜 묶음만 추림 */
+function rwOpenDays() {
+  const k = S.rw; if (!k || !k.list || !k.list.length) return [];
+  const days = rwDays(k.list), isOn = (key, def) => key in k.open ? k.open[key] : def;
+  if (k.q) return days.filter((d, i) => isOn(d.day, i === 0));
+  const cut = rwCutDay(14), recent = [], older = [];
+  days.forEach(d => (d.day >= cut ? recent : older).push(d));
+  const out = recent.filter((d, i) => isOn(d.day, i === 0)), mons = [];
+  older.forEach(d => {
+    const m = d.day.slice(0, 7); let M = mons.find(y => y.m === m);
+    if (!M) mons.push(M = { m, days: [] }); M.days.push(d);
+  });
+  mons.forEach(M => { if (isOn('m:' + M.m, false)) M.days.forEach((d, j) => { if (isOn(d.day, j === 0)) out.push(d); }); });
+  return out;
+}
+/* 인쇄 = A4 세로. 현재 펼쳐져 있는(활성화된) 날짜의 사진만 일자별로, 한 줄 4장 */
 function rwPrint() {
   const k = S.rw; if (!k.list || !k.list.length) return toast('인쇄할 사진이 없습니다');
+  const days = rwOpenDays();
+  if (!days.length) return toast('인쇄할 날짜를 먼저 펼쳐 주세요');
+  const total = days.reduce((s, d) => s + d.list.length, 0);
   $('print').innerHTML = '<style>@page{size:A4;margin:10mm}.rwpr{font-family:"Noto Sans KR",sans-serif;color:#000}.rwpr h1{font-size:15pt;margin:0 0 1mm}.rwpr h2{font-size:11pt;margin:4mm 0 2mm;border-bottom:.3mm solid #000}' +
     '.rwpr .g{display:grid;grid-template-columns:repeat(4,1fr);gap:2mm}.rwpr .t{break-inside:avoid;font-size:7pt;line-height:1.3}.rwpr .b{aspect-ratio:4/3;background:#eceff3;display:flex;align-items:center;justify-content:center}.rwpr img{max-width:100%;max-height:100%;display:block}</style>' +
-    '<div class="rwpr"><h1>위험작업신청서</h1><div style="font-size:8pt">에비뉴엘 잠실점 시설팀 · ' + (k.q ? '검색: ' + h(k.q) + ' · ' : '') + '출력 ' + rwToday() + ' · ' + k.list.length + '장</div>' +
-    rwDays(k.list).map(d => '<h2>' + rwDay(d.day) + ' (' + d.list.length + '장)</h2><div class="g">' + d.list.map(x => '<div class="t"><div class="b"><img src="' + h(x.src) + '" alt=""></div>' + (x.co ? h(x.co) : '(업체 미입력)') + (x.floor ? ' · ' + h(x.floor) : '') + ' ' + h(x.at.slice(6)) + '</div>').join('') + '</div>').join('') + '</div>';
+    '<div class="rwpr"><h1>위험작업신청서</h1><div style="font-size:8pt">에비뉴엘 잠실점 시설팀 · ' + (k.q ? '검색: ' + h(k.q) + ' · ' : '') + '출력 ' + rwToday() + ' · ' + total + '장</div>' +
+    days.map(d => '<h2>' + rwDay(d.day) + ' (' + d.list.length + '장)</h2><div class="g">' + d.list.map(x => '<div class="t"><div class="b"><img src="' + h(x.src) + '" alt=""></div>' + (x.co ? h(x.co) : '(업체 미입력)') + (x.floor ? ' · ' + h(x.floor) : '') + ' ' + h(x.at.slice(6)) + '</div>').join('') + '</div>').join('') + '</div>';
   const im = [...$('print').querySelectorAll('img')];
   Promise.all(im.map(i => i.decode ? i.decode().catch(() => {}) : null)).then(() => setTimeout(() => window.print(), 100));
 }

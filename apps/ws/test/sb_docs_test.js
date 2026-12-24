@@ -634,6 +634,18 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.locator('.csacc.whmo').first().click();
   await p.waitForFunction(() => document.querySelector('.csacc.rwsub') && /2025-10-15/.test(document.querySelector('.csacc.rwsub').innerText));
   ok(await p.locator('.csacc.whmo').first().getAttribute('aria-expanded') === 'true', 'R15c) 월별 아코디언 펼치면 해당 월 일자·사진 표시');
+  const prBoth = await p.evaluate(() => { window.__pr = window.print; window.print = () => {}; $('print').innerHTML = ''; rwPrint(); window.print = window.__pr; return $('print').innerText; });
+  ok(/2025-10-15/.test(prBoth) && /2장/.test(prBoth), 'R16a) 인쇄: 펼쳐진 최근 날짜와 월별 날짜 모두 포함');
+  await p.locator('.csacc.whmo').first().click();
+  await p.waitForFunction(() => document.querySelector('.csacc.whmo').getAttribute('aria-expanded') === 'false');
+  const prOne = await p.evaluate(() => { window.__pr = window.print; window.print = () => {}; $('print').innerHTML = ''; rwPrint(); window.print = window.__pr; return $('print').innerText; });
+  ok(!/2025-10-15/.test(prOne) && /1장/.test(prOne), 'R16b) 인쇄: 접힌 월의 날짜는 인쇄에서 제외');
+  await p.locator('#rwRes > .csacc').first().click();
+  await p.waitForFunction(() => document.querySelector('#rwRes > .csacc').getAttribute('aria-expanded') === 'false');
+  const prNone = await p.evaluate(() => { window.__pr = window.print; let c = 0; window.print = () => { c++; }; $('print').innerHTML = ''; rwPrint(); window.print = window.__pr; return { c, html: $('print').innerHTML }; });
+  ok(prNone.c === 0 && prNone.html === '', 'R16c) 인쇄: 펼쳐진 날짜가 없으면 인쇄하지 않고 안내');
+  await p.locator('#rwRes > .csacc').first().click();
+  await p.locator('.csacc.whmo').first().click();
   await p.screenshot({ path: path.join(__dirname, 'shot_sb_rw.png'), fullPage: true });
 
 
