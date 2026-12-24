@@ -17,7 +17,7 @@ let NOTICES = [
   { id: 2, jobId: 'Q-1', phase: 'completed', bytesBefore: 1200000000, bytesAfter: 120000000, movedCount: 42, detail: '', createdAt: '2026-12-23 16:02', prevCompletedAt: '2026-12-19 16:02' }
 ];
 const ACKED = [];
-let QUOTA_OVER = false, GAS_HITS = 0, MANUAL_HITS = 0, TOK_SEQ = 0;
+let QUOTA_OVER = false, GAS_HITS = 0, MANUAL_HITS = 0, STOP_HITS = 0, TOK_SEQ = 0;
 
 const RPC = {
   ws_login_names() { return { ok: true, items: Object.values(USERS).map(u => ({ id: u.staff_id, name: u.name, part: u.part })) }; },
@@ -76,6 +76,7 @@ const srv = http.createServer((req, res) => {
     const j = o => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };
     if (u.pathname === '/gas' && u.searchParams.get('api') === 'archiveQuota') { GAS_HITS++; return j({ ok: true }); }
     if (u.pathname === '/gas' && u.searchParams.get('api') === 'archiveManual') { MANUAL_HITS++; return j({ ok: true, done: true, n: 5 }); }
+    if (u.pathname === '/gas' && u.searchParams.get('api') === 'archiveStop') { STOP_HITS++; return j({ ok: true, stopped: true }); }
     if (u.pathname.startsWith('/ws/ws-api.js') || u.pathname.startsWith('/ws/config.js')) {
       // fall through to static file with config.js URL rewrite
     }
@@ -201,12 +202,15 @@ const MOCK_WEBAUTHN = () => {
     await mob.waitForTimeout(300);
     ok(GAS_HITS >= 1, '9) 사진·PDF 업로드 시 1.1GB 초과하면 즉시 백업(?api=archiveQuota) 호출');
 
-    // 7. 소장 환경설정 「저장소 백업 · 즉시 백업」 + 드라이브 경로 + 예상 남은 시간 표시 확인
+    // 7. 소장 환경설정 「저장소 백업 · 백업 중단」 + 드라이브 경로 + 예상 남은 시간 + 중단 후 즉시 백업 확인
     await mob.tap('#btnOpenSet');
     await mob.locator('#setBackupCard').waitFor();
     const bkTxt = await mob.locator('#setBackupCard').textContent();
-    ok(bkTxt.includes('1.58 / 1.00 GB') && bkTxt.includes('2026-12-19 16:02') && bkTxt.includes('내 드라이브 › 시설팀 통합업무 › 20_업무지원') && bkTxt.includes('142 / 680건') && bkTxt.includes('약 4분 20초 남음'), '10) 소장 환경설정에 용량·폴더 경로·진행률·예상 남은 시간 표시');
-    await mob.evaluate(() => { const b = document.getElementById('btnSetBackupNow'); if (b) { b.disabled = false; b.click(); } });
+    ok(bkTxt.includes('1.58 / 1.00 GB') && bkTxt.includes('2026-12-19 16:02') && bkTxt.includes('내 드라이브 › 시설팀 통합업무 › 20_업무지원') && bkTxt.includes('142 / 680건') && bkTxt.includes('약 4분 20초 남음') && await mob.locator('#btnSetBackupStop').isVisible(), '10) 소장 환경설정에 용량·폴더 경로·진행률·예상 남은 시간·백업 중단 버튼 표시');
+    await mob.tap('#btnSetBackupStop');
+    await mob.locator('#btnSetBackupNow').waitFor();
+    ok(STOP_HITS >= 1 && await mob.locator('#backupProgressBox').count() === 0, '10-1) 백업 중단 클릭 시 ?api=archiveStop 호출 및 진행 상자 닫힘');
+    await mob.tap('#btnSetBackupNow');
     await mob.waitForTimeout(300);
     ok(MANUAL_HITS >= 1, '11) 소장 즉시 백업 클릭 시 ?api=archiveManual 호출');
 

@@ -52,6 +52,11 @@ function archiveRun_(cont, budgetMs) {
         '&created_at=lt.' + encodeURIComponent(cutoff) + (cursor ? '&id=gt.' + cursor : '') + '&order=id&limit=' + ARC_PAGE).getContentText());
       if (!rows.length) { more = false; break; }
       for (let i = 0; i < rows.length; i++) {
+        if (p.getProperty('ARCQ_STOP') === '1') {
+          p.deleteProperty('ARCQ_ACTIVE'); p.deleteProperty('ARCQ_STOP');
+          archiveProgress_(false, jobId, totalCnt, proc, del, curDate, beforeBytes, bytesNow, '');
+          return { ok: true, stopped: true, n: n, deleted: del };
+        }
         if (Date.now() >= end) break page;
         try { archiveOne_(rows[i]); n++; } catch (e) { fails.push((rows[i].file_name || rows[i].storage_path) + ': ' + e.message); }
         cursor = rows[i].id;
@@ -214,6 +219,24 @@ function archiveNotice_(jobId, phase, beforeBytes, afterBytes, moved, detail) {
   } catch (e) { /* 알림 기록 실패해도 백업은 계속 */ }
 }
 
+function archiveStop_(token) {
+  migrateConf_();
+  let v;
+  try {
+    v = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_boss_verify', { p_token: String(token || '') }).getContentText());
+  } catch (e) {
+    return { ok: false, error: '소장 권한 확인 실패: ' + (e && e.message ? e.message : e) };
+  }
+  if (!v || !v.ok) return { ok: false, error: '소장만 백업을 중단할 수 있습니다.' };
+  const p = PropertiesService.getScriptProperties();
+  p.setProperty('ARCQ_STOP', '1');
+  p.deleteProperty('ARCQ_ACTIVE');
+  ScriptApp.getProjectTriggers().forEach(function (tr) { if (tr.getHandlerFunction() === 'archiveQuotaContinue_') ScriptApp.deleteTrigger(tr); });
+  archiveProgress_(false, p.getProperty('ARCQ_JOB') || '', Number(p.getProperty('ARCQ_TOTAL')) || 0, Number(p.getProperty('ARCQ_PROC')) || 0, Number(p.getProperty('ARCQ_DEL')) || 0, p.getProperty('ARCQ_CUR_DATE') || '', Number(p.getProperty('ARCQ_BEFORE')) || 0, 0, '');
+  log_('소장 백업 중단', '즉시 백업 중단 요청', p.getProperty('ARCQ_JOB') || '', '');
+  return { ok: true, stopped: true };
+}
+
 function archiveManualStart_(token) {
   migrateConf_();
   let v;
@@ -243,6 +266,7 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
         if (m) totalCnt = Number(m[1]) || 0;
       } catch (e) {}
       const jobId = (forceManual ? 'M-' : 'Q-') + Utilities.formatDate(new Date(), TZ, 'yyyyMMddHHmmss');
+      p.deleteProperty('ARCQ_STOP');
       p.setProperties({
         ARCQ_ACTIVE: '1',
         ARCQ_JOB: jobId,
@@ -278,6 +302,11 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
       if (!rows.length) { more = false; break; }
       if (totalCnt < proc + rows.length) totalCnt = proc + rows.length;
       for (let i = 0; i < rows.length; i++) {
+        if (p.getProperty('ARCQ_STOP') === '1') {
+          p.deleteProperty('ARCQ_ACTIVE'); p.deleteProperty('ARCQ_STOP');
+          archiveProgress_(false, jobId, totalCnt, proc, del, curDate, beforeBytes, bytesNow, '');
+          return { ok: true, stopped: true, n: n, deleted: del };
+        }
         if (Date.now() >= end) break page;
         curDate = String(rows[i].created_at || '').slice(0, 10);
         proc++;
@@ -306,6 +335,11 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
       }
     }
     save();
+    if (p.getProperty('ARCQ_STOP') === '1') {
+      p.deleteProperty('ARCQ_ACTIVE'); p.deleteProperty('ARCQ_STOP');
+      archiveProgress_(false, jobId, totalCnt, proc, del, curDate, beforeBytes, bytesNow, '');
+      return { ok: true, stopped: true, n: n, deleted: del };
+    }
     if (more && !targetReached) {
       ScriptApp.newTrigger('archiveQuotaContinue_').timeBased().after(60000).create();
       return { ok: true, done: false, n: n, deleted: del, bytesNow: bytesNow };

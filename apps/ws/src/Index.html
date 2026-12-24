@@ -1753,6 +1753,22 @@ async function openSet() {
     S.set = r; if (S.view === 'set') render();
   } catch (e) {}
 }
+async function stopManualBackup() {
+  if (!isBoss() || !window.WS_API || !S.token) return;
+  if (!confirm('진행 중인 백업을 중단할까요?')) return;
+  setBkStop();
+  const b = $('btnSetBackupStop');
+  if (b) { b.disabled = true; b.textContent = '중단 중…'; }
+  try {
+    const r = await run('archiveStop', S.token);
+    if (r && r.ok === false) return toast(r.error || '백업을 중단하지 못했습니다.');
+    if (S.set && S.set.progress) S.set.progress.running = false;
+    if (S.view === 'set') render();
+    toast('진행 중인 백업을 중단했습니다.');
+  } catch (e) {
+    toast('백업 중단 오류: ' + (e && e.message ? e.message : e));
+  }
+}
 async function runManualBackup() {
   if (!isBoss() || !window.WS_API || !S.token) return;
   if (!confirm('지금 바로 구글드라이브(시설팀 통합업무 › 20_업무지원)로 백업하고 Supabase 저장소 파일을 오래된 순으로 300MB 이하가 될 때까지 삭제할까요?')) return;
@@ -1816,7 +1832,7 @@ function renderSet() {
         (r.summary ? ' · ' + ((Number(r.summary.storageBytes) || 0) / 1073741824).toFixed(2) + ' / 1.00 GB' : '') +
         '</b><small>900MB 초과 시 300MB 이하까지 오래된 순 백업·삭제<br>백업 폴더: ' + h(drivePath) +
         (r.summary && r.summary.lastBackupAt ? '<br>마지막 백업: ' + h(r.summary.lastBackupAt) : '') + '</small></span>' +
-        '<button class="btn sm pri" id="btnSetBackupNow" onclick="runManualBackup()"' + (running ? ' disabled' : '') + '>' + (running ? '백업 중…' : '즉시 백업') + '</button></div>' + progBox + '</div>';
+        '<button class="btn sm ' + (running ? 'warn' : 'pri') + '" id="' + (running ? 'btnSetBackupStop' : 'btnSetBackupNow') + '" onclick="' + (running ? 'stopManualBackup()' : 'runManualBackup()') + '">' + (running ? '백업 중단' : '즉시 백업') + '</button></div>' + progBox + '</div>';
     })() : '') +
     devHtml + '</div>';
 }
