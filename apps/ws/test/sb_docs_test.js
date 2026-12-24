@@ -160,7 +160,18 @@ const RPC = {
   ws_mt_get: a => ({ ok: true, ym: a.p_ym, saved: !!MT[a.p_kind + a.p_ym], stores: JSON.parse(JSON.stringify(MT[a.p_kind + a.p_ym] || [])) }),
   ws_mt_save: a => {
     const d = a.p_d, f = p => p && p.file ? { id: 'f' + p.file.path, src: p.file.url } : p;
-    MT[d.kind + d.ym] = d.stores.map(s => Object.assign({}, s, { sign: f(s.sign), meters: s.meters.map(m => Object.assign({}, m, { photo: f(m.photo) })) }));
+    let cur = JSON.parse(JSON.stringify(MT[d.kind + d.ym] || []));
+    if (Array.isArray(d.removed) && d.removed.length) cur = cur.filter(s => !d.removed.includes(s.k));
+    (d.stores || []).forEach(s => {
+      const one = Object.assign({}, s, { sign: f(s.sign), meters: s.meters.map(m => Object.assign({}, m, { photo: f(m.photo) })) });
+      const idx = cur.findIndex(x => x.k === s.k);
+      if (idx >= 0) cur[idx] = one; else cur.push(one);
+    });
+    if (Array.isArray(d.order)) {
+      const pos = Object.fromEntries(d.order.map((k, i) => [k, i]));
+      cur.sort((x, y) => (pos[x.k] ?? 999999) - (pos[y.k] ?? 999999));
+    }
+    MT[d.kind + d.ym] = cur;
     return RPC.ws_mt_get({ p_kind: d.kind, p_ym: d.ym });
   },
   ws_hj_delete: a => { HJ.splice(HJ.findIndex(x => x.id === a.p_id), 1); return { ok: true }; },
@@ -753,7 +764,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.locator('.mtpad').first().scrollIntoViewIfNeeded();
   const mbx = await p.locator('.mtpad canvas.i').first().boundingBox();
   await p.mouse.move(mbx.x + 20, mbx.y + 40); await p.mouse.down(); await p.mouse.move(mbx.x + 200, mbx.y + 90, { steps: 8 }); await p.mouse.move(mbx.x + 280, mbx.y + 40, { steps: 8 }); await p.mouse.up();
-  ok(await p.evaluate(() => !!S.mt.stores[0].sign) && await p.locator('.mtdel').count() === 1 && await p.evaluate(() => mtCard({ k: 'w01', name: 'a', meters: [], sign: null }, 0).includes('mtdel')), 'M13) 수도: 카드 안 서명칸 · 모든 매장 카드에 매장 삭제 버튼');
+  ok(await p.evaluate(() => !!S.mt.stores[0].sign) && await p.locator('.mtdel').count() === 0 && await p.evaluate(() => !mtCard({ k: 'w01', name: 'a', meters: [], sign: null }, 0).includes('mtdel')), 'M13) 수도: 카드 안 서명칸 · 매장 추가/삭제는 매장 관리로 통합');
   await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => S.mt.saved && !S.mt.dirty);
   const mw = last('ws_mt_save').a.p_d.stores[0];
   ok(UPLOADS.length === wu + 1 && !mw.signer && mw.sign.file && mw.meters.map(m => m.t).join() === '냉수,온수,환수' && mw.meters.every(m => m.photo === null), 'M5) 수도: 서명만 올리고 사진은 안 보냄');
@@ -780,29 +791,37 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(await p.evaluate(() => !S.mt.stores[0].sign && S.mt.dirty), 'M7) 값을 고치면 서명을 다시 받음');
   await p.evaluate(async () => { S.mt.dirty = false; S.mt.stores = null; await mtLoad(S.mt.ym); });   // 저장 안 하고 앱이 꺼진 것처럼 다시 불러옴 (확인 창은 자동 「예」)
   ok(await p.evaluate(() => S.mt.dirty && S.mt.stores[0].meters[0].v === '999' && !S.mt.list), 'M18) 저장 전 입력을 이어서');
-  await p.click('.mts .mtadd'); await p.click('text=+ 매장 추가'); await p.locator('.mtn input').nth(1).fill('남길매장');
-  await p.evaluate(() => { S.mt.kind = 'elec'; render(); });
+  await p.click('.mts .mtadd'); await p.evaluate(() => { S.mt.kind = 'elec'; render(); });
+  await p.click('text=+ 매장 추가'); await p.locator('.mtn input').nth(1).fill('남길매장');
   await p.locator('.mtdel').first().click(); await p.waitForFunction(() => !S.mt.busy && S.mt.stores.length === 1);
   const md = last('ws_mt_save').a.p_d;
   ok(md.removed.length === 1 && md.stores.length === 0 && await p.evaluate(() => S.mt.stores[0].name === '남길매장' && S.mt.dirty && !!(S.mt.kind = 'water')), 'M8) 매장 삭제: 바로 저장 · 다른 매장의 저장 안 한 입력은 그대로');
   await p.evaluate(() => {
     S.mt.stores = [1, 2, 3, 4, 5, 19].map(n => Object.assign(mtStore('water'), { k: 'w' + String(n).padStart(2, '0'), name: n === 1 ? '직원식당' : n === 19 ? '미용실' : '매장' + n }));
     S.mt.stores[0].meters.forEach(m => { m.v = '116873'; }); S.mt.stores[0].sign = { id: 's', src: 'data:image/png;base64,iVBORw0KGgo=' };
-    S.mt.dirty = false; S.mt.list = true; S.mt.q = ''; S.mt.miss = false; render();
+    S.mt.dirty = false; S.mt.list = true; S.mt.mgr = false; S.mt.q = ''; render();
   });
   const allFl = await p.locator('.mtl .n small').allInnerTexts(), pg = await p.evaluate(() => mtPages());
   const flSeps = await p.locator('.mtl tr.mtfl').allInnerTexts();
-  ok(await p.locator('.mtz').count() === 0 && allFl[0] === 'B3F' && allFl[allFl.length - 1] === '3F' && flSeps.join(',') === 'B3F,B1F,1F,3F' && (pg.match(/class="pg"/g) || []).length === 2 && /백 검침 1구역 \(B3F ~ 2F\)/.test(pg) && /116,873/.test(pg), 'M9) 수도: 구역 나눔 없이 모두 표시 · 층별 구분선 · PDF는 구역별 2쪽');
+  ok(await p.locator('.mtz').count() === 0 && await p.locator('button:has-text("미입력")').count() === 0 && allFl[0] === 'B3F' && allFl[allFl.length - 1] === '3F' && flSeps.join(',') === 'B3F,B1F,1F,3F' && (pg.match(/class="pg"/g) || []).length === 2 && /백 검침 1구역 \(B3F ~ 2F\)/.test(pg) && /116,873/.test(pg), 'M9) 수도: 구역 나눔·미입력 버튼 없음 · 층별 구분선 · PDF는 구역별 2쪽');
   await p.fill('#mtq', '미용실');
-  ok(await p.locator('.mtl tr:not(.mtfl)').count() === 2 && /미용실/.test(await p.locator('.mtl').innerText()), 'M19-a) 매장명 검색');
-  await p.fill('#mtq', ''); await p.click('.mtf .btn');
-  ok(await p.locator('.mtl tr:not(.mtfl)').count() === 6 && !/직원식당/.test(await p.locator('.mtl').innerText()), 'M19-b) 미입력·미서명만 보기');
-  await p.click('.mtf .btn');
-  await p.locator('.mtact .btn').nth(1).click();
-  ok(await p.locator('.mtdel-inline').count() === 6, 'M26) 목록 매장 삭제 버튼 → 각 행에 삭제 버튼 표시');
-  await p.locator('.mtact .btn').nth(1).click();
+  ok(await p.locator('.mtl tr:not(.mtfl)').count() === 2 && /미용실/.test(await p.locator('.mtl').innerText()), 'M19) 매장명 검색');
+  await p.fill('#mtq', '');
+  await p.click('button:has-text("매장 관리")');
+  ok(await p.locator('.mtmgr-row').count() === 6 && await p.locator('.mtmgr-grip').count() === 6, 'M26) 매장 관리 화면 열림 · 드래그 손잡이 표시');
+  await p.click('button:has-text("+ 매장 추가")');
+  await p.locator('.mtmgr-row').last().locator('.mtmgr-fl').selectOption('2F');
+  await p.locator('.mtmgr-row').last().locator('.mtmgr-nm').fill('신규매장');
+  await p.locator('.mtmgr-row').last().locator('.mtmgr-chk input').nth(2).uncheck();
+  await p.evaluate(() => mtMgrMove(6, 0));
+  await p.locator('.mtmgr-row').nth(1).locator('.mtmgr-del').click();
+  await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => !S.mt.mgr && !S.mt.busy);
+  const mgSave = last('ws_mt_save').a.p_d;
+  const firstK = await p.evaluate(() => S.mt.stores[0].k);
+  ok(mgSave.order && mgSave.order[0] === firstK && mgSave.removed.length === 1 && await p.evaluate(() => S.mt.stores[0].name === '신규매장' && S.mt.stores[0].floor === '2F' && S.mt.stores[0].meters.map(m => m.t).join() === '냉수,온수'), 'M27) 매장 관리: 층·이름·계량기 종류 편집 · 순서 이동 · 삭제 저장');
+  const lastK = await p.evaluate(() => S.mt.stores[S.mt.stores.length - 1].k);
   await p.locator('.mtl .n button').last().click();
-  const vis = await p.evaluate(() => { const t = document.querySelector('.top').getBoundingClientRect().bottom, c = document.getElementById('mtc-w19').getBoundingClientRect().top; return c >= t - 1; });
+  const vis = await p.evaluate(k => { const t = document.querySelector('.top').getBoundingClientRect().bottom, c = document.getElementById('mtc-' + k).getBoundingClientRect().top; return c >= t - 1; }, lastK);
   ok(vis, 'M22) 매장명 클릭 시 상단 머리줄 아래에 매장명이 가려지지 않고 보임');
   await p.evaluate(() => back());
   ok(await p.evaluate(() => S.view === 'mt' && S.mt.list), 'M23-a) 수도 입력 → 뒤로가기 = 수도 목록');
