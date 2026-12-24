@@ -1006,9 +1006,9 @@ alter default privileges in schema public grant all on sequences to anon, authen
     ok(w1.ok && w1.stores.length === 34 && w1.stores[0].name === '직원식당' && w1.stores[31].name === '키이로' && w1.stores[0].meters.map(m => m.t).join() === '냉수,온수,환수' && by(w1, 'a').meters[0].v === '1234' && by(w1, 'a').sign.src.endsWith('s1.png'), '검침: 수도 첫 달 = 매장 32곳 · 저장 · 서명');
     const w2 = await call('ws_mt_get', [tk, 'water', now]);
     ok(w2.ok && !w2.saved && by(w2, 'a').meters[0].prev === '1234' && by(w2, 'a').meters[0].v === '' && by(w2, 'a').sign === null && by(w2, 'a').meters[0].t === '냉수' && w2.stores.length === 34 && Number(w2.avg3.am) === 1224 && Number(w2.avg3.bm) === 40, '검침: 새 달 = 직전 달 매장 · 전월 = 직전 금월 · 서명 비움 · 직전 3개월 평균 사용량 계산');
-    const w3 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('b', 'B매장', '60')] })]);
-    const w4 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('c', 'C매장', '1')], removed: ['a'] })]);
-    ok(w3.stores.length === 34 && by(w3, 'a').name === 'A매장' && !by(w4, 'a') && by(w4, 'c') && by(w4, 'b').meters[0].v === '60' && w4.stores.length === 34, '검침: 고친 매장만 보내도 합쳐짐 · 지운 매장 빠짐');
+    const w3 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('b', 'B매장', '60', { floor: '2F' })] })]);
+    const w4 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('c', 'C매장', '1', { floor: '6F' })], removed: ['a'], order: ['c', 'b'] })]);
+    ok(w3.stores.length === 34 && by(w3, 'a').name === 'A매장' && by(w3, 'b').floor === '2F' && !by(w4, 'a') && by(w4, 'c') && by(w4, 'c').floor === '6F' && by(w4, 'b').meters[0].v === '60' && w4.stores.length === 34 && w4.stores[0].k === 'c' && w4.stores[1].k === 'b', '검침: 고친 매장만 보내도 합쳐짐 · 층 저장 · 순서 변경 · 지운 매장 빠짐');
     ok(/숫자만/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', 'D', 'abc')] })])) && /매장명/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', ' ', '1')] })])) && (await call('ws_mt_save', [tk, J({ kind: 'water', ym: '2099-01', stores: [] })])).ok === false, '검침: 숫자 아님·매장명 없음·미래 달 거부');
     const e0 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: prevYm, stores: [{ k: 'e', name: 'E', meters: [{ k: 'em', t: '비상', v: '120', photo: null }] }] })]);
     const eNext = await call('ws_mt_get', [tk, 'elec', now]);

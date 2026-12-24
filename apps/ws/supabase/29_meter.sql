@@ -30,7 +30,7 @@ $$;
 create or replace function public.ws_mt_base_(p_kind text, p_ym text)
 returns jsonb language sql stable security definer set search_path = public as $$
   select coalesce((
-    select jsonb_agg(jsonb_build_object('k', s->>'k', 'name', s->>'name', 'signer', '', 'sign', null,
+    select jsonb_agg(jsonb_build_object('k', s->>'k', 'name', s->>'name', 'floor', coalesce(s->>'floor', ''), 'signer', '', 'sign', null,
              'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', m->>'t', 'prev', coalesce(m->>'v', ''), 'v', '', 'p', null) order by j), '[]'::jsonb)
                         from jsonb_array_elements(s->'meters') with ordinality b(m, j))) order by i)
     from (select stores from public.meter_reads where kind = p_kind and ym < p_ym order by ym desc limit 1) r,
@@ -41,7 +41,7 @@ $$;
 -- 화면에 줄 모양: 파일 번호 → {id, src}
 create or replace function public.ws_mt_out_(p_stores jsonb)
 returns jsonb language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('k', s->>'k', 'name', s->>'name', 'signer', coalesce(s->>'signer', ''),
+  select coalesce(jsonb_agg(jsonb_build_object('k', s->>'k', 'name', s->>'name', 'floor', coalesce(s->>'floor', ''), 'signer', coalesce(s->>'signer', ''),
            'sign', case when s->>'sign' is null then null else jsonb_build_object('id', s->>'sign', 'src', public.ws_file_url((s->>'sign')::uuid)) end,
            'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', coalesce(m->>'t', ''), 'prev', coalesce(m->>'prev', ''), 'v', coalesce(m->>'v', ''),
                         'photo', case when m->>'p' is null then null else jsonb_build_object('id', m->>'p', 'src', public.ws_file_url((m->>'p')::uuid)) end) order by j), '[]'::jsonb)
@@ -130,12 +130,20 @@ begin
       elsif ph->>'id' = any(old_ids) then sid := ph->>'id'; end if;
       if sid is not null then who := public.ws_clean(s->>'signer', 20); end if;
     end if;
-    one := jsonb_build_object('k', sk, 'name', nm, 'signer', who, 'sign', sid, 'meters', ms);
+    one := jsonb_build_object('k', sk, 'name', nm, 'floor', public.ws_clean(s->>'floor', 10), 'signer', who, 'sign', sid, 'meters', ms);
     if exists (select 1 from jsonb_array_elements(cur) e where e->>'k' = sk) then
       cur := (select jsonb_agg(case when e->>'k' = sk then one else e end order by o) from jsonb_array_elements(cur) with ordinality u(e, o));
     else cur := cur || jsonb_build_array(one); end if;
     n := n + 1;
   end loop;
+  if jsonb_typeof(p_d->'order') = 'array' then
+    cur := coalesce((
+      select jsonb_agg(e order by coalesce(ord.pos, 999999), u.o)
+        from jsonb_array_elements(cur) with ordinality u(e, o)
+        left join jsonb_array_elements_text(p_d->'order') with ordinality ord(k, pos)
+          on ord.k = e->>'k'
+    ), '[]'::jsonb);
+  end if;
   if jsonb_array_length(cur) > 200 then raise exception '매장은 200곳까지 넣을 수 있습니다.'; end if;
   insert into public.meter_reads (kind, ym, stores, saved_by) values (v_kind, v_ym, cur, me.name)
     on conflict (kind, ym) do update set stores = excluded.stores, saved_by = excluded.saved_by, updated_at = clock_timestamp();
