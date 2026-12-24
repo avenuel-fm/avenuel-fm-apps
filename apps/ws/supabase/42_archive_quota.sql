@@ -24,25 +24,45 @@ alter table public.ws_archive_notices enable row level security;
 revoke all on public.ws_archive_notices from anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- ws-files 버킷의 사진·PDF 총 용량(바이트) 및 1.1GB(1,181,116,006 bytes) 초과 여부
+-- 전체 Storage 총 용량(바이트) 및 900MB(943,718,400 bytes) 초과 / 300MB 목표
 -- ---------------------------------------------------------------------------
+create table if not exists public.ws_archive_progress (
+  id            int primary key default 1,
+  running       boolean not null default false,
+  job_id        text not null default '',
+  started_at    timestamptz,
+  updated_at    timestamptz,
+  total_count   int not null default 0,
+  done_count    int not null default 0,
+  deleted_count int not null default 0,
+  current_date  text not null default '',
+  bytes_before  bigint not null default 0,
+  bytes_now     bigint not null default 0,
+  last_error    text not null default '',
+  drive_path    text not null default '내 드라이브 › 시설팀 통합업무 › 20_업무지원'
+);
+alter table public.ws_archive_progress enable row level security;
+revoke all on public.ws_archive_progress from anon, authenticated;
+
 create or replace function public.ws_storage_quota_status()
 returns jsonb language plpgsql stable security definer set search_path = public, storage as $$
 declare
-  total_bytes bigint := 0;
-  limit_bytes bigint := 1181116006; -- 1.1 * 1024^3
-  is_running  boolean := false;
+  total_bytes  bigint := 0;
+  limit_bytes  bigint := 943718400; -- 900 MB
+  target_bytes bigint := 314572800; -- 300 MB
+  is_running   boolean := false;
 begin
   select coalesce(sum(coalesce((o.metadata->>'size')::bigint, 0)), 0)
     into total_bytes
-    from storage.objects o
-   where o.bucket_id = 'ws-files'
-     and lower(o.name) ~ '\.(jpg|jpeg|png|webp|pdf)$';
+    from storage.objects o;
 
-  select exists (
+  select coalesce((
+    select p.running and p.updated_at > now() - interval '15 minutes'
+      from public.ws_archive_progress p where p.id = 1
+  ), false) or exists (
     select 1 from public.ws_archive_notices s
      where s.phase = 'started'
-       and s.created_at > now() - interval '30 minutes'
+       and s.created_at > now() - interval '15 minutes'
        and not exists (
          select 1 from public.ws_archive_notices e
           where e.job_id = s.job_id and e.phase in ('completed', 'failed')
@@ -53,6 +73,7 @@ begin
     'ok', true,
     'bytes', total_bytes,
     'limit', limit_bytes,
+    'target', target_bytes,
     'over', total_bytes > limit_bytes,
     'running', is_running
   );
@@ -172,17 +193,90 @@ begin
   return jsonb_build_object('ok', true, 'staff_id', me.staff_id, 'name', me.name);
 end $$;
 
+create or replace function public.ws_archive_progress_set(
+  p_running       boolean,
+  p_job_id        text default '',
+  p_total_count   int default 0,
+  p_done_count    int default 0,
+  p_deleted_count int default 0,
+  p_current_date  text default '',
+  p_bytes_before  bigint default 0,
+  p_bytes_now     bigint default 0,
+  p_last_error    text default '',
+  p_drive_path    text default '내 드라이브 › 시설팀 통합업무 › 20_업무지원'
+)
+returns void language plpgsql volatile security definer set search_path = public as $$
+begin
+  insert into public.ws_archive_progress as x (
+    id, running, job_id, started_at, updated_at, total_count, done_count, deleted_count, current_date, bytes_before, bytes_now, last_error, drive_path
+  ) values (
+    1, coalesce(p_running, false), left(coalesce(p_job_id, ''), 64), now(), now(),
+    greatest(0, coalesce(p_total_count, 0)), greatest(0, coalesce(p_done_count, 0)), greatest(0, coalesce(p_deleted_count, 0)),
+    left(coalesce(p_current_date, ''), 32), greatest(0, coalesce(p_bytes_before, 0)), greatest(0, coalesce(p_bytes_now, 0)),
+    left(coalesce(p_last_error, ''), 400), left(coalesce(p_drive_path, ''), 120)
+  )
+  on conflict (id) do update set
+    running = excluded.running,
+    started_at = case when x.job_id <> excluded.job_id or not x.running then now() else coalesce(x.started_at, now()) end,
+    job_id = excluded.job_id,
+    updated_at = now(),
+    total_count = excluded.total_count,
+    done_count = excluded.done_count,
+    deleted_count = excluded.deleted_count,
+    current_date = excluded.current_date,
+    bytes_before = excluded.bytes_before,
+    bytes_now = excluded.bytes_now,
+    last_error = excluded.last_error,
+    drive_path = excluded.drive_path;
+end $$;
+
+create or replace function public.ws_archive_progress_get(p_token text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  me  public.staff := public.ws_boss(p_token);
+  p   public.ws_archive_progress;
+  el  numeric := 0;
+  eta int := null;
+begin
+  select * into p from public.ws_archive_progress where id = 1;
+  if not found then
+    return jsonb_build_object('ok', true, 'running', false, 'drivePath', '내 드라이브 › 시설팀 통합업무 › 20_업무지원');
+  end if;
+  if p.running and p.started_at is not null and p.done_count > 0 and p.total_count > p.done_count then
+    el := greatest(1, extract(epoch from (now() - p.started_at)));
+    eta := round((el / p.done_count) * (p.total_count - p.done_count))::int;
+  end if;
+  return jsonb_build_object(
+    'ok', true,
+    'running', p.running and p.updated_at > now() - interval '15 minutes',
+    'jobId', p.job_id,
+    'totalCount', p.total_count,
+    'doneCount', p.done_count,
+    'deletedCount', p.deleted_count,
+    'currentDate', p.current_date,
+    'bytesBefore', p.bytes_before,
+    'bytesNow', p.bytes_now,
+    'lastError', p.last_error,
+    'drivePath', p.drive_path,
+    'etaSec', eta
+  );
+end $$;
+
 revoke all on function public.ws_storage_quota_status(),
   public.ws_archive_notice_add(text, text, bigint, bigint, int, text),
   public.ws_archive_notices_get(text),
   public.ws_archive_notices_ack(text, bigint[]),
   public.ws_storage_summary(),
-  public.ws_boss_verify(text)
+  public.ws_boss_verify(text),
+  public.ws_archive_progress_set(boolean, text, int, int, int, text, bigint, bigint, text, text),
+  public.ws_archive_progress_get(text)
   from public, anon, authenticated;
 
 grant execute on function public.ws_storage_quota_status() to authenticated, service_role;
 grant execute on function public.ws_archive_notice_add(text, text, bigint, bigint, int, text),
-  public.ws_boss_verify(text) to service_role;
+  public.ws_boss_verify(text),
+  public.ws_archive_progress_set(boolean, text, int, int, int, text, bigint, bigint, text, text) to service_role;
 grant execute on function public.ws_archive_notices_get(text),
-  public.ws_archive_notices_ack(text, bigint[]) to authenticated;
+  public.ws_archive_notices_ack(text, bigint[]),
+  public.ws_archive_progress_get(text) to authenticated;
 grant execute on function public.ws_storage_summary() to anon, authenticated, service_role;

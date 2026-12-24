@@ -311,7 +311,7 @@ async function checkArchiveNotices() {
     const rows = r.items.map(x => {
       const ttl = x.phase === 'started' ? '구글 드라이브 백업 시작' : x.phase === 'completed' ? '구글 드라이브 백업 완료' : '구글 드라이브 백업 확인';
       const msg = x.phase === 'started'
-        ? '사진·PDF 용량(' + fmtGb(x.bytesBefore) + ')이 1.1GB를 넘어 최근 2일 제외 전체 백업을 시작했습니다.'
+        ? '전체 저장소 용량(' + fmtGb(x.bytesBefore) + ')이 900MB를 넘어 300MB 이하가 될 때까지 오래된 순 백업·삭제를 시작했습니다.' + (x.detail ? ' (' + x.detail + ')' : '')
         : '백업 완료: ' + x.movedCount + '건 이동 · 남은 용량 ' + fmtGb(x.bytesAfter) + (x.detail ? ' (' + x.detail + ')' : '');
       const prevTxt = x.phase === 'completed' ? ' · 이전 백업일시: ' + (x.prevCompletedAt || '없음 (첫 백업)') : '';
       return '<div style="padding:var(--sp-2) 0;border-bottom:1px solid var(--line)"><b style="font-size:var(--size-m);color:var(--ink)">' + h(ttl) + '</b><div style="font-size:var(--size-s);color:var(--sub);margin-top:2px">' + h(msg) + '</div>' + (x.createdAt || prevTxt ? '<small style="color:var(--muted)">' + h((x.createdAt || '') + prevTxt) + '</small>' : '') + '</div>';

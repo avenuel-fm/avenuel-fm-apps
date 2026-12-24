@@ -203,7 +203,7 @@ alter default privileges in schema public grant all on tables to anon, authentic
 
   // ── 1순위 6번: 모든 SQL 표와 백업 목록(Archive.gs ARC_TABLES · 10_archive.sql · 34_p1_security_locks.sql) 대조 ──
   const sqlDir = path.join(__dirname, '..', 'supabase');
-  const EXCLUDE_TABLES = new Set(['ws_sessions', 'ws_pin_guard', 'ws_bio_creds', 'ws_bio_challenges', 'ws_archive_notices']);
+  const EXCLUDE_TABLES = new Set(['ws_sessions', 'ws_pin_guard', 'ws_bio_creds', 'ws_bio_challenges', 'ws_archive_notices', 'ws_archive_progress']);
   const allSchemaTables = new Set();
   for (const f of fs.readdirSync(sqlDir).filter(x => /^\d+.*\.sql$/.test(x))) {
     const txt = fs.readFileSync(path.join(sqlDir, f), 'utf8');

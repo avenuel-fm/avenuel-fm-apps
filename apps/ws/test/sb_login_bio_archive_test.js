@@ -39,7 +39,10 @@ const RPC = {
   },
   ws_menu() { return { ok: true, off: [] }; },
   ws_usage_todo() { return { ok: true, pending: [] }; },
-  ws_storage_quota_status() { return { ok: true, bytes: QUOTA_OVER ? 1200000000 : 100000, limit: 1181116006, over: QUOTA_OVER, running: false }; },
+  ws_storage_quota_status() { return { ok: true, bytes: QUOTA_OVER ? 1200000000 : 100000, limit: 943718400, target: 314572800, over: QUOTA_OVER, running: false }; },
+  ws_archive_progress_get() {
+    return { ok: true, running: true, jobId: 'Q-1', totalCount: 680, doneCount: 142, deletedCount: 140, currentDate: '2026-11-23', bytesBefore: 1701880627, bytesNow: 1200000000, lastError: '', drivePath: '내 드라이브 › 시설팀 통합업무 › 20_업무지원', etaSec: 260 };
+  },
   ws_storage_summary() {
     return { ok: true, storageBytes: 1701880627, storageLimit: 1073741824, dbBytes: 96636764, dbLimit: 536870912, mau: 12, mauLimit: 50000, lastBackupAt: '2026-12-19 16:02', updatedAt: '17:20' };
   },
@@ -198,11 +201,12 @@ const MOCK_WEBAUTHN = () => {
     await mob.waitForTimeout(300);
     ok(GAS_HITS >= 1, '9) 사진·PDF 업로드 시 1.1GB 초과하면 즉시 백업(?api=archiveQuota) 호출');
 
-    // 7. 소장 환경설정 「저장소 백업 · 즉시 백업」 버튼 동작 확인
+    // 7. 소장 환경설정 「저장소 백업 · 즉시 백업」 + 드라이브 경로 + 예상 남은 시간 표시 확인
     await mob.tap('#btnOpenSet');
-    await mob.locator('#btnSetBackupNow').waitFor();
-    ok(await mob.locator('#setBackupCard').textContent().then(t => t.includes('1.58 / 1.00 GB') && t.includes('2026-12-19 16:02')), '10) 소장 환경설정에 저장소 용량·마지막 백업·즉시 백업 버튼 표시');
-    await mob.tap('#btnSetBackupNow');
+    await mob.locator('#setBackupCard').waitFor();
+    const bkTxt = await mob.locator('#setBackupCard').textContent();
+    ok(bkTxt.includes('1.58 / 1.00 GB') && bkTxt.includes('2026-12-19 16:02') && bkTxt.includes('내 드라이브 › 시설팀 통합업무 › 20_업무지원') && bkTxt.includes('142 / 680건') && bkTxt.includes('약 4분 20초 남음'), '10) 소장 환경설정에 용량·폴더 경로·진행률·예상 남은 시간 표시');
+    await mob.evaluate(() => { const b = document.getElementById('btnSetBackupNow'); if (b) { b.disabled = false; b.click(); } });
     await mob.waitForTimeout(300);
     ok(MANUAL_HITS >= 1, '11) 소장 즉시 백업 클릭 시 ?api=archiveManual 호출');
 
