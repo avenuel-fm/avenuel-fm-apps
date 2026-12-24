@@ -106,6 +106,105 @@ function archiveOne_(f) {
   try { return archiveDelObj_(f.storage_path); } catch (e) { return false; /* 남은 원본은 아래 버킷 정리가 지움 */ }
 }
 
+const ARC_BATCH = 12;
+let _arcFolderCache = {}, _arcRootShared = false;
+
+function archiveRootShareOnce_() {
+  if (_arcRootShared) return;
+  _arcRootShared = true;
+  try {
+    folderPath_(ARC_ROOT).setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  } catch (e) {}
+}
+
+function archiveFolderCached_(driveFolder) {
+  const key = String(driveFolder || '기타').split('/').filter(String).join('/');
+  if (_arcFolderCache[key]) return _arcFolderCache[key];
+  const f = folderPath_(ARC_ROOT.concat(key ? key.split('/') : ['기타']));
+  _arcFolderCache[key] = f;
+  return f;
+}
+
+/** Supabase Storage 12건 병렬 단건 삭제 (body 없는 공식 DELETE API + UrlFetchApp.fetchAll) */
+function archiveDelBatch_(paths) {
+  const list = (paths || []).filter(Boolean);
+  if (!list.length) return { deleted: 0, fails: [] };
+  const c = migrateConf_();
+  const reqs = list.map(function (p) {
+    const segs = String(p).split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    return {
+      url: c.url + '/storage/v1/object/ws-files/' + segs,
+      method: 'delete',
+      muteHttpExceptions: true,
+      headers: { apikey: c.key, Authorization: 'Bearer ' + c.key }
+    };
+  });
+  const resps = typeof UrlFetchApp.fetchAll === 'function'
+    ? UrlFetchApp.fetchAll(reqs)
+    : reqs.map(function (r) { return UrlFetchApp.fetch(r.url, r); });
+  let deleted = 0;
+  const fails = [];
+  for (let i = 0; i < resps.length; i++) {
+    const code = resps[i].getResponseCode();
+    if ((code >= 200 && code < 300) || code === 404) deleted++;
+    else fails.push(list[i] + ': 삭제 실패 (' + code + ')');
+  }
+  return { deleted: deleted, fails: fails };
+}
+
+/** 12건 병렬 배치 백업: 동시 다운로드 → 캐시된 폴더 저장(상속 공유) → 1회 DB 일괄 갱신 → 동시 삭제 */
+function archiveBatch_(rows) {
+  if (!rows || !rows.length) return { backed: 0, deleted: 0, fails: [], skips: [] };
+  archiveRootShareOnce_();
+  const c = migrateConf_();
+  const getReqs = rows.map(function (r) {
+    const segs = String(r.storage_path || '').split('/').filter(Boolean).map(encodeURIComponent).join('/');
+    return {
+      url: c.url + '/storage/v1/object/ws-files/' + segs,
+      method: 'get',
+      muteHttpExceptions: true,
+      headers: { apikey: c.key, Authorization: 'Bearer ' + c.key }
+    };
+  });
+  const resps = typeof UrlFetchApp.fetchAll === 'function'
+    ? UrlFetchApp.fetchAll(getReqs)
+    : getReqs.map(function (r) { return UrlFetchApp.fetch(r.url, r); });
+
+  const dbItems = [], delPaths = [], fails = [], skips = [];
+  let backed = 0;
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i], res = resps[i], code = res.getResponseCode();
+    if (code === 404 || (code === 400 && /NoSuchKey|Object not found|"statusCode":"404"/i.test(String(res.getContentText())))) {
+      dbItems.push({ id: String(row.id), missing: true });
+      continue;
+    }
+    if (code < 200 || code >= 300) {
+      fails.push((row.file_name || row.storage_path) + ': 다운로드 실패 (' + code + ')');
+      skips.push(row.id);
+      continue;
+    }
+    try {
+      const folder = archiveFolderCached_(row.drive_folder);
+      const name = row.file_name || String(row.storage_path).split('/').pop();
+      const tag = 'ws-file:' + row.id;
+      const id = saveBlob_(folder, res.getBlob(), name, tag);
+      dbItems.push({ id: String(row.id), file_url: driveFileUrl_(row.kind, id), drive_id: id, missing: false });
+      delPaths.push(row.storage_path);
+      backed++;
+    } catch (e) {
+      fails.push((row.file_name || row.storage_path) + ': ' + (e && e.message ? e.message : e));
+      skips.push(row.id);
+    }
+  }
+
+  if (dbItems.length) {
+    sbReq_('post', '/rest/v1/rpc/ws_archive_batch_done', { p_items: dbItems });
+  }
+  const delRes = archiveDelBatch_(delPaths);
+  if (delRes.fails.length) fails.push.apply(fails, delRes.fails);
+  return { backed: backed, deleted: delRes.deleted, fails: fails, skips: skips };
+}
+
 /** 버킷에만 있고 DB(files.storage_path)가 가리키지 않는 파일 지움: 이미 백업된 잔여분·원본 지우기 실패분. 막 올린 것은 남김(2일) */
 function archiveOrphans_(endTime, targetBytes, curBytes) {
   const live = {};
@@ -132,14 +231,14 @@ function archiveOrphans_(endTime, targetBytes, curBytes) {
   dead.sort(function (a, b) { return a.t - b.t; });   // 오래된 날짜순 삭제
   let deleted = 0, more = false, rem = Number(curBytes) || 0;
   const fails = [];
-  for (let i = 0; i < dead.length; i++) {
+  for (let i = 0; i < dead.length; i += ARC_BATCH) {
     if (targetBytes && rem <= targetBytes) break;
     if (endTime && Date.now() >= endTime) { more = true; break; }
-    try {
-      if (archiveDelObj_(dead[i].p)) { deleted++; if (rem > 0) rem = Math.max(0, rem - dead[i].sz); }
-    } catch (e) {
-      fails.push(dead[i].p + ': ' + e.message);
-    }
+    const chunk = dead.slice(i, i + ARC_BATCH);
+    const dr = archiveDelBatch_(chunk.map(function (x) { return x.p; }));
+    deleted += dr.deleted;
+    if (dr.fails.length) fails.push.apply(fails, dr.fails);
+    if (rem > 0) chunk.forEach(function (x) { rem = Math.max(0, rem - x.sz); });
   }
   return { deleted: deleted, more: more, fails: fails, bytesNow: rem };
 }
@@ -301,37 +400,33 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
         skipQ + '&order=created_at.asc,id.asc&limit=' + ARC_PAGE).getContentText());
       if (!rows.length) { more = false; break; }
       if (totalCnt < proc + rows.length) totalCnt = proc + rows.length;
-      for (let i = 0; i < rows.length; i++) {
+      for (let i = 0; i < rows.length; i += ARC_BATCH) {
         if (p.getProperty('ARCQ_STOP') === '1') {
           p.deleteProperty('ARCQ_ACTIVE'); p.deleteProperty('ARCQ_STOP');
           archiveProgress_(false, jobId, totalCnt, proc, del, curDate, beforeBytes, bytesNow, '');
           return { ok: true, stopped: true, n: n, deleted: del };
         }
         if (Date.now() >= end) break page;
-        curDate = String(rows[i].created_at || '').slice(0, 10);
-        proc++;
+        const chunk = rows.slice(i, i + ARC_BATCH);
+        curDate = String(chunk[chunk.length - 1].created_at || '').slice(0, 10);
+        proc += chunk.length;
         try {
-          if (archiveOne_(rows[i])) del++;
-          n++;
+          const br = archiveBatch_(chunk);
+          n += br.backed;
+          del += br.deleted;
+          if (br.fails.length) fails.push.apply(fails, br.fails);
+          if (br.skips.length) skip.push.apply(skip, br.skips);
         } catch (e) {
-          const msg = String(e && e.message ? e.message : e);
-          if (/NoSuchKey|Object not found|"statusCode":"404"/i.test(msg)) {
-            // 이미 수동 삭제되어 버킷에 없는 파일은 대기열에서 정리해 다음 파일로 진행
-            try { sbReq_('patch', '/rest/v1/files?id=eq.' + rows[i].id + '&is_archived=eq.false', { is_archived: true, storage_path: null }); } catch (e2) { skip.push(rows[i].id); }
-          } else {
-            fails.push((rows[i].file_name || rows[i].storage_path) + ': ' + msg);
-            skip.push(rows[i].id);
-          }
+          fails.push('배치 처리 오류: ' + (e && e.message ? e.message : e));
+          chunk.forEach(function (r) { skip.push(r.id); });
         }
-        if (proc % 5 === 0 || i === rows.length - 1) {
-          save();
-          try {
-            const stNow = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_storage_quota_status', {}).getContentText());
-            if (stNow && typeof stNow.bytes === 'number') bytesNow = stNow.bytes;
-          } catch (e) {}
-          archiveProgress_(true, jobId, totalCnt, proc, del, curDate, beforeBytes, bytesNow, fails.length ? fails[fails.length - 1] : '');
-          if (bytesNow <= ARC_TARGET_BYTES) { targetReached = true; more = false; break page; }
-        }
+        save();
+        try {
+          const stNow = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_storage_quota_status', {}).getContentText());
+          if (stNow && typeof stNow.bytes === 'number') bytesNow = stNow.bytes;
+        } catch (e) {}
+        archiveProgress_(true, jobId, totalCnt, proc, del, curDate, beforeBytes, bytesNow, fails.length ? fails[fails.length - 1] : '');
+        if (bytesNow <= ARC_TARGET_BYTES) { targetReached = true; more = false; break page; }
       }
     }
     save();

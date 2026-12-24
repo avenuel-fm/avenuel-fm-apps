@@ -206,7 +206,7 @@ const MOCK_WEBAUTHN = () => {
     await mob.tap('#btnOpenSet');
     await mob.locator('#setBackupCard').waitFor();
     const bkTxt = await mob.locator('#setBackupCard').textContent();
-    ok(bkTxt.includes('1.58 / 1.00 GB') && bkTxt.includes('2026-12-19 16:02') && bkTxt.includes('내 드라이브 › 시설팀 통합업무 › 20_업무지원') && bkTxt.includes('142 / 680건') && bkTxt.includes('약 4분 20초 남음') && await mob.locator('#btnSetBackupStop').isVisible(), '10) 소장 환경설정에 용량·폴더 경로·진행률·예상 남은 시간·백업 중단 버튼 표시');
+    ok(bkTxt.includes('1.58 / 1.00 GB') && bkTxt.includes('2026-12-19 16:02') && bkTxt.includes('내 드라이브 › 시설팀 통합업무 › 20_업무지원') && bkTxt.includes('목표 300MB') && bkTxt.includes('처리 142건') && bkTxt.includes('약 4분 20초 남음') && await mob.locator('#btnSetBackupStop').isVisible(), '10) 소장 환경설정에 용량·폴더 경로·진행률·예상 남은 시간·백업 중단 버튼 표시');
     await mob.tap('#btnSetBackupStop');
     await mob.locator('#btnSetBackupNow').waitFor();
     ok(STOP_HITS >= 1 && await mob.locator('#backupProgressBox').count() === 0, '10-1) 백업 중단 클릭 시 ?api=archiveStop 호출 및 진행 상자 닫힘');

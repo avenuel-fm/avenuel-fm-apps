@@ -233,18 +233,25 @@ end $$;
 create or replace function public.ws_archive_progress_get(p_token text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
-  me  public.staff := public.ws_boss(p_token);
-  p   public.ws_archive_progress;
-  el  numeric := 0;
-  eta int := null;
+  me     public.staff := public.ws_boss(p_token);
+  p      public.ws_archive_progress;
+  el     numeric := 0;
+  freed  bigint := 0;
+  target bigint := 314572800;
+  eta    int := null;
 begin
   select * into p from public.ws_archive_progress where id = 1;
   if not found then
-    return jsonb_build_object('ok', true, 'running', false, 'drivePath', '내 드라이브 › 시설팀 통합업무 › 20_업무지원');
+    return jsonb_build_object('ok', true, 'running', false, 'targetBytes', target, 'drivePath', '내 드라이브 › 시설팀 통합업무 › 20_업무지원');
   end if;
-  if p.running and p.started_at is not null and p.done_count > 0 and p.total_count > p.done_count then
+  if p.running and p.started_at is not null then
     el := greatest(1, extract(epoch from (now() - p.started_at)));
-    eta := round((el / p.done_count) * (p.total_count - p.done_count))::int;
+    freed := greatest(0, p.bytes_before - p.bytes_now);
+    if freed > 0 and p.bytes_now > target then
+      eta := round((el / freed) * (p.bytes_now - target))::int;
+    elsif p.done_count > 0 and p.total_count > p.done_count then
+      eta := round((el / p.done_count) * (p.total_count - p.done_count))::int;
+    end if;
   end if;
   return jsonb_build_object(
     'ok', true,
@@ -256,10 +263,35 @@ begin
     'currentDate', p.cur_date,
     'bytesBefore', p.bytes_before,
     'bytesNow', p.bytes_now,
+    'targetBytes', target,
     'lastError', p.last_error,
     'drivePath', p.drive_path,
     'etaSec', eta
   );
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- 배치 백업 DB 일괄 갱신 (service_role 전용): 12개 묶음을 1회 RPC로 처리
+--   p_items = [{ id, file_url, drive_id, missing }]
+-- ---------------------------------------------------------------------------
+create or replace function public.ws_archive_batch_done(p_items jsonb)
+returns int language plpgsql volatile security definer set search_path = public as $$
+declare
+  n int := 0;
+  c int := 0;
+begin
+  if jsonb_typeof(coalesce(p_items, '[]'::jsonb)) <> 'array' then return 0; end if;
+  update public.files f
+     set file_url = case when coalesce((x->>'missing')::boolean, false) then f.file_url else x->>'file_url' end,
+         drive_id = case when coalesce((x->>'missing')::boolean, false) then f.drive_id else x->>'drive_id' end,
+         is_archived = true,
+         storage_path = null
+    from jsonb_array_elements(p_items) x
+   where f.id::text = x->>'id'
+     and f.is_archived = false;
+  get diagnostics c = row_count;
+  n := c;
+  return n;
 end $$;
 
 revoke all on function public.ws_storage_quota_status(),
@@ -269,13 +301,15 @@ revoke all on function public.ws_storage_quota_status(),
   public.ws_storage_summary(),
   public.ws_boss_verify(text),
   public.ws_archive_progress_set(boolean, text, int, int, int, text, bigint, bigint, text, text),
-  public.ws_archive_progress_get(text)
+  public.ws_archive_progress_get(text),
+  public.ws_archive_batch_done(jsonb)
   from public, anon, authenticated;
 
 grant execute on function public.ws_storage_quota_status() to authenticated, service_role;
 grant execute on function public.ws_archive_notice_add(text, text, bigint, bigint, int, text),
   public.ws_boss_verify(text),
-  public.ws_archive_progress_set(boolean, text, int, int, int, text, bigint, bigint, text, text) to service_role;
+  public.ws_archive_progress_set(boolean, text, int, int, int, text, bigint, bigint, text, text),
+  public.ws_archive_batch_done(jsonb) to service_role;
 grant execute on function public.ws_archive_notices_get(text),
   public.ws_archive_notices_ack(text, bigint[]),
   public.ws_archive_progress_get(text) to authenticated;

@@ -135,14 +135,20 @@ function renderSet() {
     offHtml + bioHtml +
     ((window.WS_API && isBoss()) ? (() => {
       const pr = r.progress, running = !!(pr && pr.running);
-      const pct = running && pr.totalCount > 0 ? Math.min(100, Math.round((pr.doneCount / pr.totalCount) * 100)) : 0;
+      const tgt = (pr && pr.targetBytes) || 314572800;
+      const pct = running
+        ? ((pr.bytesBefore > tgt && pr.bytesNow >= 0)
+            ? Math.min(100, Math.max(0, Math.round(((pr.bytesBefore - pr.bytesNow) / (pr.bytesBefore - tgt)) * 100)))
+            : (pr.totalCount > 0 ? Math.min(100, Math.round((pr.doneCount / pr.totalCount) * 100)) : 0))
+        : 0;
       const etaTxt = running ? (pr.etaSec != null ? fmtEta(pr.etaSec) : '예상 남은 시간 계산 중…') : '';
       const drivePath = (pr && pr.drivePath) || '내 드라이브 › 시설팀 통합업무 › 20_업무지원';
+      const nowGb = running && pr.bytesNow ? (Number(pr.bytesNow) / 1073741824).toFixed(2) + ' GB → 목표 300MB' : (pr ? pr.doneCount + ' / ' + (pr.totalCount || '?') + '건' : '');
       const progBox = running
         ? '<div id="backupProgressBox" style="padding:var(--sp-3) var(--sp-4);border-top:1px solid var(--line)">' +
-          '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:var(--size-s);font-weight:600"><span>백업 진행 중 · ' + pr.doneCount + ' / ' + (pr.totalCount || '?') + '건 (' + pct + '%)</span><span style="color:var(--blue)">' + h(etaTxt) + '</span></div>' +
+          '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:var(--size-s);font-weight:600"><span>백업 진행 중 · ' + h(nowGb) + ' (' + pct + '%)</span><span style="color:var(--blue)">' + h(etaTxt) + '</span></div>' +
           '<div style="height:6px;background:var(--tint);border-radius:var(--radius);margin:6px 0;overflow:hidden"><div style="height:100%;background:var(--blue);width:' + pct + '%"></div></div>' +
-          '<small style="color:var(--muted)">' + (pr.currentDate ? '처리 중: ' + h(pr.currentDate) + ' · ' : '') + 'Supabase 삭제: ' + (pr.deletedCount || 0) + '건</small>' +
+          '<small style="color:var(--muted)">' + (pr.currentDate ? '처리 중: ' + h(pr.currentDate) + ' · ' : '') + '처리 ' + (pr.doneCount || 0) + '건 · Supabase 삭제: ' + (pr.deletedCount || 0) + '건</small>' +
           (pr.lastError ? '<div style="font-size:var(--size-s);color:var(--red);margin-top:4px">오류: ' + h(pr.lastError) + '</div>' : '') +
           '</div>'
         : '';
