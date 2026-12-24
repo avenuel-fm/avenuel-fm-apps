@@ -251,6 +251,7 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
         ARCQ_CUR_DATE: '',
         ARCQ_SKIP: '[]',
         ARCQ_N: '0',
+        ARCQ_PROC: '0',
         ARCQ_DEL: '0',
         ARCQ_FAILS: '[]',
         ARCQ_MANUAL: forceManual ? '1' : '0'
@@ -264,10 +265,10 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
     let curDate = p.getProperty('ARCQ_CUR_DATE') || '';
     const isManual = p.getProperty('ARCQ_MANUAL') === '1';
     const end = Date.now() + (budgetMs == null ? ARC_BUDGET : budgetMs);
-    let skip = JSON.parse(p.getProperty('ARCQ_SKIP') || '[]'), n = Number(p.getProperty('ARCQ_N')) || 0, del = Number(p.getProperty('ARCQ_DEL')) || 0, fails = JSON.parse(p.getProperty('ARCQ_FAILS') || '[]');
+    let skip = JSON.parse(p.getProperty('ARCQ_SKIP') || '[]'), n = Number(p.getProperty('ARCQ_N')) || 0, proc = Number(p.getProperty('ARCQ_PROC')) || n, del = Number(p.getProperty('ARCQ_DEL')) || 0, fails = JSON.parse(p.getProperty('ARCQ_FAILS') || '[]');
     let bytesNow = beforeBytes;
     const save = function () {
-      p.setProperties({ ARCQ_CUR_DATE: curDate, ARCQ_SKIP: JSON.stringify(skip.slice(-200)), ARCQ_N: String(n), ARCQ_DEL: String(del), ARCQ_FAILS: JSON.stringify(fails.slice(-200)) });
+      p.setProperties({ ARCQ_CUR_DATE: curDate, ARCQ_SKIP: JSON.stringify(skip.slice(-200)), ARCQ_N: String(n), ARCQ_PROC: String(proc), ARCQ_DEL: String(del), ARCQ_FAILS: JSON.stringify(fails.slice(-200)) });
     };
     let more = true, targetReached = false;
     page: while (Date.now() < end) {
@@ -275,18 +276,31 @@ function archiveQuotaRun_(cont, budgetMs, forceManual) {
       const rows = JSON.parse(sbReq_('get', '/rest/v1/files?select=id,kind,storage_path,file_name,drive_folder,created_at&is_archived=eq.false&storage_path=not.is.null' +
         skipQ + '&order=created_at.asc,id.asc&limit=' + ARC_PAGE).getContentText());
       if (!rows.length) { more = false; break; }
-      if (totalCnt < n + rows.length) totalCnt = n + rows.length;
+      if (totalCnt < proc + rows.length) totalCnt = proc + rows.length;
       for (let i = 0; i < rows.length; i++) {
         if (Date.now() >= end) break page;
         curDate = String(rows[i].created_at || '').slice(0, 10);
-        try { if (archiveOne_(rows[i])) del++; n++; } catch (e) { fails.push((rows[i].file_name || rows[i].storage_path) + ': ' + e.message); skip.push(rows[i].id); }
-        if (n % 5 === 0 || i === rows.length - 1) {
+        proc++;
+        try {
+          if (archiveOne_(rows[i])) del++;
+          n++;
+        } catch (e) {
+          const msg = String(e && e.message ? e.message : e);
+          if (/NoSuchKey|Object not found|"statusCode":"404"/i.test(msg)) {
+            // 이미 수동 삭제되어 버킷에 없는 파일은 대기열에서 정리해 다음 파일로 진행
+            try { sbReq_('patch', '/rest/v1/files?id=eq.' + rows[i].id + '&is_archived=eq.false', { is_archived: true, storage_path: null }); } catch (e2) { skip.push(rows[i].id); }
+          } else {
+            fails.push((rows[i].file_name || rows[i].storage_path) + ': ' + msg);
+            skip.push(rows[i].id);
+          }
+        }
+        if (proc % 5 === 0 || i === rows.length - 1) {
           save();
           try {
             const stNow = JSON.parse(sbReq_('post', '/rest/v1/rpc/ws_storage_quota_status', {}).getContentText());
             if (stNow && typeof stNow.bytes === 'number') bytesNow = stNow.bytes;
           } catch (e) {}
-          archiveProgress_(true, jobId, totalCnt, n, del, curDate, beforeBytes, bytesNow, fails.length ? fails[fails.length - 1] : '');
+          archiveProgress_(true, jobId, totalCnt, proc, del, curDate, beforeBytes, bytesNow, fails.length ? fails[fails.length - 1] : '');
           if (bytesNow <= ARC_TARGET_BYTES) { targetReached = true; more = false; break page; }
         }
       }
