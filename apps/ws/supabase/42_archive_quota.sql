@@ -35,7 +35,7 @@ create table if not exists public.ws_archive_progress (
   total_count   int not null default 0,
   done_count    int not null default 0,
   deleted_count int not null default 0,
-  current_date  text not null default '',
+  cur_date      text not null default '',
   bytes_before  bigint not null default 0,
   bytes_now     bigint not null default 0,
   last_error    text not null default '',
@@ -208,7 +208,7 @@ create or replace function public.ws_archive_progress_set(
 returns void language plpgsql volatile security definer set search_path = public as $$
 begin
   insert into public.ws_archive_progress as x (
-    id, running, job_id, started_at, updated_at, total_count, done_count, deleted_count, current_date, bytes_before, bytes_now, last_error, drive_path
+    id, running, job_id, started_at, updated_at, total_count, done_count, deleted_count, cur_date, bytes_before, bytes_now, last_error, drive_path
   ) values (
     1, coalesce(p_running, false), left(coalesce(p_job_id, ''), 64), now(), now(),
     greatest(0, coalesce(p_total_count, 0)), greatest(0, coalesce(p_done_count, 0)), greatest(0, coalesce(p_deleted_count, 0)),
@@ -223,7 +223,7 @@ begin
     total_count = excluded.total_count,
     done_count = excluded.done_count,
     deleted_count = excluded.deleted_count,
-    current_date = excluded.current_date,
+    cur_date = excluded.cur_date,
     bytes_before = excluded.bytes_before,
     bytes_now = excluded.bytes_now,
     last_error = excluded.last_error,
@@ -253,7 +253,7 @@ begin
     'totalCount', p.total_count,
     'doneCount', p.done_count,
     'deletedCount', p.deleted_count,
-    'currentDate', p.current_date,
+    'currentDate', p.cur_date,
     'bytesBefore', p.bytes_before,
     'bytesNow', p.bytes_now,
     'lastError', p.last_error,
