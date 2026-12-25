@@ -479,6 +479,13 @@ button.attag{cursor:pointer;-webkit-tap-highlight-color:transparent;box-shadow:n
 .ehtwo{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
 .ehmsg{color:var(--red);font-size:var(--size-s);min-height:18px}
 .ehda{display:flex;gap:var(--sp-2);margin-top:var(--sp-2)}
+.ehxl{margin-top:var(--sp-3);border:1px solid var(--line2);border-radius:var(--radius);background:var(--white)}
+.ehxl summary{cursor:pointer;padding:var(--sp-2) var(--sp-3);font-size:var(--size-m);font-weight:600;min-height:40px;display:flex;align-items:center}
+.ehxlb{max-height:220px;overflow:auto;border-top:1px solid var(--line3)}
+.ehxr{display:flex;align-items:center;gap:var(--sp-2);padding:0 var(--sp-3);min-height:40px;border-bottom:1px solid var(--line3);font-size:var(--size-m);cursor:pointer}
+.ehxr:last-child{border-bottom:0}
+.ehxr small{margin-left:auto;color:var(--sub);font-size:var(--size-s)}
+.ehfx{margin:var(--sp-2) 0 0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--line3);border-radius:var(--radius);background:var(--tint);font-size:var(--size-s);color:var(--sub);line-height:1.6}
 .ehli-chk{display:flex;align-items:center;gap:var(--sp-2);min-height:var(--control-h);padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--radius);background:var(--tint);margin-bottom:var(--sp-2);cursor:pointer}
 .ehli-chk input{width:20px;height:20px;accent-color:var(--navy);flex:none;margin:0}
 .ehli-chk span b{display:block;font-size:var(--size-m);color:var(--navy)}.ehli-chk span small{display:block;font-size:var(--size-s);color:var(--text-sub)}
@@ -4720,19 +4727,42 @@ async function ehXFile(el) {
     wb.SheetNames.filter(n => /^(B[1-3]F?|[1-6]F|POPUP|팝업)$/i.test(n.trim())).forEach(n => {
       sheets[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' }).map(r => r.slice(0, 12).some(x => String(x).trim()) ? r.slice(0, 12).map(x => String(x)) : []);
     });
-    const r = await call('ehImport', sheets, false);
+    S.ehX = sheets; S.ehEx = null; S.ehXL = null;
+    const r = await ehXCheck();
     if (!r.ok) { $('ehXo').innerHTML = '<div class="banner b-red">' + h(r.error) + '</div>'; return; }
-    S.ehX = sheets; const c = r.check;
-    $('ehXo').innerHTML = '<table class="atst"><tr><th>층</th><th>매장</th><th>기기</th></tr>' + c.floors.filter(x => x[1]).map(x => '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td><td>' + x[2] + '</td></tr>').join('') +
+    const c = r.check;
+    $('ehXo').innerHTML = '<div id="ehXsum">' + ehXSumHtml(c) + '</div>' +
+      '<details class="ehxl" open><summary id="ehXls"></summary><div class="ehxlb">' + c.list.map((a, i) => [a, i, S.ehEx.indexOf(a[0] + '|' + a[1]) >= 0]).sort((x, y) => (y[2] ? 1 : 0) - (x[2] ? 1 : 0) || x[1] - y[1]).map(([a, i, on]) => '<label class="ehxr"><input type="checkbox" aria-label="' + h(a[1]) + ' 제외"' + (on ? ' checked' : '') + ' onchange="ehXTog(' + i + ',this.checked)"><span>' + h(a[0]) + ' · ' + h(a[1]) + '</span><small>' + a[2] + '대</small></label>').join('') + '</div></details>' +
+      '<div class="ehda"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button id="ehXb" class="btn big ' + (S.ehRe ? 'warn' : 'pri') + '" style="flex:2" onclick="ehXSave()">' + (S.ehRe ? '모두 바꿔 넣기' : '가져오기') + '</button></div>';
+    ehXLs(c);
+  } catch (e) { $('ehXo').innerHTML = '<div class="banner b-red">' + h(e && e.message ? e.message : e) + '</div>'; }
+}
+/* 엑셀 가져오기 미리보기 — 2026-12 엑셀에서 회색으로 칠한 6F 매장 3곳은 처음부터 「제외」에 체크 (사용자가 풀 수 있음) */
+const EH_GRAY = ['6F|두레', '6F|크리스탈제이드', '6F|M스테이크 하우스'];
+async function ehXCheck() {
+  const r = await call('ehImport', S.ehX, false, false, S.ehEx || EH_GRAY);
+  if (r && r.ok && !S.ehEx) { S.ehXL = r.check.list; S.ehEx = EH_GRAY.filter(k => r.check.list.some(a => a[0] + '|' + a[1] === k)); }
+  return r;
+}
+function ehXLs(c) { const e = $('ehXls'); if (e) e.textContent = '제외할 매장 고르기 · ' + S.ehEx.length + '곳 제외 (기기 ' + c.excluded + '대)'; }
+async function ehXTog(i, on) {
+  const a = S.ehXL[i], k = a[0] + '|' + a[1];
+  S.ehEx = S.ehEx.filter(x => x !== k); if (on) S.ehEx.push(k);
+  const r = await ehXCheck();
+  if (!r.ok) { $('ehXsum').innerHTML = '<div class="banner b-red">' + h(r.error) + '</div>'; return; }
+  $('ehXsum').innerHTML = ehXSumHtml(r.check); ehXLs(r.check);
+}
+function ehXSumHtml(c) {
+  return '<table class="atst"><tr><th>층</th><th>매장</th><th>기기</th></tr>' + c.floors.filter(x => x[1]).map(x => '<tr><td>' + x[0] + '</td><td>' + x[1] + '</td><td>' + x[2] + '</td></tr>').join('') +
       '<tr class="sum"><td>합계</td><td>' + c.stores + '</td><td>' + c.items + '</td></tr></table>' +
       '<p class="ehdp" style="margin-top:var(--sp-2)">· 관리번호 그대로 ' + (c.items - c.renumbered) + '대 (지하 B1F- → B1- ' + c.bfix + '대)<br>· 번호 없음·겹침 → <b>새 번호 ' + c.renumbered + '대</b><br>· 「폐기·매장철수」 표시 <b>' + c.gone + '대</b>는 삭제 상태로 넣음<br>· 승인일자 빈칸 ' + c.noDate + '대</p>' +
-      '<div class="ehda"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button id="ehXb" class="btn big ' + (S.ehRe ? 'warn' : 'pri') + '" style="flex:2" onclick="ehXSave()">' + (S.ehRe ? '모두 바꿔 넣기' : '가져오기') + '</button></div>';
-  } catch (e) { $('ehXo').innerHTML = '<div class="banner b-red">' + h(e && e.message ? e.message : e) + '</div>'; }
+      '<div class="ehfx"><b>엑셀 오타 자동 보정</b><br>· 번호만 있고 기기명이 빈 줄 <b>' + c.blank + '줄</b>은 뺌 · 기기 없는 매장 ' + c.emptyStores + '곳은 뺌<br>· 용량 kW·점 표기 <b>' + c.kw + '곳</b>을 W로 바꿈 · 승인일자 오타 <b>' + c.dateFix + '곳</b> 바로잡음' +
+      (c.fixes.length ? '<br>· 매장명 <b>' + c.fixes.length + '곳</b>을 기기의 사용처 이름으로 바로잡음<br>' + c.fixes.map(x => '&nbsp;&nbsp;' + h(x)).join('<br>') : '') + '</div>';
 }
 async function ehXSave() {
   $('ehXb').disabled = true; $('ehXb').innerHTML = '<span class="spin"></span> 저장 중 (1~2분)';
   const back = () => { $('ehXb').disabled = false; $('ehXb').textContent = S.ehRe ? '모두 바꿔 넣기' : '가져오기'; };
-  try { const r = await call('ehImport', S.ehX, true, S.ehRe); if (!r.ok) { toast(r.error); back(); return; } closeDialog(); S.ehX = null; S.ehSel = {}; toast('매장 ' + r.check.stores + '곳 · 기기 ' + r.check.items + '대 가져옴' + (r.kept != null && S.ehRe ? ' (QR 그대로 ' + r.kept + '대)' : '')); ehSet(r); }
+  try { const r = await call('ehImport', S.ehX, true, S.ehRe, S.ehEx || []); if (!r.ok) { toast(r.error); back(); return; } closeDialog(); S.ehX = null; S.ehSel = {}; toast('매장 ' + r.check.stores + '곳 · 기기 ' + r.check.items + '대 가져옴' + (r.kept != null && S.ehRe ? ' (QR 그대로 ' + r.kept + '대)' : '')); ehSet(r); }
   catch (e) { back(); }
 }
 
