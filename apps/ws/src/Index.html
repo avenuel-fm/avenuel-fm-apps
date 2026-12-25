@@ -195,6 +195,12 @@ body:has(.csbar) #app{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 .ph43 img{max-width:100%;max-height:100%;object-fit:contain}
 .ph2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
 .dsheet .ph2 .ph43{height:min(22vh,180px)}
+.miss-grp{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden}
+.miss-gh{background:var(--tint);padding:var(--sp-2) var(--sp-3);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+.miss-gh b{font-size:var(--size-m)}
+.miss-gh small{font-size:var(--size-s);color:var(--text-sub)}
+.miss-row{padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--line);display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-2)}
+.miss-row:first-of-type{border-top:none}
 .sig{border:1px solid var(--line2);border-radius:var(--radius);min-height:64px;display:flex;align-items:center;justify-content:center;padding:var(--sp-1);background:var(--white)}
 .sig img{max-width:100%;max-height:90px}
 .key{min-height:60px;border-radius:var(--radius);border:1px solid var(--line2);background:var(--white);font-size:var(--size-xl);font-weight:500;cursor:pointer}
@@ -3515,6 +3521,7 @@ function renderHyd() {
     '<div class="mnav"><button class="btn" aria-label="이전 달" ' + (prev ? 'onclick="loadHyd(\'' + prev + '\')"' : 'disabled') + '>‹</button><div><b style="font-size:var(--size-l)">' + ymLabel(st.ym) + '</b><small style="color:var(--muted)">입력 기간 ' + m + '/' + st.window.start + ' ~ ' + m + '/' + st.window.end + '</small></div><button class="btn" aria-label="다음 달" ' + (next ? 'onclick="loadHyd(\'' + next + '\')"' : 'disabled') + '>›</button></div>' +
     periodBanner(st, c, '곳') +
     '<div class="card legend"><span><span class="dot" style="background:var(--green)"></span>점검완료 <b>' + c.ok + '</b></span><span><span class="dot" style="background:var(--orange)"></span>이상 있음 <b>' + c.bad + '</b></span><span><span class="dot" style="background:var(--line)"></span>점검 전 <b>' + c.wait + '</b></span><span><span class="dot" style="background:var(--navy)"></span>미입력 <b>' + c.miss + '</b></span></div>' +
+    missListBtn('eq', st) +
     '<div class="card tree"><div class="tree-root">' + ymLabel(st.ym) + ' · 전체 ' + c.total + '곳 (소화전 ' + nk(st.items, 'hyd') + ' · 소화기 ' + nk(st.items, 'com') + ' · 공기호흡기 ' + nk(st.items, 'air') + ')</div>' +
     (floors || '<div style="padding:var(--sp-3) 0;color:var(--muted);font-size:var(--size-m)">이 달에 등록된 소화전·소화기·공기호흡기가 없습니다. ① QR 관리에서 등록해 주세요.</div>') + '</div>' +
     '<small style="text-align:center;color:var(--muted)">이 화면은 조회만 됩니다. 점검 입력은 소화전·공용부 소화기·공기호흡기에 붙어 있는 QR을 휴대폰으로 찍어서 합니다.</small>' +
@@ -4031,8 +4038,173 @@ function renderStatus() {
     '<div class="mnav"><button class="btn" aria-label="이전 달" ' + (prev ? 'onclick="loadStatus(\'' + prev + '\')"' : 'disabled') + '>‹</button><div><b style="font-size:var(--size-l)">' + ymLabel(st.ym) + '</b><small style="color:var(--muted)">입력 기간 ' + Number(st.ym.slice(5, 7)) + '/' + st.window.start + ' ~ ' + Number(st.ym.slice(5, 7)) + '/' + st.window.end + '</small></div><button class="btn" aria-label="다음 달" ' + (next ? 'onclick="loadStatus(\'' + next + '\')"' : 'disabled') + '>›</button></div>' +
     periodBanner(st, c) +
     '<div class="card legend"><span><span class="dot" style="background:var(--green)"></span>점검완료 <b>' + c.ok + '</b></span><span><span class="dot" style="background:var(--orange)"></span>이상 있음 <b>' + c.bad + '</b></span><span><span class="dot" style="background:var(--line)"></span>점검 전 <b>' + c.wait + '</b></span><span><span class="dot" style="background:var(--navy)"></span>미입력 <b>' + c.miss + '</b></span></div>' +
+    missListBtn('fe', st) +
     '<div class="card tree"><div class="tree-root">' + ymLabel(st.ym) + ' · 전체 ' + c.total + '대</div>' + (floors || '<div style="padding:var(--sp-3) 0;color:var(--muted);font-size:var(--size-m)">이 달에 등록된 소화기가 없습니다.</div>') + '</div>' +
     '<button class="btn" onclick="loadStatus(\'' + st.ym + '\')">새로고침</button></div>';
+}
+/* ── ②·③ 월별 점검 현황 미입력 리스트 보기 + PNG 파일 받기 ── */
+function missData(mode) {
+  const st = mode === 'fe' ? S.st : S.hq;
+  if (!st || !Array.isArray(st.items)) return null;
+  const pend = st.items.filter(i => i.state === 'miss' || i.state === 'wait');
+  const floors = [], byKind = { hyd: 0, com: 0, air: 0 };
+  let storeCount = 0;
+  FLOORS.forEach(fl => {
+    const flItems = pend.filter(i => i.floor === fl);
+    if (!flItems.length) return;
+    const groups = [];
+    if (mode === 'fe') {
+      const stores = [...new Set(flItems.map(i => i.store))];
+      stores.forEach(s => {
+        const list = flItems.filter(i => i.store === s);
+        const pfx = s + '-';
+        groups.push({ group: s, count: list.length, names: list.map(x => x.name.indexOf(pfx) === 0 ? x.name.slice(pfx.length) : x.name), fullNames: list.map(x => x.name) });
+      });
+      storeCount += stores.length;
+    } else {
+      ['hyd', 'com', 'air'].forEach(k => {
+        const list = flItems.filter(i => i.kind === k);
+        if (!list.length) return;
+        byKind[k] += list.length;
+        groups.push({ group: EQ_KIND[k], count: list.length, names: list.map(x => x.name), fullNames: list.map(x => x.name) });
+      });
+    }
+    floors.push({ floor: fl, total: flItems.length, groups });
+  });
+  return { mode, ym: st.ym, total: pend.length, floorCount: floors.length, storeCount, byKind, floors };
+}
+function missListBtn(mode, st) {
+  const pend = (st && st.items ? st.items : []).filter(i => i.state === 'miss' || i.state === 'wait');
+  const u = mode === 'fe' ? '대' : '곳';
+  if (!pend.length) return '<button class="btn" disabled>미입력 없음 (0' + u + ')</button>';
+  const sub = mode === 'fe'
+    ? new Set(pend.map(i => i.floor + '<' + i.store)).size + '개 매장 · ' + pend.length + '대'
+    : new Set(pend.map(i => i.floor)).size + '개 층 · ' + pend.length + '곳';
+  return '<button class="btn pri" onclick="openMissList(\'' + mode + '\')">미입력 리스트 보기 (' + sub + ')</button>';
+}
+function openMissList(mode) {
+  const d = missData(mode);
+  if (!d || !d.total) { toast('미입력 항목이 없습니다'); return; }
+  const u = mode === 'fe' ? '대' : '곳';
+  const sub = mode === 'fe'
+    ? '총 ' + d.floorCount + '개 층 · ' + d.storeCount + '개 매장 · ' + d.total + '대 미입력'
+    : '총 ' + d.total + '곳 (소화전 ' + d.byKind.hyd + ' · 공용부 소화기 ' + d.byKind.com + ' · 공기호흡기 ' + d.byKind.air + ')';
+  const body = d.floors.map(fl =>
+    '<div class="miss-grp"><div class="miss-gh"><b>' + h(fl.floor) + '</b><small>' +
+    (mode === 'fe' ? fl.groups.length + '개 매장 · ' + fl.total + '대' : fl.total + '곳') + '</small></div>' +
+    fl.groups.map(g =>
+      '<div class="miss-row"><div class="fname"><b>' + h(g.group) + '</b><small>' + h(g.fullNames.join(', ')) + '</small></div><span class="chip c-miss">' + g.count + u + '</span></div>'
+    ).join('') + '</div>'
+  ).join('');
+  dialog('<div class="dh"><div class="fname"><b style="font-size:var(--size-l)">' + ymLabel(d.ym) + ' 미입력 리스트</b><small>' + h(sub) + '</small></div><button class="back" onclick="closeDialog()" aria-label="닫기">✕</button></div>' +
+    '<div class="db"><div style="display:flex;flex-direction:column;gap:var(--sp-3);padding-top:var(--sp-3)">' + body + '</div></div>' +
+    '<div class="df"><button class="btn big" style="flex:1" onclick="closeDialog()">닫기</button><button class="btn big pri" style="flex:2" onclick="missListPng(\'' + mode + '\')">PNG 파일 받기</button></div>');
+  document.querySelector('#layer .dialog').classList.add('dsheet');
+}
+function missWrapLines(g, text, maxW) {
+  const words = String(text || '').split(', '), lines = [];
+  let cur = '';
+  const pushCharWrap = s => {
+    let t = '';
+    for (const ch of s) {
+      if (t && g.measureText(t + ch).width > maxW) { lines.push(t); t = ch; } else t += ch;
+    }
+    if (t) lines.push(t);
+  };
+  words.forEach((w, idx) => {
+    const piece = idx < words.length - 1 ? w + ', ' : w;
+    if (!cur) {
+      if (g.measureText(piece).width > maxW) pushCharWrap(piece.trim()); else cur = piece;
+    } else if (g.measureText(cur + piece).width <= maxW) {
+      cur += piece;
+    } else {
+      lines.push(cur.trim());
+      if (g.measureText(piece).width > maxW) { pushCharWrap(piece.trim()); cur = ''; } else cur = piece;
+    }
+  });
+  if (cur.trim()) lines.push(cur.trim());
+  return lines.length ? lines : [''];
+}
+function missDrawPng(d) {
+  const W = 960, PAD = 36, TW = W - PAD * 2, SC = 2;
+  const cols = d.mode === 'fe' ? [92, 220, 86, TW - 398] : [92, 168, 86, TW - 346];
+  const headers = d.mode === 'fe' ? ['층', '매장명', '대수', '미입력 소화기'] : ['층', '종류', '수량', '미입력 장비'];
+  const u = d.mode === 'fe' ? '대' : '곳';
+  const font = '"Noto Sans KR","Malgun Gothic",sans-serif';
+  const tmp = document.createElement('canvas').getContext('2d');
+  const rows = [];
+  d.floors.forEach(fl => fl.groups.forEach(gr => {
+    tmp.font = '600 15px ' + font;
+    const gLines = missWrapLines(tmp, gr.group, cols[1] - 20);
+    tmp.font = '400 14px ' + font;
+    const nLines = missWrapLines(tmp, gr.names.join(', '), cols[3] - 20);
+    const rh = Math.max(40, Math.max(gLines.length, nLines.length) * 21 + 18);
+    rows.push({ floor: fl.floor, gLines, count: gr.count + u, nLines, rh });
+  }));
+  const headH = 82, sumH = 44, thH = 40, footH = 38;
+  const tableH = thH + rows.reduce((s, r) => s + r.rh, 0);
+  const H = PAD + headH + 14 + sumH + 14 + tableH + footH + PAD;
+  const cv = document.createElement('canvas'); cv.width = W * SC; cv.height = H * SC;
+  const g = cv.getContext('2d'); g.scale(SC, SC);
+  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
+  // 상단 제목
+  const nowK = new Date(Date.now() + 9 * 3600000).toISOString().replace('T', ' ').slice(0, 16);
+  const title = ymLabel(d.ym) + (d.mode === 'fe' ? ' 소화기 점검 미입력 리스트' : ' 소화전·소화기·공기호흡기 점검 미입력 리스트');
+  g.fillStyle = '#1E3A5F'; g.font = '700 24px ' + font; g.fillText(title, PAD, PAD + 28);
+  g.fillStyle = '#5F6B7A'; g.font = '400 14px ' + font; g.fillText('에비뉴엘 잠실점 시설팀', PAD, PAD + 56);
+  g.textAlign = 'right'; g.fillText('기준 ' + nowK, W - PAD, PAD + 56); g.textAlign = 'left';
+  g.fillStyle = '#1E3A5F'; g.fillRect(PAD, PAD + headH - 6, TW, 2);
+  // 요약 띠
+  const sumY = PAD + headH + 8;
+  g.fillStyle = '#F1F4F8'; g.fillRect(PAD, sumY, TW, sumH);
+  g.strokeStyle = '#D8DDE5'; g.lineWidth = 1; g.strokeRect(PAD + 0.5, sumY + 0.5, TW - 1, sumH - 1);
+  g.fillStyle = '#5F6B7A'; g.font = '600 15px ' + font; g.fillText('미입력 합계', PAD + 14, sumY + 28);
+  const sumTxt = d.mode === 'fe'
+    ? d.floorCount + '개 층 · ' + d.storeCount + '개 매장 · ' + d.total + '대'
+    : d.floorCount + '개 층 · 총 ' + d.total + '곳 (소화전 ' + d.byKind.hyd + ' · 공용부 소화기 ' + d.byKind.com + ' · 공기호흡기 ' + d.byKind.air + ')';
+  g.fillStyle = '#1E3A5F'; g.font = '700 16px ' + font; g.textAlign = 'right'; g.fillText(sumTxt, W - PAD - 14, sumY + 28); g.textAlign = 'left';
+  // 표 머리줄
+  let y = sumY + sumH + 14;
+  g.fillStyle = '#1E3A5F'; g.fillRect(PAD, y, TW, thH);
+  let x = PAD;
+  g.fillStyle = '#FFFFFF'; g.font = '600 15px ' + font;
+  headers.forEach((hd, i) => {
+    if (i === 0 || i === 2) { g.textAlign = 'center'; g.fillText(hd, x + cols[i] / 2, y + 26); g.textAlign = 'left'; }
+    else g.fillText(hd, x + 12, y + 26);
+    x += cols[i];
+  });
+  y += thH;
+  // 표 본문
+  rows.forEach((r, idx) => {
+    if (idx % 2 === 1) { g.fillStyle = '#F9FAFC'; g.fillRect(PAD, y, TW, r.rh); }
+    g.strokeStyle = '#D8DDE5'; g.lineWidth = 1;
+    let cx = PAD;
+    cols.forEach(cw => { g.strokeRect(cx + 0.5, y + 0.5, cw, r.rh); cx += cw; });
+    g.fillStyle = '#1E3A5F'; g.font = '700 15px ' + font; g.textAlign = 'center';
+    g.fillText(r.floor, PAD + cols[0] / 2, y + 26);
+    g.textAlign = 'left'; g.font = '600 15px ' + font;
+    r.gLines.forEach((ln, k) => g.fillText(ln, PAD + cols[0] + 10, y + 25 + k * 21));
+    g.textAlign = 'center'; g.font = '700 15px ' + font;
+    g.fillText(r.count, PAD + cols[0] + cols[1] + cols[2] / 2, y + 26);
+    g.textAlign = 'left'; g.fillStyle = '#2A3340'; g.font = '400 14px ' + font;
+    r.nLines.forEach((ln, k) => g.fillText(ln, PAD + cols[0] + cols[1] + cols[2] + 10, y + 25 + k * 21));
+    y += r.rh;
+  });
+  g.fillStyle = '#5F6B7A'; g.font = '400 13px ' + font; g.textAlign = 'right';
+  g.fillText('※ 에비뉴엘 잠실점 시설팀 업무지원 앱 출력', W - PAD, y + 28);
+  return cv;
+}
+async function missListPng(mode) {
+  const d = missData(mode);
+  if (!d || !d.total) { toast('미입력 항목이 없습니다'); return; }
+  try { if (document.fonts) await document.fonts.ready; } catch (e) {}
+  const url = missDrawPng(d).toDataURL('image/png');
+  const name = d.ym + (mode === 'fe' ? '_소화기_미입력리스트.png' : '_소화전공기호흡기_미입력리스트.png');
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  dialog('<div style="display:flex;align-items:center;margin-bottom:var(--sp-2)"><div class="fname"><b style="font-size:var(--size-l)">PNG 파일로 저장</b><small>' + h(name) + '</small></div><button class="back" onclick="closeDialog()" aria-label="닫기">✕</button></div>' +
+    '<img class="nwimg" id="missPngImg" src="' + url + '" alt="' + h(ymLabel(d.ym)) + ' 미입력 리스트">' +
+    '<div class="banner b-info" style="margin-top:var(--sp-2)">내려받기가 되지 않으면 위 그림을 <b>길게 눌러 「이미지 저장」</b>을 고르세요.</div>' +
+    '<div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-2)"><button class="btn big" style="flex:1" onclick="openMissList(\'' + mode + '\')">목록으로</button><a class="btn pri big" style="flex:2" href="' + url + '" download="' + h(name) + '">다시 내려받기</a></div>');
 }
 /* ── 매장별 소화기 수량 엑셀 올리기·내려받기 (결정 244) — 시트 이름 = 층, 칸 = NO · 브랜드명 · 소화기 개수.
    올리면 미리보기 뒤 부족한 만큼만 QR 소화기를 새로 등록(feAdd). 많은 것은 지우지 않고 「초과」로만 표시 */
