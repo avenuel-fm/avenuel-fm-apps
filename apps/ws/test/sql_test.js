@@ -693,13 +693,13 @@ alter default privileges in schema public grant all on sequences to anon, authen
   await q("update staff set role = '직원' where staff_id = 'S003'");
   // ══ 메인 메뉴 켜기·끄기 (15_menu.sql, 결정 148) ══
   ok(/소장만/.test(await callErr('ws_admin_set_menu', ['emp', ['map']])) && (await call('ws_menu', ['emp'])).off.length === 0, '메뉴: 끄기는 소장만 · 처음엔 모두 켜짐');
-  ok(JSON.stringify((await call('ws_admin_set_menu', [tk, ['inspect.thermal', 'inspect.x', 'cad']])).off) === '["cad","inspect.thermal"]', '메뉴: 하위·CAD 이름 저장');
+  ok(JSON.stringify((await call('ws_admin_set_menu', [tk, ['inspect.thermal', 'inspect.x', 'cad', 'mat', 'inspect.storecmp']])).off) === '["cad","mat","inspect.thermal","inspect.storecmp"]', '메뉴: 하위·자재현황·매장명비교·CAD 이름 저장');
   ok(JSON.stringify((await call('ws_admin_set_menu', [tk, ['map', 'x', 'map', 'docs']])).off) === '["docs","map"]' && JSON.stringify((await call('ws_menu', ['emp'])).off) === '["docs","map"]', '메뉴: 소장이 끄면 모두에게 (모르는 이름·겹침은 버림)');
-  ok(/사용 중지/.test(await callErr('ws_map_load', ['emp'])) && (await call('ws_map_load', [tk])).ok, '메뉴: 꺼진 지도는 직원에게 서버에서도 막힘 · 소장은 엶');
-  await q("update staff set role = '옵저버' where staff_id = 'S003'"); const mo = await call('ws_map_load', ['emp']);
-  await q("update staff set role = '관리자' where staff_id = 'S003'"); const ma = await call('ws_map_load', ['emp']);
+  ok(/사용 중지/.test(await callErr('ws_map_load', ['emp'])) && /사용 중지/.test(await callErr('ws_map_load', [tk])), '메뉴: 꺼진 지도는 직원·소장 모두에게 서버에서도 막힘');
+  await q("update staff set role = '옵저버' where staff_id = 'S003'"); const mo = await callErr('ws_map_load', ['emp']);
+  await q("update staff set role = '관리자' where staff_id = 'S003'"); const ma = await callErr('ws_map_load', ['emp']);
   await q("update staff set role = '직원' where staff_id = 'S003'");
-  ok(mo.ok && ma.ok, '메뉴: 옵저버·관리자는 꺼진 지도도 엶');
+  ok(/사용 중지/.test(mo) && /사용 중지/.test(ma), '메뉴: 옵저버·관리자도 꺼진 지도는 막힘');
   ok((await call('ws_admin_set_menu', [tk, []])).off.length === 0 && (await call('ws_map_load', ['emp'])).ok && (await one("select value from settings where key = '메인메뉴끄기'")).value === '', '메뉴: 다시 켜면 직원도 엶 (설정 표 「메인메뉴끄기」)');
   ok((await one("select count(*)::int n from map_hist where k = 'lotte_util_lines_1F'")).n === 1 && (await one("select v from map_hist where k = 'lotte_util_lines_1F'")).v === '[]', '기록: 같은 날 같은 칸은 마지막 것만');
   // 업체 바탕 도면
@@ -946,7 +946,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(rkl.ok && rkl.admin && rkl.list.length === 3 && rkl.list[0].id === rka.item.id && rkl.list[2].id === rko.item.id && rkl.floors.length === 11, '위험작업: 목록 (같은 날은 저장한 순서 · 과거 월 포함)');
   ok((await call('ws_rw_list', [tk, '인테리어', '', ''])).list.length === 1 && (await call('ws_rw_list', [tk, '3f', '', ''])).list.length === 1 && (await call('ws_rw_list', [tk, 'zzz', '', ''])).list.length === 0, '위험작업: 업체명·위치 글자로 검색');
   ok((await call('ws_rw_list', ['emp', '', '', ''])).admin === true, '위험작업: 직원도 지우기 버튼 보임 (사용자 11-27)');
-  ok((await call('ws_admin_set_menu', [tk, ['docs.risk']])).ok && /사용 중지/.test(await callErr('ws_rw_list', ['emp', '', '', ''])) && (await call('ws_rw_list', [tk, '', '', ''])).ok, '위험작업: 메뉴를 끄면 직원은 서버에서도 막힘 · 소장은 엶');
+  ok((await call('ws_admin_set_menu', [tk, ['docs.risk']])).ok && /사용 중지/.test(await callErr('ws_rw_list', ['emp', '', '', ''])) && /사용 중지/.test(await callErr('ws_rw_list', [tk, '', '', ''])), '위험작업: 메뉴를 끄면 직원·소장 모두 서버에서도 막힘');
   await call('ws_admin_set_menu', [tk, []]);
   ok((await call('ws_rw_delete', ['emp', rka.item.id])).ok && (await call('ws_rw_list', [tk, '', '', ''])).list.length === 2 && (await call('ws_rw_delete', [tk, rka.item.id])).ok === false && (await call('ws_rw_update', [tk, rka.item.id, '', 'x', '1F'])).ok === false, '위험작업: 직원도 지움 (숨김 처리) · 지운 것을 또 지우거나 수정하면 안내');
 
@@ -990,7 +990,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
     /2~10장/.test((await call('ws_dn_save', [tk, J(Object.assign({}, xbase, { rest: [{ name: 'x', pics: [{ file: XP('a') }] }] }))])).error) &&
     /2~10장/.test((await call('ws_dn_save', [tk, J(Object.assign({}, xbase, { rest: [{ name: 'x', pics: Array.from({ length: 11 }, (_, i) => ({ file: XP('z' + i) })) }] }))])).error), '야간 식당가 점검: 매장명 필수 · 사진 2~10장');
   ok((await call('ws_dn_list', [tk, '인테리어', '', ''])).list.length === 1 && (await call('ws_dn_list', [tk, '3f', '', ''])).list.length === 1 && (await call('ws_dn_list', [tk, '방염', '', ''])).list.length === 1 && (await call('ws_dn_list', [tk, 'zzz', '', ''])).list.length === 0, '야간작업: 층·업체·작업내용 검색');
-  ok((await call('ws_admin_set_menu', [tk, ['docs.work']])).ok && /사용 중지/.test(await callErr('ws_dw_list', ['emp', '', '', ''])) && /사용 중지/.test(await callErr('ws_dn_list', ['emp', '', '', ''])) && (await call('ws_dw_list', [tk, '', '', ''])).ok, '작업내역: 메뉴를 끄면 직원은 서버에서도 막힘 · 소장은 엶');
+  ok((await call('ws_admin_set_menu', [tk, ['docs.work']])).ok && /사용 중지/.test(await callErr('ws_dw_list', ['emp', '', '', ''])) && /사용 중지/.test(await callErr('ws_dn_list', ['emp', '', '', ''])) && /사용 중지/.test(await callErr('ws_dw_list', [tk, '', '', ''])), '작업내역: 메뉴를 끄면 직원·소장 모두 서버에서도 막힘');
   await call('ws_admin_set_menu', [tk, []]);
   ok((await call('ws_dn_delete', [tk, xn.item.id])).ok && (await call('ws_dn_list', [tk, '', '', ''])).list.length === 0 && (await call('ws_dn_delete', [tk, xn.item.id])).ok === false, '야간작업: 지움 (숨김) · 또 지우면 안내');
   // 야간 식당가 점검 탭 (결정 358): 일자 · 사진 1~30장 · 기타사항
@@ -1055,7 +1055,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const hj3 = await call('ws_hj_save', [tk, J({ id: hj.item.id, day: hj.item.day, items: [{ n: 'a', t: 'x' }], signSite: null })]);
   ok(hj3.ok && hj3.item.signSite === null && hj3.item.signFm.id === hj2.item.signFm.id, '하자점검: 서명을 null 로 보내면 지움');
   ok((await call('ws_hj_list', ['emp', '', '', ''])).list.length === 1 && (await call('ws_hj_list', [tk, 'zzz', '', ''])).list.length === 0 && (await call('ws_hj_list', [tk, 'x', '', ''])).list.length === 1, '하자점검: 직원도 목록 봄 · 글자 검색');
-  ok((await call('ws_admin_set_menu', [tk, ['inspect.defect']])).ok && /사용 중지/.test(await callErr('ws_hj_list', ['emp', '', '', ''])) && (await call('ws_hj_list', [tk, '', '', ''])).ok, '하자점검: 메뉴를 끄면 직원은 서버에서도 막힘 · 소장은 엶');
+  ok((await call('ws_admin_set_menu', [tk, ['inspect.defect']])).ok && /사용 중지/.test(await callErr('ws_hj_list', ['emp', '', '', ''])) && /사용 중지/.test(await callErr('ws_hj_list', [tk, '', '', ''])), '하자점검: 메뉴를 끄면 직원·소장 모두 서버에서도 막힘');
   await call('ws_admin_set_menu', [tk, []]);
   ok((await call('ws_hj_delete', [tk, hj.item.id])).ok && (await call('ws_hj_list', [tk, '', '', ''])).list.length === 0 && (await call('ws_hj_delete', [tk, hj.item.id])).ok === false, '하자점검: 지움 (숨김) · 또 지우면 안내');
   // 여러 직원 합치기 (결정 340 · 2순위 10번): 같은 날 + 정확히 같은 매장명만 합침 · 지운 칸 되살아남 방지

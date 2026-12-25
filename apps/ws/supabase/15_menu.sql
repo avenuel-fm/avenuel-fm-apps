@@ -7,20 +7,25 @@
 create or replace function public.ws_menu_off_()
 returns text[] language sql stable security definer set search_path = public as $$
   select coalesce(array(select k from unnest(string_to_array(coalesce(public.ws_setting('메인메뉴끄기'), ''), ',')) k
-                        where k in ('docs', 'inspect', 'spec', 'map', 'cad', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.meter', 'inspect.cs', 'inspect.defect')), '{}'::text[]);
+                        where k in ('docs', 'inspect', 'spec', 'map', 'cad', 'mat', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.storecmp')), '{}'::text[]);
 $$;
 
--- 꺼진 칸도 여는 역할 (사용자 11-19 「소장 포함」)
+-- 꺼진 칸은 소장·관리자·옵저버 포함 모든 인원에게 숨김·차단
 create or replace function public.ws_menu_open_(p_role text)
 returns boolean language sql immutable set search_path = public as $$
-  select coalesce(p_role in ('소장', '관리자', '옵저버'), false);
+  select false;
 $$;
 
--- 서버에서도 막기: 지도·시방서 자료 함수 맨 앞에서 부름 (직원이 화면을 거치지 않고 불러도)
+-- 서버에서도 막기: 지도·시방서 등 자료 함수 맨 앞에서 부름 (상위·하위 메뉴 중 하나라도 꺼지면 차단)
 create or replace function public.ws_menu_guard(p_role text, p_key text)
 returns void language plpgsql stable security definer set search_path = public as $$
+declare
+  off_keys text[] := public.ws_menu_off_();
+  top_key text := split_part(coalesce(p_key, ''), '.', 1);
 begin
-  if p_key = any(public.ws_menu_off_()) and not public.ws_menu_open_(p_role) then raise exception '지금은 사용 중지된 메뉴입니다.'; end if;
+  if (p_key = any(off_keys) or (top_key <> '' and top_key = any(off_keys))) and not public.ws_menu_open_(p_role) then
+    raise exception '지금은 사용 중지된 메뉴입니다.';
+  end if;
 end $$;
 
 -- 메인 화면이 앱을 열 때 같이 받음
@@ -35,8 +40,8 @@ create or replace function public.ws_admin_set_menu(p_token text, p_off text[])
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare me public.staff := public.ws_boss(p_token); v text;
 begin
-  select coalesce(string_agg(k, ',' order by array_position(array['docs', 'inspect', 'spec', 'map', 'cad', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.meter', 'inspect.cs', 'inspect.defect'], k)), '') into v
-    from (select distinct k from unnest(coalesce(p_off, '{}'::text[])) k where k in ('docs', 'inspect', 'spec', 'map', 'cad', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.meter', 'inspect.cs', 'inspect.defect')) x;
+  select coalesce(string_agg(k, ',' order by array_position(array['docs', 'inspect', 'spec', 'map', 'cad', 'mat', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.storecmp'], k)), '') into v
+    from (select distinct k from unnest(coalesce(p_off, '{}'::text[])) k where k in ('docs', 'inspect', 'spec', 'map', 'cad', 'mat', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.storecmp')) x;
   perform public.ws_set_text('메인메뉴끄기', v);
   perform public.ws_log(me.name, '메인 메뉴 끄기', '', coalesce(nullif(v, ''), '모두 켬'));
   return jsonb_build_object('ok', true, 'off', to_jsonb(public.ws_menu_off_()));

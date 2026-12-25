@@ -645,7 +645,7 @@ async function kwSave() {
 /* ── 메인 「오늘 가동시간 미입력」 (결정 194): 기본 종료 시각 뒤부터 오늘, 그 전에는 어제 남은 것. 미가동 = 입력 ── */
 function mainTodo() {
   const t = S.acTodo;
-  if (!t || !t.ok || (!t.hvac && !t.curtain) || (menuOff('docs') && !menuCanOpen())) return '';
+  if (!t || !t.ok || (!t.hvac && !t.curtain) || menuOff('docs') || menuOff('docs.ahu')) return '';
   const b = (k, n) => n ? '<button class="btn" onclick="openUse(\'' + k + '\', \'' + t.day + '\')">' + CL_KIND[k] + ' <b>' + n + '대</b>' + ICON.next + '</button>' : '';
   return '<div class="todo"><div class="todo-h">' + t.when + ' 가동시간 미입력 <small>미가동 체크는 입력한 것으로 셈</small></div><div class="todo-b">' + b('hvac', t.hvac) + b('curtain', t.curtain) + '</div></div>';
 }
