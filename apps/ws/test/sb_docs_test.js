@@ -646,6 +646,10 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(prNone.c === 0 && prNone.html === '', 'R16c) 인쇄: 펼쳐진 날짜가 없으면 인쇄하지 않고 안내');
   await p.locator('#rwRes > .csacc').first().click();
   await p.locator('.csacc.whmo').first().click();
+  const rwBtns = await p.locator('#rwBar button').allInnerTexts();
+  ok(rwBtns.length === 3 && /뒤로/.test(rwBtns[0]) && rwBtns[1].trim() === '저장' && /인쇄 A4/.test(rwBtns[2]), 'R17a) 하단 줄: 뒤로(왼) · 저장 · 인쇄 A4(오른쪽 하단) 순서');
+  const [rwdl] = await Promise.all([p.waitForEvent('download'), p.click('#rwSaveB')]);
+  ok(/위험작업신청서\.pdf$/.test(rwdl.suggestedFilename()), 'R17b) 하단 [저장] 클릭 시 펼쳐진 날짜 PDF 내려받기 ' + rwdl.suggestedFilename());
   await p.screenshot({ path: path.join(__dirname, 'shot_sb_rw.png'), fullPage: true });
 
 

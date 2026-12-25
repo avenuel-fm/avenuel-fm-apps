@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>[시안] 위험작업신청서 하단 버튼 배치 (저장 · 인쇄 A4)</title>
+<style>
+:root{
+  --navy:#1E3A5F;
+  --white:#FFFFFF;
+  --text-sub:#5F6B7A;
+  --line:#D8DDE5;
+  --tint:#F1F4F8;
+  --error:#B42318;
+  --size-s:13px;
+  --size-m:15px;
+  --size-l:18px;
+  --size-xl:24px;
+  --sp-1:4px;
+  --sp-2:8px;
+  --sp-3:12px;
+  --sp-4:16px;
+  --sp-6:24px;
+  --radius:2px;
+  --control-h:40px;
+  --header-h:52px;
+  --font:'Noto Sans KR','Malgun Gothic',system-ui,-apple-system,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--white);color:var(--navy);font-family:var(--font);font-size:var(--size-m);line-height:1.5}
+.page-head{height:var(--header-h);background:var(--navy);color:var(--white);display:flex;align-items:center;justify-content:space-between;padding:0 var(--sp-4)}
+.page-head h1{margin:0;font-size:var(--size-l);font-weight:700}
+.page-head span{font-size:var(--size-s)}
+.container{max-width:1080px;margin:0 auto;padding:var(--sp-6) var(--sp-4)}
+.title-row{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-3);padding-bottom:var(--sp-3);border-bottom:1px solid var(--line);margin-bottom:var(--sp-4)}
+.title-row h2{margin:0;font-size:var(--size-xl);font-weight:700}
+.title-row p{margin:0;font-size:var(--size-s);color:var(--text-sub)}
+
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-6);align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+
+.panel{border:1px solid var(--line);border-radius:var(--radius);background:var(--white)}
+.panel-head{padding:var(--sp-3) var(--sp-4);background:var(--tint);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+.panel-head b{font-size:var(--size-m)}
+.badge{display:inline-block;padding:2px var(--sp-2);border:1px solid var(--navy);border-radius:var(--radius);font-size:var(--size-s);font-weight:600;background:var(--white);color:var(--navy)}
+.badge.solid{background:var(--navy);color:var(--white)}
+
+.phone{max-width:440px;margin:var(--sp-4) auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--white);overflow:hidden}
+.app-bar{height:var(--header-h);background:var(--navy);color:var(--white);padding:0 var(--sp-3);display:flex;align-items:center;justify-content:space-between}
+.app-bar .crumb{font-size:11px;display:block;color:var(--tint)}
+.app-bar .t{font-size:var(--size-l);font-weight:700}
+.app-body{padding:var(--sp-3)}
+
+.sec-line{font-size:var(--size-s);color:var(--text-sub);margin:0 0 var(--sp-2)}
+.acc-box{border:1px solid var(--line);border-radius:var(--radius);margin-bottom:var(--sp-3)}
+.acc-row{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 var(--sp-3);background:var(--tint);border-bottom:1px solid var(--line);font-weight:700}
+.acc-row.closed{background:var(--white);border-bottom:0;font-weight:600}
+.acc-row small{font-weight:400;color:var(--text-sub)}
+.thumbs{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-2);padding:var(--sp-2) var(--sp-3)}
+.thumb{border:1px solid var(--line);border-radius:var(--radius);padding:var(--sp-1);background:var(--white)}
+.thumb-img{aspect-ratio:4/3;background:var(--tint);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--text-sub)}
+.thumb-cap{margin-top:var(--sp-1);font-size:11px;color:var(--text-sub);line-height:1.3}
+
+/* 하단 버튼 줄 */
+.nwbar{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--line);background:var(--white)}
+.btn{height:var(--control-h);padding:0 var(--sp-3);border:1px solid var(--navy);border-radius:var(--radius);background:var(--white);color:var(--navy);font:inherit;font-size:var(--size-m);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-1);cursor:pointer;white-space:nowrap}
+.btn-primary{background:var(--navy);color:var(--white)}
+.btn-wide{flex:1}
+.spacer{flex:1}
+
+.pc-frame{margin:var(--sp-4);border:1px solid var(--line);border-radius:var(--radius);background:var(--white);overflow:hidden}
+.note-box{margin-top:var(--sp-6);border:1px solid var(--line);border-radius:var(--radius);padding:var(--sp-4);background:var(--white)}
+.note-box h3{margin:0 0 var(--sp-2);font-size:var(--size-l)}
+.note-box ul{margin:0;padding-left:var(--sp-4)}
+.note-box li{margin-bottom:var(--sp-2);font-size:var(--size-m)}
+.note-box .sub{color:var(--text-sub);font-size:var(--size-s)}
+.toast{display:none;margin:var(--sp-2) var(--sp-3) 0;padding:var(--sp-2) var(--sp-3);border:1px solid var(--navy);border-radius:var(--radius);background:var(--tint);font-size:var(--size-s);color:var(--navy)}
+.toast.show{display:block}
+</style>
+</head>
+<body>
+<header class="page-head">
+  <h1>[WS] 위험작업신청서 · 하단 버튼 변경 시안</h1>
+  <span>2026-12-25 · 코드 반영 전 확인용</span>
+</header>
+
+<main class="container">
+  <div class="title-row">
+    <h2>하단 버튼 배치 변경 (저장 · 인쇄 A4)</h2>
+    <p>인쇄 버튼을 오른쪽 하단으로 옮기고, 그 왼편에 저장 버튼을 추가합니다.</p>
+  </div>
+
+  <div class="grid">
+    <!-- 기존 화면 -->
+    <section class="panel">
+      <div class="panel-head">
+        <b>현재 화면 (변경 전)</b>
+        <span class="badge">기존</span>
+      </div>
+      <div class="phone">
+        <div class="app-bar">
+          <div><span class="crumb">서류작업 ›</span><span class="t">위험작업신청서</span></div>
+        </div>
+        <div class="app-body">
+          <p class="sec-line">최근 15일 · 이전 월별 · 10장</p>
+          <div class="acc-box">
+            <div class="acc-row"><span>2026-12-24</span><small>2장 ∨</small></div>
+            <div class="thumbs">
+              <div class="thumb"><div class="thumb-img">신청서 1</div><div class="thumb-cap">OO인테리어 · 3F</div></div>
+              <div class="thumb"><div class="thumb-img">신청서 2</div><div class="thumb-cap">XX전기 · 5F</div></div>
+            </div>
+            <div class="acc-row closed"><span>2026-12-23</span><small>8장 ›</small></div>
+          </div>
+        </div>
+        <div class="nwbar">
+          <button type="button" class="btn">‹ 뒤로</button>
+          <button type="button" class="btn btn-wide">인쇄 A4</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 변경 시안 (모바일) -->
+    <section class="panel">
+      <div class="panel-head">
+        <b>변경 시안 (모바일 · 좁은 화면)</b>
+        <span class="badge solid">시안</span>
+      </div>
+      <div class="phone">
+        <div class="app-bar">
+          <div><span class="crumb">서류작업 ›</span><span class="t">위험작업신청서</span></div>
+        </div>
+        <div class="app-body">
+          <p class="sec-line">최근 15일 · 이전 월별 · 10장</p>
+          <div class="acc-box">
+            <div class="acc-row"><span>2026-12-24</span><small>2장 ∨</small></div>
+            <div class="thumbs">
+              <div class="thumb"><div class="thumb-img">신청서 1</div><div class="thumb-cap">OO인테리어 · 3F</div></div>
+              <div class="thumb"><div class="thumb-img">신청서 2</div><div class="thumb-cap">XX전기 · 5F</div></div>
+            </div>
+            <div class="acc-row closed"><span>2026-12-23</span><small>8장 ›</small></div>
+          </div>
+        </div>
+        <div id="demoToast" class="toast"></div>
+        <div class="nwbar">
+          <button type="button" class="btn" onclick="showMsg('이전 화면(서류작업 메뉴)으로 돌아갑니다.')">‹ 뒤로</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-primary" onclick="showMsg('[저장] 버튼을 눌렀습니다. 아래 확인 사항 중 원하시는 동작을 골라 주세요.')">저장</button>
+          <button type="button" class="btn" onclick="showMsg('[인쇄 A4] 펼쳐진 날짜(2026-12-24 · 2장)만 인쇄합니다.')">인쇄 A4</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 변경 시안 (PC 넓은 화면) -->
+  <section class="panel" style="margin-top:var(--sp-6)">
+    <div class="panel-head">
+      <b>변경 시안 (PC · 넓은 화면)</b>
+      <span class="badge solid">시안</span>
+    </div>
+    <div class="pc-frame">
+      <div class="app-body">
+        <div class="acc-box" style="margin-bottom:0">
+          <div class="acc-row closed"><span>2026-12-23</span><small>8장 ›</small></div>
+        </div>
+      </div>
+      <div class="nwbar">
+        <button type="button" class="btn">‹ 뒤로</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-primary" style="min-width:120px">저장</button>
+        <button type="button" class="btn" style="min-width:120px">인쇄 A4</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="note-box">
+    <h3>진행 전 확인 사항 — [저장] 버튼 동작</h3>
+    <ul>
+      <li><b>배치</b>: 왼쪽 끝에 <b>[‹ 뒤로]</b>를 두고, 오른쪽 하단에 <b>[저장]</b>(남색 채움)과 <b>[인쇄 A4]</b>(흰 바탕·남색 테두리)를 나란히 배치합니다.</li>
+      <li><b>[저장] 버튼이 할 일 (선택해 주세요)</b>:
+        <div class="sub" style="margin-top:var(--sp-1)">
+          ① <b>PDF 파일로 저장</b>: 현재 펼쳐진 날짜의 신청서 사진들을 A4 PDF 파일로 바로 내려받기 (예: <code>2026-12-24_위험작업신청서.pdf</code>)<br>
+          ② <b>촬영 사진 저장</b>: 사진을 찍거나 고른 뒤 바로 올리지 않고 모아 두었다가, 하단 <b>[저장]</b> 버튼을 누를 때 서버에 저장 (또는 대기 중인 사진 즉시 전송)
+        </div>
+      </li>
+    </ul>
+  </section>
+</main>
+
+<script>
+function showMsg(t){
+  var el=document.getElementById('demoToast');
+  el.textContent=t;
+  el.classList.add('show');
+}
+</script>
+</body>
+</html>
