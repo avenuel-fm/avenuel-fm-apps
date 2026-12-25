@@ -613,6 +613,38 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   await p.evaluate(() => { S.photo.gauge = 'data:image/jpeg;base64,/9j/'; renderShot('gauge'); update(); });
   ok(await p.locator('#send').isEnabled(), '77) 압력계 사진만 있으면 [저장하기] 켜짐 (상태 사진은 필요 없음)');
 
+  // ══ ②·③ 월별 점검 현황 미입력 리스트 보기 + PNG 파일 받기 ══
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.goto(BASE + 'app.html'); await p.locator('.grid6').waitFor();
+  // ② 매장별 소화기 점검 현황
+  await p.evaluate(() => openStatus()); await p.locator('.tree').waitFor();
+  const feMissBtn = p.locator('button:has-text("미입력 리스트 보기")');
+  ok(await feMissBtn.count() === 1 && /개 매장 · \d+대/.test(await feMissBtn.innerText()), '78) ② 월별 현황: [미입력 리스트 보기 (n개 매장 · m대)] 버튼');
+  await feMissBtn.click(); await p.locator('.miss-grp').first().waitFor();
+  const feDlg = await p.locator('.dialog').innerText();
+  await shot(p, 'miss_fe_list');
+  ok(/미입력 리스트/.test(feDlg) && /1F/.test(feDlg) && /카페/.test(feDlg) && await p.locator('.dialog button:text-is("PNG 파일 받기")').count() === 1, '79) ② 미입력 리스트 창: 층별·매장별 목록 + [PNG 파일 받기]');
+  await p.click('.dialog button:text-is("PNG 파일 받기")'); await p.locator('#missPngImg').waitFor();
+  const fePngSrc = await p.locator('#missPngImg').getAttribute('src');
+  const fePngDl = await p.locator('.dialog a:text-is("다시 내려받기")').getAttribute('download');
+  await shot(p, 'miss_fe_png');
+  ok(fePngSrc && fePngSrc.startsWith('data:image/png;base64,') && fePngSrc.length > 1000 && fePngDl === YM + '_소화기_미입력리스트.png', '80) ② PNG 파일 생성 및 미리보기 (' + fePngDl + ')');
+  await p.click('.dialog button:text-is("목록으로")'); await p.locator('.miss-grp').first().waitFor();
+  await p.click('.dialog button:text-is("닫기")'); await p.locator('.dialog').waitFor({ state: 'detached' });
+  // ③ 층별 소화전/소화기/공기호흡기 점검 현황
+  await p.evaluate(() => openHyd()); await p.locator('.tree').waitFor();
+  const eqMissBtn = p.locator('button:has-text("미입력 리스트 보기")');
+  ok(await eqMissBtn.count() === 1 && /개 층 · \d+곳/.test(await eqMissBtn.innerText()), '81) ③ 층별 현황: [미입력 리스트 보기 (n개 층 · m곳)] 버튼');
+  await eqMissBtn.click(); await p.locator('.miss-grp').first().waitFor();
+  const eqDlg = await p.locator('.dialog').innerText();
+  await shot(p, 'miss_eq_list');
+  ok(/미입력 리스트/.test(eqDlg) && /공기호흡기|소화전|공용부 소화기/.test(eqDlg) && await p.locator('.dialog button:text-is("PNG 파일 받기")').count() === 1, '82) ③ 미입력 리스트 창: 층별·종류별 장비 목록 + [PNG 파일 받기]');
+  await p.click('.dialog button:text-is("PNG 파일 받기")'); await p.locator('#missPngImg').waitFor();
+  const eqPngSrc = await p.locator('#missPngImg').getAttribute('src');
+  const eqPngDl = await p.locator('.dialog a:text-is("다시 내려받기")').getAttribute('download');
+  ok(eqPngSrc && eqPngSrc.startsWith('data:image/png;base64,') && eqPngSrc.length > 1000 && eqPngDl === YM + '_소화전공기호흡기_미입력리스트.png', '83) ③ PNG 파일 생성 및 미리보기 (' + eqPngDl + ')');
+  await p.click('.dialog button[aria-label="닫기"]');
+
   ok(!errs.length, '41) 화면 오류 없음 ' + (errs.length ? JSON.stringify(errs) : ''));
   await b.close(); srv.close();
   console.log(fail ? '\n실패 ' + fail + '개' : '\n소화전·공기호흡기 화면 시험 통과');

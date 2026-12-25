@@ -130,6 +130,7 @@ function ehBody() {
       body += '<div class="ehsum"><span><b>' + h(r.floor) + '</b> 매장 ' + fl.stores + '곳 · 기기 ' + fl.items + '대</span>' +
         '<button class="btn sm" onclick="ehLiDlg()">리튬배터리 집계</button>' +
         (CAN_PRINT ? '<button class="btn sm" onclick="ehExportDlg()">엑셀 내려받기</button><button class="btn sm" onclick="ehImportDlg(' + !r.empty + ')">' + (r.empty ? '엑셀 가져오기' : '엑셀 다시 가져오기') + '</button>' : '') +
+        '<button class="btn sm warn" onclick="ehStoreDelPick()"' + (r.stores.length ? '' : ' disabled') + '>매장 삭제</button>' +
         '<button class="btn sm" onclick="ehStoreDlg()">＋ 매장 추가</button></div>';
       if (!r.stores.length) body += '<div class="banner b-gray">' + (r.empty ? '아직 전열기기가 없습니다. ' + (CAN_PRINT ? '[엑셀 가져오기]로 관리대장을 옮기거나 ' : 'PC에서 관리대장 엑셀을 가져오거나 ') + '[＋ 매장 추가]로 시작하세요.' : '이 층에 매장이 없습니다.') + '</div>';
       else body += ehWide() ? ehPc(r) : r.stores.map(ehCard).join('');
@@ -145,16 +146,16 @@ function ehRowM(i) {
     '<span class="ehw">' + ehW(i.w) + '<small> W</small></span><button class="btn sm ehed" onclick="ehItemDlg(\'' + i.id + '\')" aria-label="' + h(i.no) + ' 편집">✎</button></div>';
 }
 function ehCard(s) {
-  const open = !!S.ehOpen[s.id], all = s.items.length && s.items.every(i => S.ehSel[i.id]);
+  const open = !!S.ehOpen[s.id], all = s.items.length && s.items.every(i => S.ehSel[i.id]), exp = ehExpired(s), per = ehPeriod(s);
   return '<div class="store ehst" id="st_' + s.id + '"><div class="ehsh"><input type="checkbox" aria-label="' + h(s.name) + ' 기기 모두 고르기" ' + (all ? 'checked' : '') + ' onchange="ehPickStore(\'' + s.id + '\')"' + (s.items.length ? '' : ' disabled') + '>' +
-    '<button class="ehsn" onclick="ehTog(\'' + s.id + '\')" aria-expanded="' + open + '"><b>' + h(s.name) + '</b><span class="ehcnt">' + s.items.length + '대</span><span class="ehchev' + (open ? ' up' : '') + '"></span></button>' +
+    '<button class="ehsn" onclick="ehTog(\'' + s.id + '\')" aria-expanded="' + open + '"><b>' + h(s.name) + '</b>' + (exp ? '<span class="ehli-tag">기간만료</span>' : per ? '<span class="ehcnt">~' + h(ehDate(s.pEnd)) + '</span>' : '') + '<span class="ehcnt">' + s.items.length + '대</span><span class="ehchev' + (open ? ' up' : '') + '"></span></button>' +
     '<button class="btn sm ehmore" onclick="ehStoreMenu(\'' + s.id + '\')" aria-label="' + h(s.name) + ' 매장 메뉴">⋯</button></div>' +
-    (open ? s.items.map(ehRowM).join('') + '<div class="ehadd"><button class="btn" onclick="ehItemDlg(\'\',\'' + s.id + '\')">＋ 이 매장에 기기 추가</button></div>' : '') + '</div>';
+    (open ? (per ? '<div style="padding:var(--sp-1) var(--sp-3);font-size:var(--size-s);color:var(--text-sub);border-top:1px solid var(--line3)">사용기한: <b>' + h(per) + '</b>' + (exp ? ' · <span class="ehli-tag">기간만료 · 사용불가</span>' : '') + '</div>' : '') + s.items.map(ehRowM).join('') + '<div class="ehadd"><button class="btn" onclick="ehItemDlg(\'\',\'' + s.id + '\')">＋ 이 매장에 기기 추가</button></div>' : '') + '</div>';
 }
 function ehPc(r) {
-  const s = ehStore(S.ehCur) || r.stores[0], selN = ehSelIds().length, all = s.items.length && s.items.every(i => S.ehSel[i.id]);
-  return '<div class="ehpc"><div class="card ehside">' + r.stores.map(x => '<button class="ehsrow' + (x.id === s.id ? ' on' : '') + '" onclick="S.ehCur=\'' + x.id + '\';render()" title="' + h(x.name) + '"><span>' + h(x.name) + '</span><small>' + x.items.length + '대</small></button>').join('') + '</div>' +
-    '<div class="card ehpanel"><div class="ehph"><div class="fname"><small>' + h(r.floor) + ' · 매장번호 ' + s.no + '</small><b>' + h(s.name) + ' <span class="ehcnt">' + s.items.length + '대</span></b></div>' +
+  const s = ehStore(S.ehCur) || r.stores[0], selN = ehSelIds().length, all = s.items.length && s.items.every(i => S.ehSel[i.id]), exp = ehExpired(s), per = ehPeriod(s);
+  return '<div class="ehpc"><div class="card ehside">' + r.stores.map(x => '<button class="ehsrow' + (x.id === s.id ? ' on' : '') + '" onclick="S.ehCur=\'' + x.id + '\';render()" title="' + h(x.name) + '"><span>' + h(x.name) + (ehExpired(x) ? ' <span class="ehli-tag">만료</span>' : '') + '</span><small>' + x.items.length + '대</small></button>').join('') + '</div>' +
+    '<div class="card ehpanel"><div class="ehph"><div class="fname"><small>' + h(r.floor) + ' · 매장번호 ' + s.no + (per ? ' · 사용기한 ' + h(per) : '') + '</small><b>' + h(s.name) + ' <span class="ehcnt">' + s.items.length + '대</span>' + (exp ? '<span class="ehli-tag">기간만료 · 사용불가</span>' : '') + '</b></div>' +
     '<div class="ehacts"><button class="btn" onclick="ehItemDlg(\'\',\'' + s.id + '\')">＋ 기기 추가</button>' +
     '<button class="btn" onclick="ehListPrint(\'' + s.id + '\')"' + (s.items.length ? '' : ' disabled') + '>리스트 출력</button>' +
     '<button class="btn pri" onclick="ehPrint()"' + (selN ? '' : ' disabled') + '>' + ICON.print + ' 필증 출력 (' + selN + ')</button>' +
@@ -166,43 +167,64 @@ function ehPc(r) {
       : '<div class="banner b-gray">기기가 없습니다. [＋ 기기 추가]로 넣으세요.</div>') + '</div></div>';
 }
 
-/* 매장 추가 · 이름 바꾸기 · 삭제 */
+/* 매장 추가 · 이름/기간 바꾸기 · 삭제 */
+function ehStorePopSync() {
+  const f = $('esF') ? $('esF').value : (S.eh && S.eh.floor);
+  const box = $('esPopBox');
+  if (box) box.style.display = f === 'POPUP' ? '' : 'none';
+}
 function ehStoreDlg(id) {
-  const s = id ? ehStore(id) : null;
-  dialog('<h2 class="ehdh">' + (s ? '매장 이름 바꾸기' : '매장 추가') + '</h2>' +
-    (s ? '<p class="ehdp">' + h(S.eh.floor) + ' · 매장번호 ' + s.no + ' (관리번호는 그대로)</p>' : '<label class="ehf">층<select id="esF" class="inp">' + EH_FLOORS.map(f => '<option' + (f === S.eh.floor ? ' selected' : '') + '>' + f + '</option>').join('') + '</select></label>') +
+  const s = id ? ehStore(id) : null, fl = S.eh.floor, isPop = fl === 'POPUP';
+  const ps = s ? (s.pStart || '') : ehToday(), pe = s ? (s.pEnd || '') : '';
+  dialog('<h2 class="ehdh">' + (s ? (isPop ? 'POPUP 매장 수정' : '매장 이름 바꾸기') : '매장 추가') + '</h2>' +
+    (s ? '<p class="ehdp">' + h(fl) + ' · 매장번호 ' + s.no + ' (관리번호는 그대로)</p>' : '<label class="ehf">층<select id="esF" class="inp" onchange="ehStorePopSync()">' + EH_FLOORS.map(f => '<option' + (f === fl ? ' selected' : '') + '>' + f + '</option>').join('') + '</select></label>') +
     '<label class="ehf">매장명<input id="esN" class="inp" maxlength="30" value="' + h(s ? s.name : '') + '" placeholder="예: 발렌티노"></label>' +
+    '<div id="esPopBox" class="ehpop-box" style="' + (isPop ? '' : 'display:none') + '"><div class="ehpop-t">POPUP 사용기간 (종료일 필수)</div>' +
+    '<div class="ehtwo"><label class="ehf" style="margin:0">시작일<input id="esPS" class="inp" type="date" value="' + h(ps) + '"></label><label class="ehf" style="margin:0">종료일 (사용기한)<input id="esPE" class="inp" type="date" value="' + h(pe) + '"></label></div>' +
+    '<small>종료일이 지나면 필증 QR을 찍을 때 「사용불가」로 표시됩니다.</small></div>' +
     '<small style="color:var(--muted)">' + (s ? '' : '매장번호는 그 층의 다음 번호로 자동으로 붙습니다.') + '</small>' +
     '<div id="esM" role="alert" class="ehmsg"></div>' +
     '<div class="ehda"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button id="esB" class="btn big pri" style="flex:2" onclick="ehStoreSaveGo(\'' + (id || '') + '\')">저장</button></div>');
   setTimeout(() => { const n = $('esN'); if (n) n.focus(); }, 50);
 }
 async function ehStoreSaveGo(id) {
-  const d = { id: id, name: $('esN').value, floor: id ? '' : $('esF').value };
+  const fl = id ? S.eh.floor : $('esF').value;
+  const d = { id: id, name: $('esN').value, floor: id ? '' : fl };
+  if (fl === 'POPUP') { d.pStart = $('esPS') ? $('esPS').value : ''; d.pEnd = $('esPE') ? $('esPE').value : ''; }
   $('esB').disabled = true;
   try {
     const r = await call('ehStoreSave', d);
     if (!r.ok) { $('esM').textContent = r.error; $('esB').disabled = false; return; }
     closeDialog(); const s = r.stores.find(x => x.name === d.name.trim().replace(/\s+/g, ' '));
     if (s) { S.ehCur = s.id; S.ehOpen[s.id] = true; }
-    ehSet(r); toast(id ? '매장 이름을 바꿨습니다' : '「' + d.name.trim() + '」 매장 추가');
+    ehSet(r); toast(id ? '매장 정보를 저장했습니다' : '「' + d.name.trim() + '」 매장 추가');
   } catch (e) { $('esB').disabled = false; }
 }
 function ehStoreMenu(id) {
-  const s = ehStore(id);
-  dialog('<h2 class="ehdh">' + h(s.name) + '</h2><p class="ehdp">' + h(S.eh.floor) + ' · 매장번호 ' + s.no + ' · 기기 ' + s.items.length + '대</p>' +
-    '<div class="list"><button class="btn big" onclick="ehStoreDlg(\'' + id + '\')">매장 이름 바꾸기</button>' +
+  const s = ehStore(id), per = ehPeriod(s);
+  dialog('<h2 class="ehdh">' + h(s.name) + '</h2><p class="ehdp">' + h(S.eh.floor) + ' · 매장번호 ' + s.no + ' · 기기 ' + s.items.length + '대' + (per ? '<br>사용기한: ' + h(per) : '') + '</p>' +
+    '<div class="list"><button class="btn big" onclick="ehStoreDlg(\'' + id + '\')">' + (S.eh.floor === 'POPUP' ? '매장 이름 · 기간 수정' : '매장 이름 바꾸기') + '</button>' +
     '<button class="btn big warn" onclick="ehStoreDelDlg(\'' + id + '\')">매장 삭제</button>' +
     '<button class="btn big" onclick="closeDialog()">닫기</button></div>');
 }
+function ehStoreDelPick() {
+  const list = (S.eh && S.eh.stores) || [];
+  if (!list.length) return toast('이 층에 삭제할 매장이 없습니다.');
+  const curId = list.some(s => s.id === S.ehCur) ? S.ehCur : list[0].id;
+  dialog('<h2 class="ehdh">매장 삭제</h2><p class="ehdp">' + h(S.eh.floor) + '에서 삭제할 매장을 골라 주세요.</p>' +
+    '<label class="ehf">매장 선택<select id="esDel" class="inp">' +
+    list.map(s => '<option value="' + h(s.id) + '"' + (s.id === curId ? ' selected' : '') + '>' + h(s.name) + ' (기기 ' + s.items.length + '대)</option>').join('') +
+    '</select></label>' +
+    '<div class="ehda"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button id="sdpB" class="btn big warn" style="flex:2" onclick="ehStoreDelDlg($(\'esDel\').value)">매장 삭제</button></div>');
+}
 function ehStoreDelDlg(id) {
-  const s = ehStore(id);
+  const s = ehStore(id); if (!s) return;
   dialog('<h2 class="ehdh">「' + h(s.name) + '」 매장 삭제</h2><p class="ehdp">이 매장과 <b>기기 ' + s.items.length + '대의 필증</b>이 목록에서 빠집니다. 붙어 있는 필증 QR을 찍으면 「삭제된 필증」으로 나옵니다. 시트 기록은 남습니다.</p>' +
     '<div class="ehda"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button id="sdB" class="btn big warn" style="flex:2" onclick="ehStoreDelGo(\'' + id + '\')">매장 삭제</button></div>');
 }
 async function ehStoreDelGo(id) {
   $('sdB').disabled = true;
-  try { const r = await call('ehStoreDelete', id); closeDialog(); if (!r.ok) return toast(r.error); toast('매장 삭제 · 기기 ' + r.count + '대'); ehSet(r); } catch (e) { $('sdB').disabled = false; }
+  try { const r = await call('ehStoreDelete', id); closeDialog(); if (!r.ok) return toast(r.error); S.ehSel = {}; toast('매장 삭제 · 기기 ' + r.count + '대'); ehSet(r); } catch (e) { $('sdB').disabled = false; }
 }
 
 /* 기기 추가 · 편집 (관리번호 자동) */
@@ -249,11 +271,13 @@ function ehUrl(token) { return ((S.eh && S.eh.execUrl) || EXEC_URL) + '?eh=' + t
 function ehLabel(i) {
   const q = qrImage(i.token, 16.6, ehUrl(i.token), 'L');
   const v = (t, mm, max, wide) => '<div class="v' + (wide ? ' wd' : '') + '" style="font-size:' + ehFit(t, mm, max) + 'pt">' + h(t) + '</div>';
-  return '<div class="ehl' + (i.li ? ' ehli' : '') + '"><div class="ehlh"><img class="ehlogo" src="' + EH_LOGO + '" alt=""><div class="ehlt"><b>전열기기 신고필증</b><span>롯데백화점 에비뉴엘 월드타워점</span></div></div>' +
+  const pe = i.store && i.store.pEnd ? ehDate(i.store.pEnd) : '';
+  const bar = i.li && pe ? '리튬배터리 · 기한 ~' + pe : pe ? '사용기한 ~' + pe + ' (기간 후 사용불가)' : i.li ? '리튬배터리 사용' : '';
+  return '<div class="ehl' + (bar ? ' ehli' : '') + '"><div class="ehlh"><img class="ehlogo" src="' + EH_LOGO + '" alt=""><div class="ehlt"><b>전열기기 신고필증</b><span>롯데백화점 에비뉴엘 월드타워점</span></div></div>' +
     '<div class="ehg"><div class="k">관리번호</div>' + v(i.no, 32, 9, 1) + '<div class="k">사용장소</div>' + v(i.store.name, 32, 7.6, 1) + '<div class="k">책임자</div>' + v(i.m1, 32, 7.6, 1) +
     '<div class="k">승인일자</div>' + v(ehDate(i.date), 15.4, 7.6) + '<div class="q"><img src="' + q.src + '" style="width:' + q.mm + 'mm;height:' + q.mm + 'mm" alt=""></div>' +
     '<div class="k">용량(W)</div>' + v(ehW(i.w) + ' W', 15.4, 7.6) + '<div class="k">승인</div>' + v('시설소장', 15.4, 7.6) + '</div>' +
-    (i.li ? '<div class="ehlibar">리튬배터리 사용</div>' : '') + '</div>';
+    (bar ? '<div class="ehlibar">' + h(bar) + '</div>' : '') + '</div>';
 }
 function ehPrint() {
   if (typeof QRCode === 'undefined') return toast('QR 도구를 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.');
@@ -272,14 +296,17 @@ function ehDoPrint(one) {
   const ids = one ? S.ehPv.slice(0, 1) : S.ehPv;
   $('print').innerHTML = '<style>@page{size:50mm 50mm;margin:0}</style>' + ids.map(ehItem).filter(Boolean).map(ehLabel).join('');
   closeDialog();
-  setTimeout(() => window.print(), 300);
-  if (!one) call('ehPrinted', ids, S.eh.floor).then(r => { if (r && r.ok) ehSet(r); }).catch(() => {});
+  setTimeout(() => {
+    window.print();
+    if (!one) { S.ehSel = {}; render(); }
+  }, 300);
+  if (!one) call('ehPrinted', ids, S.eh.floor).then(r => { S.ehSel = {}; if (r && r.ok) ehSet(r); else render(); }).catch(() => { S.ehSel = {}; render(); });
 }
 
 /* 엑셀 「전열기 관리대장」 가져오기 (처음 한 번, PC) */
 function ehImportDlg(re) {
   S.ehX = null; S.ehRe = !!re;
-  dialog('<h2 class="ehdh">' + (re ? '엑셀 다시 가져오기' : '엑셀 가져오기 (처음 한 번)') + '</h2><p class="ehdp">「전열기 관리대장.xlsx」를 고르면 층 시트(B3F~6F·팝업)의 매장·기기를 읽습니다. 파일은 올리지 않고 읽은 내용만 저장합니다.</p>' +
+  dialog('<h2 class="ehdh">' + (re ? '엑셀 다시 가져오기' : '엑셀 가져오기 (처음 한 번)') + '</h2><p class="ehdp">「전열기 관리대장.xlsx」를 고르면 층 시트(B3F~6F·POPUP)의 매장·기기를 읽습니다. 파일은 올리지 않고 읽은 내용만 저장합니다.</p>' +
     (re ? '<div class="banner b-red" style="margin-bottom:var(--sp-2)">지금 들어 있는 매장·기기를 <b>모두 지우고</b> 새 엑셀 내용으로 바꿉니다. 앱에서 따로 추가·수정한 것도 엑셀에 없으면 사라집니다. 관리번호가 같은 기기는 QR이 그대로라 붙은 필증은 계속 씁니다.</div>' : '') +
     '<label class="btn" style="width:100%;min-height:64px;border-style:dashed;color:var(--blue);position:relative">' + ICON.clip + ' 엑셀 파일(.xlsx) 고르기<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onchange="ehXFile(this)" style="position:absolute;width:1px;height:1px;opacity:0"></label>' +
     '<div id="ehXo" style="margin-top:var(--sp-3)"></div>');
@@ -290,7 +317,7 @@ async function ehXFile(el) {
   try {
     await loadXlsx();
     const wb = XLSX.read(await f.arrayBuffer(), { type: 'array' }), sheets = {};
-    wb.SheetNames.filter(n => /^(B[1-3]F?|[1-6]F|팝업)$/.test(n.trim())).forEach(n => {
+    wb.SheetNames.filter(n => /^(B[1-3]F?|[1-6]F|POPUP|팝업)$/i.test(n.trim())).forEach(n => {
       sheets[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: false, defval: '' }).map(r => r.slice(0, 12).some(x => String(x).trim()) ? r.slice(0, 12).map(x => String(x)) : []);
     });
     const r = await call('ehImport', sheets, false);
@@ -315,7 +342,7 @@ function ehListHtml(floor, s) {
   const liN = s.items.filter(i => i.li).length;
   return '<div class="ehlp"><div class="ehlp-h"><div><h2>매장 전열기기 관리 리스트</h2><small>롯데백화점 에비뉴엘 월드타워점 시설팀</small></div><small>출력일: ' + h(ehDate(ehToday())) + '</small></div>' +
     '<div class="ehlp-m"><div><small>층 / 매장명</small><b>' + h(floor) + ' · ' + h(s.name) + ' (' + h(floor) + '-' + s.no + ')</b></div>' +
-    '<div><small>등록 기기</small><b>총 ' + s.items.length + '대</b></div>' +
+    '<div><small>등록 기기</small><b>총 ' + s.items.length + '대' + (s.pEnd ? ' · ~' + h(ehDate(s.pEnd)) : '') + '</b></div>' +
     '<div><small>총 용량</small><b>' + ehW(totW) + ' W (' + (totW / 1000).toFixed(1) + ' kW)</b></div>' +
     '<div><small>화재 주의</small><b>' + (liN ? '리튬배터리 ' + liN + '대 사용' : '해당 없음') + '</b></div></div>' +
     '<table><thead><tr><th>No</th><th>관리번호</th><th>기기명</th><th>용량(W)</th><th>제조사</th><th>책임자(정/부)</th><th>승인일자</th><th>비고</th></tr></thead><tbody>' +
@@ -333,7 +360,10 @@ function ehDoListPrint() {
   if (!S.ehLp) return;
   $('print').innerHTML = '<style>@page{size:A4 portrait;margin:12mm}</style>' + ehListHtml(S.ehLp.floor, S.ehLp.store);
   closeDialog();
-  setTimeout(() => window.print(), 300);
+  setTimeout(() => {
+    window.print();
+    if (ehSelIds().length) { S.ehSel = {}; render(); }
+  }, 300);
 }
 
 /* 매장명 비교 규칙: 같은 층에서 띄어쓰기·영문 대소문자 무시하고 비교(표기 차이는 따로 표시) */
@@ -420,7 +450,7 @@ function ehRenderLiDlg() {
 function ehExportDlg() {
   const fl = S.eh ? S.eh.floor : '1F';
   dialog('<h2 class="ehdh">엑셀 내려받기 (.xlsx)</h2><p class="ehdp">삭제된 기기는 빼고, 현재 사용 중인 기기만 엑셀 파일로 저장합니다.</p>' +
-    '<label class="ehopt"><input type="radio" name="ehex" value="all" checked><span><b>전체 층 관리대장 (추천)</b><small>요약 시트 + 층별 시트(B3~6F·팝업) 전체 저장</small></span></label>' +
+    '<label class="ehopt"><input type="radio" name="ehex" value="all" checked><span><b>전체 층 관리대장 (추천)</b><small>요약 시트 + 층별 시트(B3~6F·POPUP) 전체 저장</small></span></label>' +
     '<label class="ehopt"><input type="radio" name="ehex" value="floor"><span><b>현재 보고 있는 층만 (' + h(fl) + ')</b><small>' + h(fl) + ' 매장·기기만 빠르게 저장</small></span></label>' +
     '<label class="ehopt"><input type="radio" name="ehex" value="li"><span><b>리튬배터리 사용 매장 집계만</b><small>층별 집계 시트 + 리튬배터리 기기 목록 시트 (화재주의 보고용)</small></span></label>' +
     '<div class="ehda"><button class="btn big" style="flex:1" onclick="closeDialog()">취소</button><button id="ehExB" class="btn big pri" style="flex:2" onclick="ehExportGo()">엑셀 내려받기</button></div>');

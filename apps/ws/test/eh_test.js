@@ -94,6 +94,14 @@ const FAKE_XLSX = 'window.__xlsxOut=[];window.XLSX={read:()=>({SheetNames:' + JS
   await pc.click('#ehGo'); await pc.waitForTimeout(800);
   ok(await pc.evaluate(() => window.__printed === 1), '인쇄 호출');
   ok((await pc.locator('.ehtbl .chip.c-ok').count()) === 1 && (await pc.locator('#print .ehl').count()) === 3, '인쇄 뒤 「출력함」 표시 · 인쇄 칸 3장');
+  ok((await pc.locator('.ehtbl input[type=checkbox]:checked').count()) === 0 && /필증 출력 \(0\)/.test(await pc.locator('.ehph').innerText()), '인쇄 완료 뒤 선택한 체크박스 모두 해제');
+  // 전체 선택 후 다른 층 이동 → 전체 선택·개별 체크 모두 해제
+  await pc.locator('.ehtbl thead input[type=checkbox]').check();
+  ok((await pc.locator('.ehtbl thead input[type=checkbox]:checked').count()) === 1 && (await pc.locator('.ehtbl tbody input[type=checkbox]:checked').count()) > 0, '전체 선택 체크됨');
+  await pc.click('.ehfl:has-text("B1")'); await pc.waitForSelector('.ehfl.on:has-text("B1")');
+  ok((await pc.locator('.ehtbl input[type=checkbox]:checked').count()) === 0 && /필증 출력 \(0\)/.test(await pc.locator('.ehph').innerText()), '다른 층(B1) 이동 뒤 전체 선택·체크박스 모두 해제');
+  await pc.click('.ehfl:has-text("1F")'); await pc.waitForSelector('.ehfl.on:has-text("1F")');
+  ok((await pc.locator('.ehtbl input[type=checkbox]:checked').count()) === 0, '원래 층(1F) 돌아와도 선택 해제 유지');
   await pc.emulateMedia({ media: 'print' });
   await pc.evaluate(() => { const pr = document.getElementById('print'); pr.style.cssText = 'display:flex;flex-wrap:wrap;gap:4mm;padding:4mm;background:#ccc'; });
   await pc.locator('#print').screenshot({ path: 'shot_eh_label.png' });
@@ -137,6 +145,35 @@ const FAKE_XLSX = 'window.__xlsxOut=[];window.XLSX={read:()=>({SheetNames:' + JS
   await pc.click('#ehExB'); await pc.waitForTimeout(300);
   const xout = await pc.evaluate(() => window.__xlsxOut);
   ok(xout.length === 1 && /^전열기_관리대장_\d{8}\.xlsx$/.test(xout[0].fn) && !!xout[0].wb.sheets['요약'] && xout[0].wb.sheets['1F'].some(r => r[9] === '리튬배터리 사용'), '엑셀 내려받기: 요약+층 시트 · 리튬배터리 사용 기입 ' + (xout[0] && xout[0].fn));
+  // 상단 줄 [매장 삭제] 버튼 위치([＋ 매장 추가] 바로 왼쪽) 및 동작 확인 (B1에서 시험해 1F 매장번호 순서 유지)
+  const sumBtns = await pc.$$eval('.ehsum button', bs => bs.map(b => b.textContent.trim()));
+  const delIdx = sumBtns.indexOf('매장 삭제'), addIdx = sumBtns.indexOf('＋ 매장 추가');
+  ok(delIdx !== -1 && addIdx === delIdx + 1, '상단 줄 [매장 삭제] 버튼이 [＋ 매장 추가] 바로 왼쪽에 배치 ' + JSON.stringify(sumBtns));
+  // POPUP 탭 명칭 · 기간 입력 · 50×50 라벨 사용기한(양식 B 검정 띠) 검증
+  await pc.click('.ehfl:has-text("POPUP")'); await pc.waitForSelector('.ehfl.on:has-text("POPUP")');
+  await pc.click('.ehsum button:has-text("＋ 매장 추가")'); await pc.waitForSelector('#esPopBox');
+  await pc.fill('#esN', '겨울팝업'); await pc.fill('#esPS', '2026-12-25'); await pc.fill('#esPE', '2099-01-31'); await pc.click('#esB');
+  await pc.waitForSelector('.ehsrow:has-text("겨울팝업")');
+  await pc.click('button:has-text("＋ 기기 추가")'); await pc.fill('#eiN', '팝업히터'); await pc.fill('#eiW', '1000'); await pc.fill('#eiA', '5F 파트리더'); await pc.click('#eiS');
+  await pc.waitForSelector('.ehtbl tbody .ehno:has-text("POPUP-2-1")');
+  await pc.locator('.ehtbl tbody input[type=checkbox]').first().check();
+  await pc.click('button:has-text("필증 출력")'); await pc.waitForSelector('.ehpv .ehl.ehli .ehlibar');
+  const popLab = await pc.$eval('.ehpv .ehl.ehli', l => {
+    const r = l.getBoundingClientRect(), mm = r.width / 50, q = l.querySelector('.q img').getBoundingClientRect(), g = l.querySelector('.ehlogo').getBoundingClientRect();
+    const cut = [...l.querySelectorAll('.v,.k')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent);
+    const qrIn = q.bottom <= l.querySelector('.ehg').getBoundingClientRect().bottom + 0.5;
+    return { w: Math.round(r.width), h: Math.round(r.height), qr: +(q.width / mm).toFixed(1), logo: +(g.width / mm).toFixed(1), cut, qrIn, bar: l.querySelector('.ehlibar').textContent };
+  });
+  ok(/사용기한 ~2099\.01\.31 \(기간 후 사용불가\)/.test(popLab.bar) && popLab.w === popLab.h && popLab.logo === 6 && popLab.qr >= 15 && popLab.qrIn && !popLab.cut.length, 'POPUP 50×50 필증(양식 B 검정 띠) 검증 ' + JSON.stringify(popLab));
+  await pc.click('.dialog .back');
+  await pc.click('.ehfl:has-text("B1")'); await pc.waitForSelector('.ehfl.on:has-text("B1")');
+  await pc.click('.ehsum button:has-text("＋ 매장 추가")'); await pc.fill('#esN', '상단삭제시험'); await pc.click('#esB');
+  await pc.waitForSelector('.ehsrow:has-text("상단삭제시험")');
+  await pc.click('.ehsum button:has-text("매장 삭제")'); await pc.waitForSelector('#esDel');
+  await pc.click('#sdpB'); await pc.waitForSelector('#sdB');
+  await pc.click('#sdB'); await pc.waitForTimeout(400);
+  ok(!(await pc.locator('.ehsrow:has-text("상단삭제시험")').count()), '상단 [매장 삭제] 버튼으로 매장 삭제 완료');
+  await pc.click('.ehfl:has-text("1F")'); await pc.waitForSelector('.ehfl.on:has-text("1F")');
 
   // ── 휴대폰: 검색 · 매장 추가 · 기기 추가·편집 · 선택 삭제
   const ph = await open(await ctx({ viewport: { width: 390, height: 844 }, hasTouch: true, deviceScaleFactor: 2 }));
@@ -149,9 +186,9 @@ const FAKE_XLSX = 'window.__xlsxOut=[];window.XLSX={read:()=>({SheetNames:' + JS
   ok((await ph.locator('.row').count()) === 1 && (await ph.locator('.row .ehdv').innerText()) === '온수기', '기기명 검색: 다른 층 고디바 · 맞은 기기명 「온수기」');
   await ph.screenshot({ path: 'shot_eh_search_dev.png' });
   await ph.fill('#ehQ', '');
-  await ph.click('.ehfl:has-text("팝업")'); await ph.waitForSelector('.ehst:has-text("필리포 피아나")');
+  await ph.click('.ehfl:has-text("POPUP")'); await ph.waitForSelector('.ehst:has-text("필리포 피아나")');
   await ph.click('.ehsn:has-text("필리포")');
-  ok((await ph.locator('.ehit .ehno').first().innerText()) === '팝업-1-1', '팝업 매장 번호 팝업-1-1');
+  ok((await ph.locator('.ehit .ehno').first().innerText()) === 'POPUP-1-1', 'POPUP 매장 번호 POPUP-1-1');
   await ph.click('.ehfl:has-text("1F")'); await ph.waitForSelector('.ehst:has-text("발렌티노")');
   await ph.click('button:has-text("＋ 매장 추가")'); await ph.fill('#esN', '시험매장'); await ph.click('#esB');
   await ph.waitForSelector('.ehst:has-text("시험매장") .ehadd');
@@ -174,7 +211,7 @@ const FAKE_XLSX = 'window.__xlsxOut=[];window.XLSX={read:()=>({SheetNames:' + JS
   await ph.click('.nwbar button:has-text("필증 삭제")'); await ph.click('#edB');
   await ph.waitForSelector('.ehst:has-text("시험매장") .ehcnt:has-text("0대")');
   ok(!(await ph.locator('.nwbar').count()), '필증 2장 삭제 → 선택 풀림');
-  await ph.click('.ehst:has-text("시험매장") .ehmore'); await ph.click('button:has-text("매장 삭제")'); await ph.click('#sdB');
+  await ph.click('.ehst:has-text("시험매장") .ehmore'); await ph.click('.dialog button:has-text("매장 삭제")'); await ph.click('#sdB');
   await ph.waitForTimeout(500);
   ok(!(await ph.locator('.ehst:has-text("시험매장")').count()), '매장 삭제');
   ok(!errs.length, '화면 오류 없음 ' + errs.join(' | '));

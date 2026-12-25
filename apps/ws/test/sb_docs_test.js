@@ -132,6 +132,11 @@ const RPC = {
     const item = { id: 'WS-RK-' + (RW.length + 1), day: a.p_day || D, co: a.p_co, floor: a.p_floor, by: ME.name, at: '11/24 09:1' + RW.length, src: a.p_file.url };
     RW.push({ cid: a.p_cid, item }); return { ok: true, item };
   },
+  ws_rw_update: a => {
+    const r = RW.find(x => x.item.id === a.p_id); if (!r) return { ok: false, error: '없음' };
+    r.item = Object.assign({}, r.item, { day: a.p_day || r.item.day, co: a.p_co || '', floor: a.p_floor || '' });
+    return { ok: true, item: r.item };
+  },
   ws_rw_delete: a => { const i = RW.findIndex(r => r.item.id === a.p_id); RW.splice(i, 1); return { ok: true }; },
   ws_dw_list: () => ({ ok: true, floors: [], list: WD.slice() }),
   ws_dw_save: a => {
@@ -619,6 +624,40 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.reload(); await p.waitForFunction(() => window.WS_OFFLINE && S.user);
   await p.evaluate(() => openRw());
   ok(await called('ws_rw_add', n12), 'R12) 앱을 닫았다 열어도 대기 사진이 남아 자동으로 올라감');
+  await p.waitForFunction(() => document.querySelectorAll('.rwcap').length >= 1);
+  await p.locator('.rwcap').first().click(); await p.locator('#rwEdCo').waitFor();
+  await p.fill('#rwEdCo', '수정된업체'); await p.locator('.dialog .rwfl >> text="5F"').click();
+  await p.click('.dialog .btn.pri');
+  await p.waitForFunction(() => !document.querySelector('#rwEdCo') && /수정된업체/.test(document.querySelector('.rwcap').innerText));
+  ok(count('ws_rw_update') === 1 && /수정된업체/.test(await p.locator('.rwcap').first().innerText()) && /5F/.test(await p.locator('.rwcap').first().innerText()), 'R13) 목록 문구 눌러 업체명·위치 수정');
+  await p.locator('.rwim').first().click(); await p.locator('.rwv').waitFor();
+  await p.click('.rwvh >> text="수정"'); await p.locator('#rwEdCo').waitFor();
+  await p.fill('#rwEdCo', '뷰어수정업체'); await p.click('.dialog .btn.pri');
+  await p.waitForFunction(() => document.querySelector('.rwvh') && /뷰어수정업체/.test(document.querySelector('.rwvh').innerText));
+  ok(count('ws_rw_update') === 2 && /뷰어수정업체/.test(await p.locator('.rwvh').innerText()), 'R14) 크게 보기에서도 문구 수정 후 바로 반영');
+  await p.click('.rwvh >> text="닫기"');
+  await p.fill('#rwDay', '2025-10-15');
+  const nr15 = count('ws_rw_add');
+  await p.locator('.rwadd input[type=file]').nth(1).setInputFiles({ name: 'old.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(path.join(__dirname, 'gauge.jpg')) });
+  ok(await called('ws_rw_add', nr15), 'R15a) 15일 이전 과거 날짜 사진 저장');
+  await p.waitForFunction(() => document.querySelector('.csacc.whmo') && /2025년 10월/.test(document.querySelector('.csacc.whmo').innerText));
+  ok(await p.locator('.csacc.whmo').first().getAttribute('aria-expanded') === 'false', 'R15b) 15일 이전 사진은 월별 아코디언(접힘)으로 묶임');
+  await p.locator('.csacc.whmo').first().click();
+  await p.waitForFunction(() => document.querySelector('.csacc.rwsub') && /2025-10-15/.test(document.querySelector('.csacc.rwsub').innerText));
+  ok(await p.locator('.csacc.whmo').first().getAttribute('aria-expanded') === 'true', 'R15c) 월별 아코디언 펼치면 해당 월 일자·사진 표시');
+  const prBoth = await p.evaluate(() => { window.__pr = window.print; window.print = () => {}; $('print').innerHTML = ''; rwPrint(); window.print = window.__pr; return $('print').innerText; });
+  ok(/2025-10-15/.test(prBoth) && /2장/.test(prBoth), 'R16a) 인쇄: 펼쳐진 최근 날짜와 월별 날짜 모두 포함');
+  await p.locator('.csacc.whmo').first().click();
+  await p.waitForFunction(() => document.querySelector('.csacc.whmo').getAttribute('aria-expanded') === 'false');
+  const prOne = await p.evaluate(() => { window.__pr = window.print; window.print = () => {}; $('print').innerHTML = ''; rwPrint(); window.print = window.__pr; return $('print').innerText; });
+  ok(!/2025-10-15/.test(prOne) && /1장/.test(prOne), 'R16b) 인쇄: 접힌 월의 날짜는 인쇄에서 제외');
+  await p.locator('#rwRes > .csacc').first().click();
+  await p.waitForFunction(() => document.querySelector('#rwRes > .csacc').getAttribute('aria-expanded') === 'false');
+  const prNone = await p.evaluate(() => { window.__pr = window.print; let c = 0; window.print = () => { c++; }; $('print').innerHTML = ''; rwPrint(); window.print = window.__pr; return { c, html: $('print').innerHTML }; });
+  ok(prNone.c === 0 && prNone.html === '', 'R16c) 인쇄: 펼쳐진 날짜가 없으면 인쇄하지 않고 안내');
+  await p.locator('#rwRes > .csacc').first().click();
+  await p.locator('.csacc.whmo').first().click();
+  await p.screenshot({ path: path.join(__dirname, 'shot_sb_rw.png'), fullPage: true });
 
 
   // ── 주간/야간 작업내역 (결정 240) ──

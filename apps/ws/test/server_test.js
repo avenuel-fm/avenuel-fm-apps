@@ -535,8 +535,17 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   assert(readTable_('전열기기').rows.find(x => x['관리번호'] === 'B1-15-1')['매장명'] === '새매장2', '전열: 기기의 매장명도 바뀜');
   r = ehStoreDelete(tk, nw.id); assert(r.count === 1 && !r.stores.some(s => s.id === nw.id), '전열: 매장 삭제 = 기기도 삭제');
   assert(ehStoreSave(tk, { floor: 'B1', name: '또새매장' }).stores.find(s => s.name === '또새매장').no === 16, '전열: 지운 매장번호는 다시 안 씀');
-  r = ehStoreSave(tk, { floor: '팝업', name: '팝업매장' }); const pp = r.stores.find(s => s.name === '팝업매장');
-  assert(ehSave(tk, { esId: pp.id, name: '다리미', w: '1600', m1: '5F 파트리더', date: '2026-12-26' }).saved === '팝업-1-1', '전열: 팝업 번호 팝업-1-1');
+  assert(!ehStoreSave(tk, { floor: 'POPUP', name: '기한없는팝업' }).ok, '전열: POPUP 매장 사용기한 없으면 거부');
+  r = ehStoreSave(tk, { floor: 'POPUP', name: '팝업매장', pStart: '2026-12-01', pEnd: '2099-12-31' }); const pp = r.stores.find(s => s.name === '팝업매장');
+  const ppSaved = ehSave(tk, { esId: pp.id, name: '다리미', w: '1600', m1: '5F 파트리더', date: '2026-12-26' });
+  assert(ppSaved.saved === 'POPUP-1-1', '전열: POPUP 번호 POPUP-1-1');
+  const ppItem = ppSaved.stores.find(s => s.id === pp.id).items[0];
+  const pvOk = ehView_(ppItem.token);
+  assert(pvOk.ok && pvOk.item.pEnd === '2099-12-31', '전열: POPUP 기한 내 QR 정상 확인');
+  ehStoreSave(tk, { id: pp.id, name: '팝업매장', pStart: '2020-01-01', pEnd: '2020-01-31' });
+  const pvExp = ehView_(ppItem.token);
+  assert(!pvExp.ok && pvExp.expired === true && /사용기한이 지나/.test(pvExp.error), '전열: POPUP 기한 만료 시 QR 사용불가');
+  ehStoreSave(tk, { id: pp.id, name: '팝업매장', pStart: '2026-12-01', pEnd: '2099-12-31' });
   // QR 필증 보기 · 삭제
   const v = ehView_(kettle.token); assert(v.ok && v.item.no === 'B1-13-4' && v.item.store === '고디바' && !v.item.token, '전열: QR 필증 정보 (로그인 없음)');
   assert(!ehView_('bad!').ok && !ehView_('zzzzzzzzzzzz').ok, '전열: 이상한·없는 QR 거부');
@@ -553,8 +562,8 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   const dv = ehView_(kettle.token); assert(!dv.ok && /삭제된 필증/.test(dv.error), '전열: 지운 필증 QR은 「삭제된 필증」');
   // 많이 고칠 때(6줄 이상) 표 한 번에 다시 쓰기
   for (let i = 0; i < 6; i++) ehSave(tk, { esId: pp.id, name: '기기' + i, w: '10', m1: 'x', date: '2026-12-26' });
-  const ids = ehList(tk, '팝업').stores[0].items.map(i => i.id);
-  r = ehPrinted(tk, ids, '팝업'); assert(r.count === 7 && r.stores[0].items.every(i => i.printed), '전열: 7대 출력 표시 (한 번에 쓰기)');
+  const ids = ehList(tk, 'POPUP').stores[0].items.map(i => i.id);
+  r = ehPrinted(tk, ids, 'POPUP'); assert(r.count === 7 && r.stores[0].items.every(i => i.printed), '전열: 7대 출력 표시 (한 번에 쓰기)');
   assert(readTable_('전열기기').rows.every(x => x['eh_id'] && x['qr_token']), '전열: 한 번에 다시 써도 다른 줄 그대로');
   assert(sheets['전열기기'].rows.slice(1).every(row => row.every(c => typeof c === 'string')), '전열: 시트 값은 모두 글자 (결정 54)');
   // 엑셀 칸 서식 「매장명 : 」 빼기 · 다른 층 번호(B1 매장에 2F-1-x)는 새 번호, 매장번호도 그 층 번호로만
