@@ -4,19 +4,21 @@ const fs = require('fs');
 const QRLIB = fs.readFileSync(require.resolve('qrcodejs2/qrcode.min.js'), 'utf8');
 const H2P = "window.html2pdf=function(){const o={set(c){window.__pdfSet=c;return o},from(el){window.__pdfEl=el.cloneNode(true);return o},outputPdf(){return Promise.resolve('data:application/pdf;filename=generated.pdf;base64,'+btoa('%PDF-1.4 '+'x'.repeat(300)))}};return o};";
 const ok = (c, m) => console.log((c ? 'ok   ' : 'FAIL ') + m);
-const run = (fn, ...args) => fetch('http://localhost:8123/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
+const run = (fn, ...args) => fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
 async function open(b, opt) {
   const c = await b.newContext(opt);
   await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ contentType: 'application/javascript', body: r.request().url().indexOf('html2pdf') !== -1 ? H2P : QRLIB }));
   await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
   const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message)); p.on('dialog', d => d.accept());
-  await p.goto('http://localhost:8123/index'); await p.locator('.key').first().waitFor();
+  await p.goto('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/index'); await p.locator('.key').first().waitFor();
+  await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
+  await p.selectOption('#loginStaff', 'S001');
   for (const k of '1234') await p.click(`.key:text-is("${k}")`);
   await p.waitForSelector('.grid6'); await p.click('.tile >> text=서류작업'); await p.click('text=종합업무일지');
   return p;
 }
 (async () => {
-  await fetch('http://localhost:8123/seed');
+  await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed');
   const today0 = new Date(Date.now() + 9 * 3600e3 - 6 * 3600e3).toISOString().slice(0, 10);
   await run('appendRow_', 'TBM', { 'tbm_id': 'T1', '근무일': today0, '삭제여부': 'N', '작업표': JSON.stringify([{ place: '2층', work: '자동문 재결선', dept: '전방파트', risk: '감전' }, { place: '옥상', work: '배수구 청소', dept: '기건파트' }]
     .concat(Array.from({ length: 11 }, (_, i) => ({ place: 'B' + (i + 1), work: '순찰', dept: '전방파트' })))) });   // 전기방재 12줄 → 10줄만

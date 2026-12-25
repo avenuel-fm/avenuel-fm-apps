@@ -36,22 +36,95 @@ function tile(k) { if (k === 'inspect') go('inspect'); else if (k === 'docs') go
 /* ── 환경설정 (소장만, 결정 102): 알림 시간, 직원 추가·편집·삭제·PIN ── */
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 파트 「관리」 고정 (결정 138)
 function isBoss() { return !!S.user && S.user.role === '소장'; }
+let setBkTimer = null;
+function setBkStop() { if (setBkTimer) { clearInterval(setBkTimer); setBkTimer = null; } }
+function fmtEta(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0));
+  if (s < 60) return '약 ' + s + '초 남음';
+  return '약 ' + Math.floor(s / 60) + '분 ' + (s % 60) + '초 남음';
+}
+async function refreshSetBackup() {
+  if (S.view !== 'set' || !isBoss() || !window.WS_API || !S.token) { setBkStop(); return; }
+  try {
+    const [pr, sm] = await Promise.all([run('archiveProgressGet', S.token).catch(() => null), run('storageSummary').catch(() => null)]);
+    if (S.set) {
+      if (pr && pr.ok) S.set.progress = pr;
+      if (sm && sm.ok) S.set.summary = sm;
+      if (S.view === 'set') render();
+    }
+    if (!pr || !pr.running) setBkStop();
+  } catch (e) {}
+}
 async function openSet() {
+  setBkStop();
+  if (!isBoss()) { S.set = { basicOnly: true }; go('set'); return; }
   S.set = null; go('set');
   try {
     const r = await call('adminStaff'); if (!r.ok) { toast(r.error); return back(); }
-    if (window.WS_API) { const k = await call('riskGet'); r.riskN = k && k.ok ? k.rows.length : null; }   // 위험성 목록은 Supabase 판에서만 (구글 판은 시트에서)
+    if (window.WS_API) {
+      const [k, sm, pr] = await Promise.all([call('riskGet').catch(() => null), run('storageSummary').catch(() => null), run('archiveProgressGet', S.token).catch(() => null)]);
+      r.riskN = k && k.ok ? k.rows.length : null;
+      r.summary = sm && sm.ok ? sm : null;
+      r.progress = pr && pr.ok ? pr : null;
+      if (r.progress && r.progress.running) setBkTimer = setInterval(refreshSetBackup, 5000);
+    }   // 위험성 목록·저장소 요약·백업 진행률은 Supabase 판에서만
     S.set = r; if (S.view === 'set') render();
   } catch (e) {}
+}
+async function stopManualBackup() {
+  if (!isBoss() || !window.WS_API || !S.token) return;
+  if (!confirm('진행 중인 백업을 중단할까요?')) return;
+  setBkStop();
+  const b = $('btnSetBackupStop');
+  if (b) { b.disabled = true; b.textContent = '중단 중…'; }
+  try {
+    const r = await run('archiveStop', S.token);
+    if (r && r.ok === false) return toast(r.error || '백업을 중단하지 못했습니다.');
+    if (S.set && S.set.progress) S.set.progress.running = false;
+    if (S.view === 'set') render();
+    toast('진행 중인 백업을 중단했습니다.');
+  } catch (e) {
+    toast('백업 중단 오류: ' + (e && e.message ? e.message : e));
+  }
+}
+async function runManualBackup() {
+  if (!isBoss() || !window.WS_API || !S.token) return;
+  if (!confirm('지금 바로 구글드라이브(시설팀 통합업무 › 20_업무지원)로 백업하고 Supabase 저장소 파일을 오래된 순으로 300MB 이하가 될 때까지 삭제할까요?')) return;
+  const b = $('btnSetBackupNow');
+  if (b) { b.disabled = true; b.textContent = '백업 중…'; }
+  if (!setBkTimer) setBkTimer = setInterval(refreshSetBackup, 5000);
+  try {
+    const r = await run('archiveManualNow', S.token);
+    if (r && r.ok === false) { toast(r.error || '즉시 백업을 시작하지 못했습니다.'); }
+    else { toast(r && r.done ? ('즉시 백업 완료 (' + (r.n || 0) + '건 이동 · 삭제 ' + (r.deleted || 0) + '건)') : '즉시 백업을 시작했습니다. 진행 상황과 남은 시간을 표시합니다.'); }
+    refreshSetBackup();
+  } catch (e) {
+    toast('즉시 백업 오류: ' + (e && e.message ? e.message : e));
+  } finally {
+    if (b) { b.disabled = false; b.textContent = '즉시 백업'; }
+  }
 }
 function renderSet() {
   const r = S.set;
   if (!r) return topbar('업무지원 ›', '환경설정') + '<div class="wrap" style="text-align:center;padding:var(--sp-8)"><span class="spin" style="color:var(--blue)"></span></div>';
   const secs = [1, 1.5, 2, 2.6, 3, 4, 5];
+  const kwHtml = window.WS_API ? '<h3 class="sth" style="margin-top:var(--sp-2)">장비 전력 · 단가</h3><div class="card strow"><span class="fname"><b>공조기·에어커튼 kW · 전기 단가</b><small>가동시간 리포트의 전력량(kWh)·예상 요금에 씀 · 빈 칸은 환산에서 뺌</small></span><button class="btn sm pri" id="btnSetKw" onclick="openKw()">고치기</button></div>' : '';
+  const offHtml = window.WS_OFFLINE ? '<h3 class="sth" style="margin-top:var(--sp-2)">저장 대기</h3><div class="card strow"><span class="fname"><b>전송 안 된 입력 ' + WS_OFFLINE.count() + '건</b><small>신호가 없을 때 이 기기에 쌓인 입력</small></span><button class="btn sm" id="btnSetOffline" onclick="WS_OFFLINE.open()">목록 보기</button></div>' : '';
+  const bioHtml = (typeof isMobileBioCapable === 'function' && isMobileBioCapable() && S.user)
+    ? '<h3 class="sth" style="margin-top:var(--sp-2)">지문 로그인</h3><div class="card strow"><span class="fname"><b>' + (bioHasLocal(S.user.staff_id) ? '이 휴대폰에 등록됨' : '미등록') + '</b><small>모바일에서만 사용 · PC는 PIN 입력만 지원</small></span>' +
+      (bioHasLocal(S.user.staff_id) ? '<button class="btn sm warn" id="btnSetBioRemove" onclick="bioRemoveNow()">지문 해제</button>' : '<button class="btn sm pri" id="btnSetBioReg" onclick="bioRegisterNow()">지문 등록</button>') + '</div>'
+    : '';
+  const devHtml = (window.WS_API && S.device)
+    ? '<h3 class="sth" style="margin-top:var(--sp-2)">이 기기</h3><div class="card strow"><span class="fname"><b>등록된 계정</b><small>' + h(S.device.email) + (S.device.at ? ' · ' + Number(S.device.at.slice(5, 7)) + '월 ' + Number(S.device.at.slice(8, 10)) + '일 등록' : '') + '</small></span>' +
+      '<button class="btn sm warn" id="btnSetDeviceOff" onclick="deviceOff()">기기 등록 풀기</button></div><small class="devnote">풀면 이 기기에서는 다시 기기 등록을 해야 합니다. 잃어버리거나 바꾼 기기는 관리자에게 알려 주세요.</small>'
+    : '';
+  if (r.basicOnly) {
+    return topbar('업무지원 ›', '환경설정') + '<div class="wrap list">' + kwHtml + offHtml + bioHtml + devHtml + '</div>';
+  }
   return topbar('업무지원 ›', '환경설정') + '<div class="wrap list">' +
     '<h3 class="sth">알림 표시 시간</h3><div class="card" style="padding:var(--sp-3) var(--sp-4)"><small style="color:var(--muted)">저장·동기화가 끝나면 아래에 뜨는 알림이 보이는 시간입니다. 알림이 여러 개면 0.5초 쉬고 다음 알림을 보여 줍니다.</small>' +
     '<div class="seg setseg" role="group" aria-label="알림 표시 시간" style="margin-top:var(--sp-2)">' + secs.map(v => '<button type="button" class="' + (Number(r.toastSec) === v ? 'on' : '') + '" aria-pressed="' + (Number(r.toastSec) === v) + '" onclick="setToastSec(' + v + ')">' + v + '초</button>').join('') + '</div></div>' +
-    (window.WS_API ? '<h3 class="sth" style="margin-top:var(--sp-2)">장비 전력 · 단가</h3><div class="card strow"><span class="fname"><b>공조기·에어커튼 kW · 전기 단가</b><small>가동시간 리포트의 전력량(kWh)·예상 요금에 씀 · 빈 칸은 환산에서 뺌</small></span><button class="btn sm pri" onclick="openKw()">고치기</button></div>' : '') +
+    kwHtml +
     (window.WS_API ? '<h3 class="sth" style="margin-top:var(--sp-2)">TBM 위험성 목록</h3><div class="card strow"><span class="fname"><b>위험성 목록' + (r.riskN != null ? ' ' + r.riskN + '줄' : '') + '</b><small>TBM 작업 내용의 낱말로 위험요인·개선조치를 고르는 표</small></span><button class="btn sm pri" onclick="openRisk()">고치기</button></div>' : '') +
     '<h3 class="sth" style="margin-top:var(--sp-2)">메인 메뉴</h3><div class="card">' + menuSetHtml() +
     '</div><small style="color:var(--muted);line-height:1.6">메뉴 이름을 누르면 하위 메뉴가 펼쳐집니다. 꺼진 메뉴는 직원 화면에서 「작업중」 칸(하위 메뉴는 이름만)으로 보이고 눌리지 않으며, 윗 메뉴를 끄면 하위 메뉴도 모두 막힙니다. <b>소장·관리자·옵저버</b>는 꺼진 메뉴도 열 수 있습니다.</small>' +
@@ -59,8 +132,33 @@ function renderSet() {
     '<div class="card">' + r.staff.map(x => '<div class="strow"><span class="fname"><b>' + h(x.name) + '</b><small>' + h(x.part) + ' · ' + h(x.role) + ' · ' + h(x.staff_id) + '</small></span>' +
       '<button class="btn sm" onclick="staffDlg(\'' + x.staff_id + '\')">편집</button><button class="btn sm" onclick="staffPinDlg(\'' + x.staff_id + '\')">PIN 변경</button>' +
       (x.staff_id === S.user.staff_id ? '' : '<button class="btn sm warn" onclick="staffDel(\'' + x.staff_id + '\')">삭제</button>') + '</div>').join('') + '</div>' +
-    (window.WS_API && S.device ? '<h3 class="sth" style="margin-top:var(--sp-2)">이 기기</h3><div class="card strow"><span class="fname"><b>등록된 계정</b><small>' + h(S.device.email) + (S.device.at ? ' · ' + Number(S.device.at.slice(5, 7)) + '월 ' + Number(S.device.at.slice(8, 10)) + '일 등록' : '') + '</small></span>' +
-      '<button class="btn sm warn" onclick="deviceOff()">기기 등록 풀기</button></div><small class="devnote">풀면 이 기기에서는 다시 기기 등록을 해야 합니다. 잃어버리거나 바꾼 기기는 관리자에게 알려 주세요.</small>' : '') + '</div>';
+    offHtml + bioHtml +
+    ((window.WS_API && isBoss()) ? (() => {
+      const pr = r.progress, running = !!(pr && pr.running);
+      const tgt = (pr && pr.targetBytes) || 314572800;
+      const pct = running
+        ? ((pr.bytesBefore > tgt && pr.bytesNow >= 0)
+            ? Math.min(100, Math.max(0, Math.round(((pr.bytesBefore - pr.bytesNow) / (pr.bytesBefore - tgt)) * 100)))
+            : (pr.totalCount > 0 ? Math.min(100, Math.round((pr.doneCount / pr.totalCount) * 100)) : 0))
+        : 0;
+      const etaTxt = running ? (pr.etaSec != null ? fmtEta(pr.etaSec) : '예상 남은 시간 계산 중…') : '';
+      const drivePath = (pr && pr.drivePath) || '내 드라이브 › 시설팀 통합업무 › 20_업무지원';
+      const nowGb = running && pr.bytesNow ? (Number(pr.bytesNow) / 1073741824).toFixed(2) + ' GB → 목표 300MB' : (pr ? pr.doneCount + ' / ' + (pr.totalCount || '?') + '건' : '');
+      const progBox = running
+        ? '<div id="backupProgressBox" style="padding:var(--sp-3) var(--sp-4);border-top:1px solid var(--line)">' +
+          '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;font-size:var(--size-s);font-weight:600"><span>백업 진행 중 · ' + h(nowGb) + ' (' + pct + '%)</span><span style="color:var(--blue)">' + h(etaTxt) + '</span></div>' +
+          '<div style="height:6px;background:var(--tint);border-radius:var(--radius);margin:6px 0;overflow:hidden"><div style="height:100%;background:var(--blue);width:' + pct + '%"></div></div>' +
+          '<small style="color:var(--muted)">' + (pr.currentDate ? '처리 중: ' + h(pr.currentDate) + ' · ' : '') + '처리 ' + (pr.doneCount || 0) + '건 · Supabase 삭제: ' + (pr.deletedCount || 0) + '건</small>' +
+          (pr.lastError ? '<div style="font-size:var(--size-s);color:var(--red);margin-top:4px">오류: ' + h(pr.lastError) + '</div>' : '') +
+          '</div>'
+        : '';
+      return '<h3 class="sth" style="margin-top:var(--sp-2)">저장소 백업</h3><div class="card" id="setBackupCard"><div class="strow"><span class="fname"><b>Supabase 저장소' +
+        (r.summary ? ' · ' + ((Number(r.summary.storageBytes) || 0) / 1073741824).toFixed(2) + ' / 1.00 GB' : '') +
+        '</b><small>80% 초과 시 최근 300MB만 남기고 오래된 순 자동 백업·삭제<br>백업 폴더: ' + h(drivePath) +
+        (r.summary && r.summary.lastBackupAt ? '<br>마지막 백업: ' + h(r.summary.lastBackupAt) : '') + '</small></span>' +
+        '<button class="btn sm ' + (running ? 'warn' : 'pri') + '" id="' + (running ? 'btnSetBackupStop' : 'btnSetBackupNow') + '" onclick="' + (running ? 'stopManualBackup()' : 'runManualBackup()') + '">' + (running ? '백업 중단' : '즉시 백업') + '</button></div>' + progBox + '</div>';
+    })() : '') +
+    devHtml + '</div>';
 }
 /* ── TBM 위험성 목록 편집 (Supabase 이관 3-6, 시안 docs/시안/WS-Supabase_위험성목록) — 목록 전체를 한 번에 저장 ── */
 async function openRisk() {

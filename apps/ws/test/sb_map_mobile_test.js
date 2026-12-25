@@ -139,7 +139,7 @@ const vis = (f, sel) => f.evaluate(s => { const e = document.querySelector(s); r
       words: ['#btn-symbol-menu', '#btn-edit-menu'].map(s => document.querySelector(s).innerText.trim()).join('|'), fitBtn: shown('#btn-fit-view') };
   });
   ok(/^\S+$/.test(m0.badge) && !/부티크|럭셔리/.test(m0.badge), 'M3) 층 표시는 층만 (' + m0.badge + ')');
-  ok(m0.tabs.join(',') === '🏛️,🏙️›', 'M4) 에비뉴엘·타점은 그림만 (' + m0.tabs.join(',') + ')');
+  ok(m0.tabs.join(',') === ',›' && await f.locator('#mainboard-tabs .mainboard-building-tab svg').count() === 2, 'M4) 에비뉴엘·타점은 그림만 (' + m0.tabs.join(',') + ')');
   ok(!m0.hist && !m0.print && !m0.png, 'M5) 기록·인쇄·PNG 버튼 없음');
   ok(m0.oneRow && m0.words === '|', 'M6) 레이어·편집·되돌리기는 그림만 한 줄 (' + m0.words + ') ' + m0.hbt.join(','));
   await fl.locator('#btn-edit-menu').tap();

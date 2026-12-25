@@ -35,7 +35,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   await db.exec(SQL('24_offline.sql')); await db.exec(SQL('24_offline.sql'));
   ok(true, '24_offline.sql 실행됨 (두 번)');
   await q("insert into staff (staff_id, name, part, role, pin_salt, pin_hash) values ('S001','홍길동','전방파트','소장','saltS001',$1)", [sha('saltS001' + '1234')]);
-  const tk = (await as('authenticated', "select ws_login('1234','devA','https://x/sign/2026-11/a.png','sign/2026-11/a.png') r"))[0].r.token;
+  const tk = (await as('authenticated', "select ws_login('1234','devA','https://x/sign/2026-11/a.png','sign/2026-11/a.png','S001') r"))[0].r.token;
   const kst = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
   const PUB = 'https://x.supabase.co/storage/v1/object/public/ws-files/';
 
@@ -94,6 +94,28 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(old2.ok, '옛 화면(입력 시각 없음)도 저장됨');
 
   ok(/permission denied/.test(await asErr('authenticated', "select ws_entered_at('2026-01-01T00:00:00Z')")), '도우미(ws_entered_at)는 못 부름');
+  // ── 37번: 환기온도 칸별 입력 시각 · 소화전 입력 번호 ──
+  for (const f of ['06_eh.sql', '23_fire_equip.sql', '37_offline2.sql', '37_offline2.sql']) await db.exec(SQL(f));
+  ok(true, '37_offline2.sql 실행됨 (두 번)');
+  const au = (await one('select no from ahu_unit where active order by seq limit 1')).no;
+  const temps = v => J({ out_t12: v, temps: { [au]: { 12: v } } });
+  const cell = () => one('select out_t12::float a, (temps->$1->>\'12\')::float b from ahu_temp where log_date = $2::date', [au, D]);
+  await auth('ws_ahu_save', [tk, D, temps('21'), t1]);
+  await auth('ws_ahu_save', [tk, D, temps('19'), t0]);
+  let v = await cell();
+  ok(v.a === 21 && v.b === 21, '환기온도: 먼저 입력하고 늦게 도착한 값은 덮지 않음');
+  await auth('ws_ahu_save', [tk, D, temps('23'), new Date().toISOString()]);
+  v = await cell();
+  ok(v.a === 23 && v.b === 23, '환기온도: 더 늦게 입력한 값은 덮음');
+  ok((await auth('ws_ahu_save', [tk, D, temps('24')])).ok && (await cell()).a === 24, '옛 화면(입력 시각 없음)도 저장');
+  const L = await auth('ws_eq_add', [tk, J({ kind: 'hyd', floor: 'B3', place: '기계실' })]);
+  const eq = L.items[0].token, spec = (await auth('ws_eq_open', [tk, eq])).spec;
+  const ef = n => { const o = {}; spec.filter(s => !s.noPhoto).forEach((s, i) => { const p = 'equip/' + eq + '/2026-11/e' + n + i + '.jpg'; o[s.k] = { url: PUB + p, path: p }; }); return J(o); };
+  const d = cid => J({ items: {}, client_id: cid, entered_at: new Date().toISOString() });
+  const e1 = await auth('ws_eq_submit', [tk, eq, d('eq1'), ef(1)]);
+  const e2 = await auth('ws_eq_submit', [tk, eq, d('eq1'), ef(1)]);
+  ok(e1.ok && !e1.again && e2.ok && e2.again && e2.checkId === e1.checkId && (await one('select count(*)::int n from fire_equip_checks')).n === 1, '소화전: 같은 입력 번호로 다시 → 한 건');
+  ok((await auth('ws_eq_submit', [tk, eq, d('eq2'), ef(2)])).exists === true, '소화전: 다른 입력인데 이번 달 있음 → 물음');
   console.log(fail ? '실패 ' + fail + '건' : '오프라인 저장 SQL 시험 통과');
   process.exit(fail ? 1 : 0);
 })();

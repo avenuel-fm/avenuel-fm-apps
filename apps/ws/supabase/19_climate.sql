@@ -294,14 +294,14 @@ end $$;
 create or replace function public.ws_equip_kw_get(p_token text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 begin
-  perform public.ws_boss(p_token);
+  perform public.ws_auth(p_token);
   return jsonb_build_object('ok', true, 'price', public.ws_power_price(), 'hvac', public.ws_equip_units('hvac'), 'curtain', public.ws_equip_units('curtain'));
 end $$;
 -- p_d = { "price": "130.5" 또는 "", "hvac": { "7F-39": "7.5" 또는 "" }, "curtain": { "1G1OUT-1": "1.2" } } — 고친 것만
 create or replace function public.ws_equip_kw_save(p_token text, p_d jsonb)
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare
-  me public.staff := public.ws_boss(p_token);
+  me public.staff := public.ws_auth(p_token);
   k text; v text; nv numeric;
 begin
   if p_d ? 'price' then

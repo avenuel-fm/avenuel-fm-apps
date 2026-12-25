@@ -28,7 +28,8 @@ const logData = d => {
 const AT = {}, WK = { 전기방재: ['1층 등 교체'], 기계건축: [] };   // 서버가 주는 그날 주간작업
 const AHU = {}, AHU_UNITS = [{ no: '7F-39', room: '공조실-4', place: '6층 더페어링,와인 라콘차' }, { no: '6F-36', room: '공조실-1', place: '6층 뮤지엄' }, { no: 'B3F-HVU1', room: '공조실-1', place: 'B3층 직원식당 주방 (외조기)' }];
 var SIGN_IMG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Cpath d='M8 40 C20 10 30 50 42 25 S60 45 70 20 S95 50 112 18' fill='none' stroke='%23123' stroke-width='4'/%3E%3C/svg%3E";
-const ahuData = d => ({ ok: true, day: d, workDay: D, units: AHU_UNITS, rec: AHU[d] || null, wx: { weather: '맑음', tmin: 4, tmax: 13.5, humidity: 45 }, signs: { boss: { name: '홍길동', img: SIGN_IMG }, part: null } });
+let WX_NONE = false, WX_AHU = '';
+const ahuData = d => ({ ok: true, day: d, workDay: D, units: AHU_UNITS, rec: AHU[d] || null, wx: WX_NONE ? null : { weather: '맑음', tmin: 4, tmax: 13.5, humidity: 45 }, signs: { boss: { name: '홍길동', img: SIGN_IMG }, part: null } });
 const attData = d => ({ ok: true, date: d, today: D, months: [D.slice(0, 7)], ju: Array(30).fill(1), upBy: ME.name, upAt: D + ' 08:00:00', canFix: true, canBoss: true, canHol: true,
   people: [{ sec: '전기', role: '소장', name: ME.name, v: '', raw: '', fix: null, hol: '' },
     { sec: '기계', role: '기사', name: '김철수', v: AT.fix ? AT.fix.v : '', raw: '', fix: AT.fix ? { by: ME.name, at: D + ' 09:00:00' } : null, hol: AT.hol || '' }] });
@@ -165,7 +166,18 @@ const RPC = {
   ws_mt_get: a => ({ ok: true, ym: a.p_ym, saved: !!MT[a.p_kind + a.p_ym], stores: JSON.parse(JSON.stringify(MT[a.p_kind + a.p_ym] || [])) }),
   ws_mt_save: a => {
     const d = a.p_d, f = p => p && p.file ? { id: 'f' + p.file.path, src: p.file.url } : p;
-    MT[d.kind + d.ym] = d.stores.map(s => Object.assign({}, s, { sign: f(s.sign), meters: s.meters.map(m => Object.assign({}, m, { photo: f(m.photo) })) }));
+    let cur = JSON.parse(JSON.stringify(MT[d.kind + d.ym] || []));
+    if (Array.isArray(d.removed) && d.removed.length) cur = cur.filter(s => !d.removed.includes(s.k));
+    (d.stores || []).forEach(s => {
+      const one = Object.assign({}, s, { sign: f(s.sign), meters: s.meters.map(m => Object.assign({}, m, { photo: f(m.photo) })) });
+      const idx = cur.findIndex(x => x.k === s.k);
+      if (idx >= 0) cur[idx] = one; else cur.push(one);
+    });
+    if (Array.isArray(d.order)) {
+      const pos = Object.fromEntries(d.order.map((k, i) => [k, i]));
+      cur.sort((x, y) => (pos[x.k] ?? 999999) - (pos[y.k] ?? 999999));
+    }
+    MT[d.kind + d.ym] = cur;
     return RPC.ws_mt_get({ p_kind: d.kind, p_ym: d.ym });
   },
   ws_hj_delete: a => { HJ.splice(HJ.findIndex(x => x.id === a.p_id), 1); return { ok: true }; },
@@ -243,6 +255,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
       return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(good ? { ok: true, name: 'a.pdf', b64: Buffer.from('%PDF-1.4 drive').toString('base64') } : { ok: false, error: '볼 수 없는 파일입니다' }) });
     }
     if (u.searchParams.get('api') === 'air') return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, station: '송파구', at: '13:00', pm10: { now: '31', grade: '보통', am: '보통', pm: '좋음' }, pm25: { now: '23', grade: '보통', am: '한때나쁨', pm: '좋음' }, o3: { now: '0.001', grade: '좋음', am: '보통', pm: '보통' } }) });
+    if (u.searchParams.get('wx') === '1') { WX_NONE = false; WX_AHU = u.searchParams.get('day'); return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true}' }); }   // 공조기 화면 날씨 읽기
     WX_ASKED = u.searchParams.get('api') + ' ' + u.searchParams.get('day');   // ?api=logac = 날씨 빠진 날 채우기만 (기다리지 않음)
     r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, day: u.searchParams.get('day') }) });
   });
@@ -391,7 +404,9 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.screenshot({ path: path.join(__dirname, 'shot_sb_log.png') });
 
   // ── 공조기 환기온도 (결정 128): PC = 종이 위에 바로 ──
+  WX_NONE = true;   // 날씨가 빈 날: 화면이 구글에 읽기를 시킨 뒤 다시 받음 (A1의 습도 45%)
   await p.evaluate(() => openAhu()); await p.locator('#ahuSheet').waitFor();
+  ok(WX_AHU === D, 'A0) 날씨가 비면 ?api=logac&wx=1 로 읽게 함 ' + WX_AHU);
   const sh = await p.locator('#ahuSheet').innerText();
   ok(/에비뉴엘 AHU · 환기온도 점검일지/.test(sh) && /파트장/.test(sh) && /습도\s*45%/.test(sh) && /B3F-HVU1/.test(sh) && await p.locator('#ahuBar .back-in').count() === 1, 'A1) 공조기 PC: B4 종이 · 서명란 파트장 · 날씨·습도 자동 · 외조기 · 아래 줄 [뒤로]');
   ok(await p.locator('.hvsign img').count() === 1 && await p.locator('.hvsign td').nth(1).locator('img[alt="홍길동 서명"]').count() === 1, 'A1b) 서명란: 소장 칸에 그날 서명 그림, 파트장 칸은 빈 칸');
@@ -574,7 +589,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.locator('.rwadd input[type=file]').nth(1).setInputFiles(path.join(__dirname, 'gauge.jpg'));
   ok(await called('ws_rw_add', nr), 'R2) 사진을 고르면 바로 저장');
   const ra = last('ws_rw_add').a, ru = UPLOADS.slice(nu);
-  ok(ru.length === 1 && /^risk_photo\/\d{4}-\d{2}\/[a-z0-9]+\.jpg$/.test(ru[0].p) && ra.p_file.path === ru[0].p && ra.p_co === 'OO인테리어' && ra.p_floor === '3F' && /^[0-9a-f]{24}$/.test(ra.p_cid) && /^\d{4}-\d{2}-\d{2}$/.test(ra.p_day) && !('data' in ra),
+  ok(ru.length === 1 && /^risk_photo\/\d{4}-\d{2}\/[a-z0-9]+\.jpg$/.test(ru[0].p) && ra.p_file.path === ru[0].p && ra.p_co === 'OO인테리어' && ra.p_floor === '3F' && /^[0-9a-f]{32}$/.test(ra.p_cid) && /^\d{4}-\d{2}-\d{2}$/.test(ra.p_day) && !('data' in ra),
     'R3) 사진은 버킷 risk_photo/ 에, 업체명·위치·날짜 태그·고유 번호와 함께 ' + (ru[0] && ru[0].p));
   await p.waitForFunction(() => document.querySelectorAll('.rwt').length === 1);
   ok(/OO인테리어/.test(await p.locator('.rwcap').first().innerText()) && /3F/.test(await p.locator('.rwcap').first().innerText()), 'R4) 일자별 목록에 사진 아래 업체명·위치·시간');
@@ -583,10 +598,10 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(count('ws_rw_add') === nr + 1 && await p.locator('.rwt').count() === 1, 'R5) 같은 사진을 또 고르면 건너뜀 (두 번 저장 안 됨)');
   await p.evaluate(() => { window.__run = window.run; window.run = () => Promise.reject(new Error('Failed to fetch')); });
   await p.locator('.rwadd input[type=file]').nth(1).setInputFiles({ name: 'b.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(path.join(__dirname, 'gauge.jpg')) });
-  await p.waitForFunction(() => S.rw.pend.length === 1);
+  await p.waitForFunction(() => rwJobs().length === 1 && rwJobs()[0].tries > 0);
   ok(/올리기 대기 중 1장/.test(await p.locator('#rwPend').innerText()) && await p.locator('.rwt').count() === 1, 'R6) 통신 불량: 「올리기 대기 중 1장」 · 아직 목록에 안 들어감');
   await p.evaluate(() => { window.run = window.__run; return rwFlush(); });
-  await p.waitForFunction(() => S.rw.pend.length === 0 && document.querySelectorAll('.rwt').length === 2);
+  await p.waitForFunction(() => rwJobs().length === 0 && document.querySelectorAll('.rwt').length === 2);
   ok(await p.locator('#rwPend').innerText() === '' && count('ws_rw_add') === nr + 2, 'R7) 연결되면 자동으로 올라가고 대기 표시가 사라짐');
   await p.screenshot({ path: path.join(__dirname, 'shot_sb_rw.png'), fullPage: true });
   await p.locator('.rwim').first().click(); await p.locator('.rwv').waitFor();
@@ -597,6 +612,13 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.locator('.rwx').first().click();
   await p.waitForFunction(() => document.querySelectorAll('.rwt').length === 1);
   ok(count('ws_rw_delete') === 1, 'R11) ✕로 지움 (되묻기 뒤, 전 직원)');
+  await p.evaluate(() => { window.run = () => Promise.reject(new Error('Failed to fetch')); });
+  await p.locator('.rwadd input[type=file]').nth(1).setInputFiles({ name: 'c.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(path.join(__dirname, 'gauge.jpg')) });
+  await p.waitForFunction(() => rwJobs().length === 1 && rwJobs()[0].tries > 0);
+  const n12 = count('ws_rw_add');
+  await p.reload(); await p.waitForFunction(() => window.WS_OFFLINE && S.user);
+  await p.evaluate(() => openRw());
+  ok(await called('ws_rw_add', n12), 'R12) 앱을 닫았다 열어도 대기 사진이 남아 자동으로 올라감');
 
 
   // ── 주간/야간 작업내역 (결정 240) ──
@@ -778,13 +800,15 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   const mrows = await p.locator('.wrap.list .row').allInnerTexts(), mi = mrows.findIndex(x => /열화상/.test(x));
   ok(/계량기 검침/.test(mrows[mi + 1]), 'M1) 점검: 「계량기 검침」이 열화상 바로 아래');
   await p.evaluate(() => openMeter()); await p.locator('.wrap.list .row').first().click(); await p.waitForFunction(() => S.view === 'mt' && S.mt.stores);
-  await p.fill('.mtn input', '예시매장'); await p.click('.mts .mtadd');
-  ok(await p.locator('.mtc').count() === 2 && await p.locator('.mtpad').count() === 0, 'M2) 전기: 계량기 추가 · 서명 칸 없음');
-  await p.click('.mts .mtadd');
-  ok((await p.locator('.mtname.def').evaluateAll(a => a.map(e => e.value))).join() === '일반,비상,일반', 'M15) 전기 계량기 이름 일반·비상 번갈아 · 회색');
-  await p.locator('.mtname').nth(2).fill('냉동고'); await p.locator('.mtname').nth(2).fill(''); await p.locator('.mtn input').focus();
-  ok(await p.locator('.mtname').nth(2).inputValue() === '일반', 'M16) 이름을 비우면 기본 이름');
-  await p.locator('.mtc').nth(2).locator('.mth button').click();
+  ok(await p.locator('#mtq').count() === 0 && await p.locator('.mtpad').count() === 0 && await p.locator('.mtn-b').count() === 1 && await p.locator('.mtnote input').count() === 1, 'M2) 전기: 수도와 같은 카드 양식 · 검색창 없음 · 서명칸 없음 · 특이사항 입력칸');
+  await p.click('button:has-text("매장 관리")');
+  ok(await p.locator('.mtmgr-mulw small', { hasText: '배율입력' }).count() === 1 && await p.locator('.mtmgr-kind').count() === 1, 'M15) 전기 매장 관리: 배율입력 라벨 · 일반/비상 드롭다운');
+  await p.locator('.mtmgr-fl').first().selectOption('B1F');
+  await p.locator('.mtmgr-nm').first().fill('예시매장');
+  await p.locator('.mtmgr-mul').first().fill('40');
+  await p.locator('.mtmgr-kind').first().selectOption('일반');
+  await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => !S.mt.mgr && !S.mt.busy);
+  await p.click('.mtl .n button'); await p.waitForFunction(() => !S.mt.list);
   await p.locator('.mtc').first().locator('input[type=file]').first().setInputFiles([xjf('h1')]);
   await p.locator('#mtv').fill('12512'); await p.click('.dialog .btn.pri');
   ok(await p.locator('.mtphdel').count() === 1, 'M20-a) 찍은 사진 옆에 사진 지우기 단추');
@@ -792,65 +816,82 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(await p.locator('.mtphdel').count() === 0 && await p.evaluate(() => !S.mt.stores[0].meters[0].photo), 'M20) 사진 지우기 단추로 사진 비움');
   await p.locator('.mtc').first().locator('input[type=file]').first().setInputFiles([xjf('h1')]);
   await p.locator('#mtv').fill('12512'); await p.click('.dialog .btn.pri');
+  await p.locator('.mtc').first().locator('input.mtv[data-f=prev]').fill('12500');
+  await p.locator('.mtnote input').first().fill('EPS실 2번');
+  ok(await p.locator('.mtuse b').first().innerText() === '480', 'M16) 전기: 사용량 = (금월-전월) × 배율 (12×40=480)');
   const mu = UPLOADS.length;
   await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => S.mt.saved && !S.mt.dirty);
   const ms = last('ws_mt_save').a.p_d;
-  ok(UPLOADS.length === mu + 1 && ms.stores[0].meters[0].v === '12512' && ms.stores[0].meters[0].photo.file && await p.evaluate(() => !S.mt.list), 'M3) 전기: 사진 올리고 저장 · 입력 화면 유지');
+  ok(UPLOADS.length === mu + 1 && ms.stores[0].meters[0].v === '12512' && ms.stores[0].meters[0].mul === '40' && ms.stores[0].note === 'EPS실 2번' && ms.stores[0].meters[0].photo.file && await p.evaluate(() => !S.mt.list), 'M3) 전기: 사진·배율·특이사항 저장 · 입력 화면 유지');
   await p.evaluate(() => { S.mt.stores[0].meters[0].prev = '20000'; render(); });
-  ok(await p.locator('.mtprev').first().innerText() === '전월 20,000' && await p.locator('.mtc.low').count() === 1, 'M24) 전기: 지난달 참고 표시 · 전월보다 작음 알림');
-  await p.evaluate(() => { S.mt.stores[0].meters[0].prev = ''; render(); });
-  const xw = await p.evaluate(async () => { let out; window.XLSX = { utils: { book_new: () => ({}), aoa_to_sheet: a => ({ a }), book_append_sheet: (w, s) => { w.a = s.a; } }, writeFile: (w, n) => { out = { a: w.a, n }; } }; await mtExcel(); delete window.XLSX; return out; });
-  ok(/^전기검침_\d{4}-\d\d\.xlsx$/.test(xw.n) && JSON.stringify(xw.a) === JSON.stringify([['매장명', '구분', '검침값'], ['예시매장', '일반', 12512], ['예시매장', '비상', '']]), 'M4) 전기 엑셀 = 매장명·구분·검침값');
+  ok(await p.locator('.mtc.low').count() === 1, 'M24) 전기: 전월보다 작음 경고');
+  await p.evaluate(() => { S.mt.stores[0].meters[0].prev = '12500'; render(); });
+  const xm = await p.evaluate(() => mtExcelModel());
+  ok(/수검침 매장 전력사용량/.test(xm.title) && xm.items.length === 1 && xm.items[0].floor === 'B1F' && xm.items[0].mul === 40 && xm.items[0].use === 480 && xm.items[0].note === 'EPS실 2번', 'M4) 전기 엑셀 모델 = 층·구분·배율·종류·지침·사용량·특이사항');
   await p.evaluate(() => openMt('water')); await p.waitForFunction(() => S.mt.kind === 'water' && S.mt.stores);
-  await p.fill('.mtn input', '예시매장');
+  await p.evaluate(() => { S.mt.stores[0].name = '예시매장'; mtTouch(0); render(); });
   for (let i = 0; i < 3; i++) await p.locator('.mtc').nth(i).locator('input.mtv[data-f=v]').fill(String(100 + i));
   const wu = UPLOADS.length;
   await p.locator('.mtc').first().locator('input[type=file]').first().setInputFiles([xjf('h2')]); await p.click('.dialog .btn.pri');
   await p.locator('.mtpad').first().scrollIntoViewIfNeeded();
   const mbx = await p.locator('.mtpad canvas.i').first().boundingBox();
   await p.mouse.move(mbx.x + 20, mbx.y + 40); await p.mouse.down(); await p.mouse.move(mbx.x + 200, mbx.y + 90, { steps: 8 }); await p.mouse.move(mbx.x + 280, mbx.y + 40, { steps: 8 }); await p.mouse.up();
-  ok(await p.evaluate(() => !!S.mt.stores[0].sign) && await p.locator('.mtdel').count() === 1 && await p.evaluate(() => !mtCard({ k: 'w01', name: 'a', meters: [], sign: null }, 0).includes('mtdel')), 'M13) 수도: 카드 안 서명칸 · 미리 넣은 매장만 삭제 없음');
+  ok(await p.evaluate(() => !!S.mt.stores[0].sign) && await p.locator('.mtdel').count() === 0 && await p.locator('.mtadd').count() === 0 && await p.locator('.mth select').count() === 0 && await p.locator('.mtn-b').count() === 1 && await p.locator('.mtbrk').count() === 3 && await p.evaluate(() => !mtCard({ k: 'w01', name: 'a', meters: [], sign: null }, 0).includes('mtdel')), 'M13) 수도: 시안B 헤더·서명칸·고장 체크박스 · 계량기추가/드롭다운/매장삭제 제거');
   await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => S.mt.saved && !S.mt.dirty);
   const mw = last('ws_mt_save').a.p_d.stores[0];
   ok(UPLOADS.length === wu + 1 && !mw.signer && mw.sign.file && mw.meters.map(m => m.t).join() === '냉수,온수,환수' && mw.meters.every(m => m.photo === null), 'M5) 수도: 서명만 올리고 사진은 안 보냄');
   const mpg = await p.evaluate(() => mtPages());
-  ok(/수도계량기 검침표/.test(mpg) && /<img src=/.test(mpg), 'M6) 수도 검침표에 서명 그림');
+  ok(/수도계량기 검침표/.test(mpg) && /<img src=/.test(mpg) && (mpg.match(/<th>사용량<\/th>/g) || []).length === 3, 'M6) 수도 검침표에 서명 그림 · 냉/온/환 사용량 3열');
   ok(await p.evaluate(() => !S.mt.list) && await p.locator('.mtc').count() === 3, 'M10) 저장해도 입력 화면 위치 유지');
   await p.evaluate(() => back());
-  ok(await p.evaluate(() => S.view === 'mt' && S.mt.list) && await p.locator('.mtl tr').count() === 2 && await p.locator('.mtc').count() === 0 && await p.locator('.mtl .mtno').count() === 0, 'M23) 수도 입력 화면에서 뒤로가기 → 수도 첫 화면(목록)');
-  await p.click('.mtl button'); ok(await p.locator('.mtc').count() === 3, 'M11) 목록에서 매장을 누르면 수정 화면');
+  ok(await p.evaluate(() => S.view === 'mt' && S.mt.list) && await p.locator('.mtl tr:not(.mtfl)').count() === 2 && await p.locator('.mtc').count() === 0 && await p.locator('.mtl .mtno').count() === 0, 'M23) 수도 입력 화면에서 뒤로가기 → 수도 첫 화면(목록)');
+  await p.click('.mtl .n button'); ok(await p.locator('.mtc').count() === 3, 'M11) 목록에서 매장을 누르면 수정 화면');
   const cols = await p.evaluate(() => Array.from(document.querySelectorAll('.mttype')).map(e => getComputedStyle(e).color));
   const lowHide = await p.evaluate(() => getComputedStyle(document.querySelector('.mtc small.mtlow')).display === 'none');
   ok(cols[0] === 'rgb(31, 95, 168)' && cols[1] === 'rgb(180, 35, 24)' && cols[2] === 'rgb(24, 32, 43)' && lowHide, 'M21) 냉수 파랑·온수 빨강·환수 검정 · 평소 전월보다 작음 숨김');
   await p.locator('.mtc').first().locator('input.mtv[data-f=prev]').fill('7');
   ok(await p.evaluate(() => !!S.mt.stores[0].sign), 'M14) 서명 뒤 빈 칸을 채우면 서명 유지');
+  ok(await p.locator('.mtc').first().locator('.mtuse b').innerText() === '93' && await p.evaluate(() => mtPages().includes('<td class="r u">93</td>')), 'M28) 금월 입력 시 사용량(금월-전월) 자동 계산 표시 · PDF 사용량 칸 반영');
+  await p.locator('.mtc').nth(2).locator('.mtbrk input').check();
+  ok(await p.locator('.mtc').nth(2).locator('input.mtv[data-f=v]').isDisabled() && await p.locator('.mtc').nth(2).locator('.mtuse b').innerText() === '고장', 'M29) 고장 체크 시 금월 입력 비활성화 및 사용량 고장 표시');
+  await p.locator('.mtc').nth(2).locator('.mtbrk input').uncheck();
   await p.locator('.mtc').first().locator('input.mtv[data-f=v]').fill('3');
-  const lowCol = await p.evaluate(() => { const el = document.querySelector('.mtc.low small.mtlow'); return el && getComputedStyle(el).display === 'block' && getComputedStyle(el).color === 'rgb(180, 35, 24)'; });
-  ok(await p.locator('.mtc.low').count() === 1 && lowCol, 'M17) 금월이 전월보다 작으면 빨간색 알림');
+  const lowCol = await p.evaluate(() => { const el = document.querySelector('.mtc.low small.mtlow'); return el && getComputedStyle(el).display === 'block' && getComputedStyle(el).color === 'rgb(180, 35, 24)' && /전월보다 적은 값입니다/.test(el.textContent); });
+  ok(await p.locator('.mtc.low').count() === 1 && lowCol, 'M17) 금월이 전월보다 작으면 빨간색 경고문구');
+  await p.evaluate(() => { S.mt.avg3[S.mt.stores[0].meters[0].k] = 100; });
+  await p.locator('.mtc').first().locator('input.mtv[data-f=v]').fill('70');
+  const dropMsg = await p.evaluate(() => document.querySelector('.mtc.low small.mtlow').textContent);
+  ok(/사용량이 줄었으니 계량기 이상 확인바람/.test(dropMsg), 'M25) 3개월 평균 대비 30% 이상 감소 시 경고문구');
+  await p.evaluate(() => { S.mt.avg3 = {}; });
   await p.locator('.mtc').first().locator('input.mtv[data-f=v]').fill('999');
   ok(await p.evaluate(() => !S.mt.stores[0].sign && S.mt.dirty), 'M7) 값을 고치면 서명을 다시 받음');
   await p.evaluate(async () => { S.mt.dirty = false; S.mt.stores = null; await mtLoad(S.mt.ym); });   // 저장 안 하고 앱이 꺼진 것처럼 다시 불러옴 (확인 창은 자동 「예」)
   ok(await p.evaluate(() => S.mt.dirty && S.mt.stores[0].meters[0].v === '999' && !S.mt.list), 'M18) 저장 전 입력을 이어서');
-  await p.click('.mts .mtadd'); await p.click('text=+ 매장 추가'); await p.locator('.mtn input').nth(1).fill('남길매장');
-  await p.evaluate(() => { S.mt.kind = 'elec'; render(); });
-  await p.locator('.mtdel').first().click(); await p.waitForFunction(() => !S.mt.busy && S.mt.stores.length === 1);
-  const md = last('ws_mt_save').a.p_d;
-  ok(md.removed.length === 1 && md.stores.length === 0 && await p.evaluate(() => S.mt.stores[0].name === '남길매장' && S.mt.dirty && !!(S.mt.kind = 'water')), 'M8) 매장 삭제: 바로 저장 · 다른 매장의 저장 안 한 입력은 그대로');
   await p.evaluate(() => {
     S.mt.stores = [1, 2, 3, 4, 5, 19].map(n => Object.assign(mtStore('water'), { k: 'w' + String(n).padStart(2, '0'), name: n === 1 ? '직원식당' : n === 19 ? '미용실' : '매장' + n }));
     S.mt.stores[0].meters.forEach(m => { m.v = '116873'; }); S.mt.stores[0].sign = { id: 's', src: 'data:image/png;base64,iVBORw0KGgo=' };
-    S.mt.dirty = false; S.mt.list = true; S.mt.q = ''; S.mt.miss = false; render();
+    S.mt.dirty = false; S.mt.list = true; S.mt.mgr = false; render();
   });
   const allFl = await p.locator('.mtl .n small').allInnerTexts(), pg = await p.evaluate(() => mtPages());
-  ok(await p.locator('.mtz').count() === 0 && allFl[0] === 'B3F' && allFl[allFl.length - 1] === '3F' && (pg.match(/class="pg"/g) || []).length === 2 && /백 검침 1구역 \(B3F ~ 2F\)/.test(pg) && /116,873/.test(pg), 'M9) 수도: 구역 나눔 없이 모두 표시 · PDF는 구역별 2쪽');
-  await p.fill('#mtq', '미용실');
-  ok(await p.locator('.mtl tr').count() === 2 && /미용실/.test(await p.locator('.mtl').innerText()), 'M19-a) 매장명 검색');
-  await p.fill('#mtq', ''); await p.click('.mtf .btn');
-  ok(await p.locator('.mtl tr').count() === 6 && !/직원식당/.test(await p.locator('.mtl').innerText()), 'M19-b) 미입력·미서명만 보기');
-  await p.click('.mtf .btn');
-  await p.locator('.mtl button').last().click();
-  const vis = await p.evaluate(() => { const t = document.querySelector('.top').getBoundingClientRect().bottom, c = document.getElementById('mtc-w19').getBoundingClientRect().top; return c >= t - 1; });
-  ok(vis, 'M22) 매장명 클릭 시 상단 머리줄 아래에 매장명이 가려지지 않고 보임');
+  const flSeps = await p.locator('.mtl tr.mtfl').allInnerTexts();
+  ok(await p.locator('.mtz').count() === 0 && await p.locator('#mtq').count() === 0 && await p.locator('button:has-text("미입력")').count() === 0 && allFl[0] === 'B3F' && allFl[allFl.length - 1] === '3F' && flSeps.join(',') === 'B3F,B1F,1F,3F' && (pg.match(/class="pg"/g) || []).length === 2 && /백 검침 1구역 \(B3F ~ 2F\)/.test(pg) && /116,873/.test(pg), 'M9) 수도: 구역 나눔·검색창·미입력 버튼 없음 · 층별 구분선 · PDF는 구역별 2쪽');
+  await p.click('button:has-text("매장 관리")');
+  ok(await p.locator('.mtmgr-row').count() === 6 && await p.locator('.mtmgr-grip').count() === 6, 'M26) 매장 관리 화면 열림 · 드래그 손잡이 표시');
+  await p.click('button:has-text("+ 매장 추가")');
+  await p.locator('.mtmgr-row').last().locator('.mtmgr-fl').selectOption('2F');
+  await p.locator('.mtmgr-row').last().locator('.mtmgr-nm').fill('신규매장');
+  await p.locator('.mtmgr-row').last().locator('.mtmgr-chk input').nth(2).uncheck();
+  await p.evaluate(() => mtMgrMove(6, 0));
+  await p.locator('.mtmgr-row').nth(1).locator('.mtmgr-del').click();
+  await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => !S.mt.mgr && !S.mt.busy);
+  const mgSave = last('ws_mt_save').a.p_d;
+  const firstK = await p.evaluate(() => S.mt.stores[0].k);
+  ok(mgSave.order && mgSave.order[0] === firstK && mgSave.removed.length === 1 && await p.evaluate(() => S.mt.stores[0].name === '신규매장' && S.mt.stores[0].floor === '2F' && S.mt.stores[0].meters.map(m => m.t).join() === '냉수,온수'), 'M27) 매장 관리: 층·이름·계량기 종류 편집 · 순서 이동 · 삭제 저장');
+  const lastK = await p.evaluate(() => S.mt.stores[S.mt.stores.length - 1].k);
+  await p.locator('.mtl .n button').last().click();
+  const vis = await p.evaluate(k => { const t = document.querySelector('.top').getBoundingClientRect().bottom, c = document.getElementById('mtc-' + k).getBoundingClientRect().top; return c >= t - 1; }, lastK);
+  const tagBg = await p.evaluate(() => { const el = document.querySelector('.mtn-b .mtfl-tag'); return el ? getComputedStyle(el).backgroundColor : ''; });
+  ok(vis && tagBg === 'rgba(0, 0, 0, 0)', 'M22) 매장명 클릭 시 상단 머리줄 아래에 매장명이 가려지지 않고 보임 · 층 표시 흰 네모 없음');
   await p.evaluate(() => back());
   ok(await p.evaluate(() => S.view === 'mt' && S.mt.list), 'M23-a) 수도 입력 → 뒤로가기 = 수도 목록');
   await p.evaluate(() => back());
@@ -861,7 +902,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.evaluate(() => { S.mt.dirty = false; go('inspect'); });
   // ── 하자점검 (결정 266) ──
   await p.evaluate(() => go('inspect'));
-  ok(/매장 하자 점검/.test(await p.locator('.wrap.list .row').last().innerText()), 'H0) 점검 그룹 맨 아래에 「매장 하자 점검」');
+  ok(/매장 하자 점검/.test(await p.locator('.wrap.list .row').nth(-2).innerText()) && /매장명 비교·수정/.test(await p.locator('.wrap.list .row').last().innerText()), 'H0) 점검 그룹 아래에 「매장 하자 점검」 · 맨 아래 「매장명 비교·수정」');
   await p.evaluate(() => openDf()); await p.waitForFunction(() => S.df && S.df.list);
   ok(await p.locator('.dfc').count() === 1 && await p.locator('.dfplus').count() === 1 && await p.locator('.dfc .dfcam input[type=file]').count() === 1 && await p.locator('.dfc .whbs input[type=file]').count() === 1 && !/사진 없음/.test(await p.locator('.dfc').innerText()), 'H1) 하자 칸 1개 + 「+」 · 현장명·하자내용 · 카메라(사진 자리 한가운데)·파일 · 「사진 없음」 글자 없음');
   const hbar = await p.locator('#dfBar .btn').allInnerTexts();
@@ -937,6 +978,13 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.locator('.dfc').nth(3).locator('textarea').fill('도어 고장'); await p.click('#dfBar .btn.pri'); await p.waitForFunction(() => !S.df.busy && !S.df.f.id);
   const hsv = last('ws_hj_save').a.p_d;
   ok(hsv.id === 'WS-HJ-9' && hsv.items.map(x => x.n).join('|') === '국밥집|국밥집 2|국밥집 5|국밥집 3|국밥집 4' && hsv.items.every(x => x.k), 'H27) 저장 직전에도 합침 → 남이 그사이 넣은 칸도 지우지 않음 ' + hsv.items.map(x => x.n).join('|'));
+  // 끝 숫자만 다른 'B1'과 'B2'는 합쳐지지 않음 + 남이 지운 칸 되살아남 방지
+  HJ.push({ id: 'WS-HJ-B1', day: hday, due: hday, items: [{ k: 'b1k', n: 'B1', t: '누수', photo: null }], signSite: null, signFm: null, by: '남', at: '' });
+  await p.evaluate(() => dfLoad()); await p.waitForFunction(() => S.df.list.some(x => x.id === 'WS-HJ-B1'));
+  await p.locator('.dfc').first().locator('input.inp').fill('B2');
+  const b2Mate = await p.evaluate(() => dfFindMate());
+  ok(b2Mate === null, 'H27-1) 끝 숫자만 다른 B1과 B2는 같은 점검서로 합치지 않음');
+  HJ.splice(HJ.findIndex(x => x.id === 'WS-HJ-B1'), 1);
   HJ.splice(HJ.findIndex(x => x.id === 'WS-HJ-9'), 1); await p.evaluate(() => dfLoad()); await p.waitForFunction(() => S.df.list.length === 1);
   // 개선 1~3 검증 (목록 상태 배지·새 점검서 쓰기·작성일·최근 매장 칩·동료 점검서 안내·PDF 작성자/사진 생략/쪽 나눔)
   const hrowTx = await p.locator('.dfrow').first().innerText();
@@ -957,6 +1005,16 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(/띄어쓰기를 맞추면/.test(await p.locator('#dfMate').innerText()), 'H31c) 같은 날 동료 점검서와 띄어쓰기 다를 때 안내 배너 표시');
   await p.click('#dfMate .btn');
   ok(await p.evaluate(() => S.df.f.items[0].n === 'B1 기계실') && /자동으로 합쳐집니다/.test(await p.locator('#dfMate').innerText()), 'H31d) 「맞추기」 클릭 → 매장명 통일 및 합치기 안내');
+  const nm31 = await p.evaluate(() => {
+    const keep = S.df.f, card = (n, k) => ({ k, n, t: '', photo: null });
+    S.df.f = { ...dfNew(), items: [card('국밥집 B 1', 'm1'), card('국밥집 B 1 2', 'm2'), card('국밥집 B 2', 'm3')] };
+    dfMatchName('국밥집 B1'); const a = S.df.f.items.map(x => x.n).join('|');
+    S.df.f = { ...dfNew(), items: [card('국밥집', 'r1'), card('국밥집 2', 'r2')] }; S.df.rm = [];
+    dfRm(0); const b = S.df.f.items[0].n;
+    S.df.f = keep; S.df.rm = []; S.df.dirty = false; render();
+    return a + ' / ' + b;
+  });
+  ok(nm31 === '국밥집 B1|국밥집 B1 2|국밥집 B 2 / 국밥집', 'H31e) 끝 숫자 있는 이름 맞추기 · 첫 칸을 지워도 매장명 유지 ' + nm31);
   await p.evaluate(() => {
     S.df.f = { id: 'WS-HJ-OTHER', day: '2026-10-01', due: '2026-10-11', by: '박담당', signSite: null,
       items: Array.from({ length: 6 }, (_, i) => ({ k: 'long' + i, n: 'B1 매장 ' + (i + 1), t: '가나다라마바사아자차카타파하 '.repeat(14), photo: null })) };

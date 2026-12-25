@@ -4,7 +4,7 @@ const QRLIB = fs.readFileSync(require.resolve('qrcodejs2/qrcode.min.js'), 'utf8'
 const GU = 'https://n-test-0lu-script.googleusercontent.com';
 const fmFile = require('./fm_serve.js');
 (async () => {
-  await fetch('http://localhost:8123/seed');
+  await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed');
   const b = await chromium.launch();
   const c = await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   let slow = 0;
@@ -16,11 +16,13 @@ const fmFile = require('./fm_serve.js');
     if (u.pathname === '/run' && global.FAIL && (r.request().postData() || '').indexOf('bootstrap') !== -1) { global.FAIL = false; return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ __error: '네트워크 끊김' }) }); }
     if (u.pathname === '/run' && slow) { const body = r.request().postData() || ''; if (body.indexOf('bootstrap') !== -1) await new Promise(z => setTimeout(z, slow)); }
     const target = u.pathname.startsWith('/macros/') ? '/index?exec=' + encodeURIComponent('https://avenuel-fm.github.io/fm/ws/') : u.pathname + u.search;
-    const res = await r.fetch({ url: 'http://localhost:8123' + target }); r.fulfill({ response: res }); });
+    const res = await r.fetch({ url: 'http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '' + target }); r.fulfill({ response: res }); });
   const p = await c.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
   const fr = () => p.frameLocator('iframe');
   await p.goto('https://avenuel-fm.github.io/fm/ws/');
   await fr().locator('.key').first().waitFor();
+  await fr().locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
+  await fr().locator('#loginStaff').selectOption('S001');
   for (const k of '1234') await fr().locator(`.key:text-is("${k}")`).click();
   await fr().locator('.grid6').waitFor();
   console.log('1) PIN 로그인 → 메인');
@@ -64,7 +66,9 @@ const fmFile = require('./fm_serve.js');
   await cPc.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ contentType: 'application/javascript', body: QRLIB }));
   const pPc = await cPc.newPage(); pPc.on('pageerror', e => errs.push(e.message));
   await pPc.addInitScript(() => { window.__WS_IDLE_MS = 2500; });
-  await pPc.goto('http://localhost:8123/index'); await pPc.locator('.key').first().waitFor();
+  await pPc.goto('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/index'); await pPc.locator('.key').first().waitFor();
+  await pPc.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
+  await pPc.selectOption('#loginStaff', 'S001');
   for (const k of '1234') await pPc.click(`.key:text-is("${k}")`);
   await pPc.waitForSelector('.grid6');
   const tBox = await pPc.locator('#idleTime').boundingBox();

@@ -11,10 +11,11 @@ function page(name, vars) {
   s = s.replace('<?!= JSON.stringify(APP.version) ?>', JSON.stringify(APP.version)).replace('<?!= JSON.stringify(execUrl) ?>', JSON.stringify(vars.execUrl || '')).replace('<?!= JSON.stringify(qr) ?>', JSON.stringify(vars.qr || ''));
   return s.replace('<head>', '<head>' + shim);
 }
-global.ScriptApp = { getService: () => ({ getUrl: () => 'http://localhost:8123/check-base' }) };
+const PORT = Number(process.env.WS_TEST_PORT) || 8123;
+global.ScriptApp = { getService: () => ({ getUrl: () => 'http://localhost:' + PORT + '/check-base' }) };
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
-  if (u.pathname === '/index') { res.setHeader('content-type', 'text/html; charset=utf-8'); return res.end(page('Index', { execUrl: u.searchParams.get('exec') || 'http://localhost:8123/check-base' })); }
+  if (u.pathname === '/index') { res.setHeader('content-type', 'text/html; charset=utf-8'); return res.end(page('Index', { execUrl: u.searchParams.get('exec') || ('http://localhost:' + PORT + '/check-base') })); }
   if (u.pathname === '/check-base' || u.pathname === '/check') { const fe = u.searchParams.get('fe') || ''; res.setHeader('content-type', 'text/html; charset=utf-8'); return res.end(page('Check', { qr: isQrToken_(fe) ? fe : '' })); }
   if (u.pathname === '/exec') {  // 구글 웹앱 /exec 흉내: GET ?api=check, POST(text/plain JSON) — GitHub check.html 시험용
     res.setHeader('access-control-allow-origin', '*'); res.setHeader('content-type', 'application/json');
@@ -23,7 +24,7 @@ http.createServer((req, res) => {
     res.statusCode = 404; return res.end('{}');
   }
   if (u.pathname === '/run') { let b = ''; req.on('data', c => b += c); req.on('end', () => { const { fn, args } = JSON.parse(b); let out; try { out = global[fn](...args); } catch (e) { out = { __error: String(e.message || e) }; } res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out === undefined ? null : out)); }); return; }
-  if (u.pathname === '/seed') { const SG = fs.readFileSync(path.join(__dirname, 'sig_b64.txt'), 'utf8'); setup_(); addStaff_('홍길동', '1234', '전방파트', '소장'); addStaff_('김철수', '5678', '기건파트', '직원'); const tk = login('1234','x', SG).token; feAdd(tk, { floor: '3F', store: '샤넬 뷰티', count: 2 }); feAdd(tk, { floor: 'B1', store: '공용부', count: 1 });
+  if (u.pathname === '/seed') { const SG = fs.readFileSync(path.join(__dirname, 'sig_b64.txt'), 'utf8'); setup_(); const s1 = addStaff_('홍길동', '1234', '전방파트', '소장'); addStaff_('김철수', '5678', '기건파트', '직원'); const tk = login('1234','x', SG, s1.staff_id).token; feAdd(tk, { floor: '3F', store: '샤넬 뷰티', count: 2 }); feAdd(tk, { floor: 'B1', store: '공용부', count: 1 });
     res.end(JSON.stringify(feList(tk).items)); return; }
   res.statusCode = 404; res.end();
-}).listen(8123, () => console.log('listening'));
+}).listen(PORT, () => console.log('listening'));

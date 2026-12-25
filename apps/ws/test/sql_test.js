@@ -15,7 +15,7 @@ create role anon nologin; create role authenticated nologin; create role service
 create schema extensions; create schema auth; create schema storage;
 create table auth.users (id uuid primary key default gen_random_uuid(), email text);
 create table storage.buckets (id text primary key, name text, public boolean);
-create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, created_at timestamptz not null default now());
 alter table storage.objects enable row level security;
 grant all on storage.objects to anon, authenticated;   -- Supabase처럼 표 권한은 있고 RLS 정책으로 막음
 grant usage on schema public, storage to anon, authenticated, service_role;
@@ -64,11 +64,16 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const bk = await one("select public from storage.buckets where id = 'ws-files'");
   ok(bk && bk.public === true, '버킷 ws-files 공개');
 
-  // ── 로그인 ──
-  const login = (pin, dev, url, p) => as('authenticated', 'select ws_login($1,$2,$3,$4) r', [pin, dev, url || null, p || null]).then(r => r[0].r);
+  // ── 로그인 (이름 선택 + PIN 4자리) ──
+  const PIN_SID = { '1234': 'S001', '5678': 'S002', '2468': 'S003', '1357': 'T09' };
+  const login = (pin, dev, url, p, sid) => as('authenticated', 'select ws_login($1,$2,$3,$4,$5) r', [pin, dev, url || null, p || null, sid !== undefined ? sid : (PIN_SID[pin] || 'S001')]).then(r => r[0].r);
+  const namesRes = (await as('authenticated', 'select ws_login_names() r'))[0].r;
+  ok(namesRes.ok && namesRes.items.length === 3 && !namesRes.items[0].pin_hash, '로그인 이름 목록: 활성 직원 3명(PIN 해시 제외)');
+  ok(/permission denied/.test(await asErr('anon', 'select ws_login_names()')), '비로그인: ws_login_names 못 부름');
+  ok(/이름을 먼저 골라/.test((await login('1234', 'devA', null, null, '')).error), '이름 없이 로그인 시도 → 거절');
   let r = await login('1234', 'devA');
   ok(r.ok === false && r.needSign === true && r.name === '홍길동' && r.day === D, '근무일 첫 로그인 → 서명 요청 (표 안 줌)');
-  const bad = await asErr('authenticated', "select ws_login('1234','devA','https://x/a.png','bad/a.png')");
+  const bad = await asErr('authenticated', "select ws_login('1234','devA','https://x/a.png','bad/a.png','S001')");
   ok(/서명이 비어/.test(bad), '서명 경로가 sign/ 아니면 거부');
   r = await login('1234', 'devA', 'https://x/sign/2026-11/a.png', 'sign/2026-11/a.png');
   ok(r.ok === true && /^S001\.\d{13}\.[0-9a-f]{36}$/.test(r.token) && r.user.role === '소장', '서명과 함께 → 기기 표 ' + String(r.token).slice(0, 20) + '…');
@@ -80,6 +85,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   r = await login('1234', 'devB');
   ok(r.ok === true, '같은 날 다시 로그인 → 서명 없이 바로');
   ok((await one('select count(*)::int n from signs')).n === 1, '서명은 하루 한 줄');
+  ok(!(await login('5678', 'devB', null, null, 'S001')).ok, '다른 직원 PIN으로 홍길동 로그인 시도 → 거절');
 
   // 메인
   await q("insert into fire_ext (fe_id, floor, store_name, name, qr_token, created_at) values ('F1','1F','가','1','q1', now() - interval '40 days'), ('F2','1F','나','1','q2', now() - interval '40 days'), ('F3','2F','다','1','q3', now() - interval '40 days')");
@@ -93,27 +99,26 @@ alter default privileges in schema public grant all on sequences to anon, authen
   await as('authenticated', 'select ws_logout($1)', [tok]);
   ok(/LOGIN/.test(await asErr('authenticated', 'select ws_bootstrap($1)', [tok])), '로그아웃한 표 → LOGIN');
 
-  // ── PIN 잠금 ──
-  for (let i = 1; i <= 4; i++) r = await login('0000', 'devX');
-  ok(r.error === 'PIN이 맞지 않습니다. (4/5)', '틀리면 횟수 안내 (4/5)');
-  r = await login('0000', 'devX');
-  ok(/5분 동안/.test(r.error), '5번째 → 이 기기 5분 잠금');
-  r = await login('1234', 'devX');
-  ok(/5분 동안/.test(r.error), '잠긴 기기는 맞는 PIN도 막음');
-  ok((await login('1234', 'devY')).ok, '다른 기기는 됨');
+  // ── PIN 잠금 (계정별 5분→15분→60분, 기기명 변경 우회 불가, 다른 직원 영향 없음) ──
   await q("delete from ws_pin_guard");
-  for (let i = 0; i < 29; i++) await login('0000', 'd' + i);
-  r = await login('0000', 'dz');
-  ok(/모든 로그인/.test((await login('1234', 'dq')).error), '기기를 바꿔 가며 30번 틀리면 → 모두 잠금');
-  const g = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'all'");
-  ok(g.locks === 1 && g.s > 590 && g.s <= 600, '첫 전체 잠금 10분');
-  await q("update ws_pin_guard set lock_until = now() - interval '1 second', locks = 2 where key = 'all'");
-  for (let i = 0; i < 30; i++) await login('0000', 'e' + i);
-  const g3 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'all'");
-  ok(g3.locks === 3 && g3.s > 3590, '6시간 안 3번째 전체 잠금은 1시간');
-  ok((await one("select count(*)::int n from change_log where what = 'PIN 전체 잠금'")).n === 2, '전체 잠금은 변경기록에 남음');
+  for (let i = 1; i <= 4; i++) r = await login('0000', 'dev' + i, null, null, 'S001');
+  ok(r.error === 'PIN이 맞지 않습니다. (4/5)', '기기 이름을 바꿔도 같은 계정이면 횟수 누적 (4/5)');
+  r = await login('0000', 'dev5', null, null, 'S001');
+  ok(/5분 동안/.test(r.error), '5번째 → 해당 계정 5분 잠금');
+  r = await login('1234', 'devOther', null, null, 'S001');
+  ok(/5분 동안/.test(r.error), '잠긴 계정은 다른 기기에서 맞는 PIN도 막음');
+  ok((await login('5678', 'devOther', null, null, 'S002')).needSign === true, '다른 직원(김철수) 로그인은 막히지 않음');
+  await q("update ws_pin_guard set lock_until = now() - interval '1 second' where key = 'staff:S001'");
+  for (let i = 0; i < 5; i++) r = await login('0000', 'b' + i, null, null, 'S001');
+  const g2 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'staff:S001'");
+  ok(/15분 동안/.test(r.error) && g2.locks === 2 && g2.s > 890 && g2.s <= 900, '6시간 안 2번째 계정 잠금 15분');
+  await q("update ws_pin_guard set lock_until = now() - interval '1 second' where key = 'staff:S001'");
+  for (let i = 0; i < 5; i++) r = await login('0000', 'c' + i, null, null, 'S001');
+  const g3 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'staff:S001'");
+  ok(/60분 동안/.test(r.error) && g3.locks === 3 && g3.s > 3590, '6시간 안 3번째 계정 잠금은 60분');
+  ok((await one("select count(*)::int n from change_log where what = 'PIN 계정 잠금'")).n === 3, '계정 잠금은 변경기록에 남음');
   await q("delete from ws_pin_guard");
-  ok(/PIN 4자리/.test((await login('12a4', 'z')).error), 'PIN 모양이 틀리면 안내');
+  ok(/PIN 4자리/.test((await login('12a4', 'z', null, null, 'S001')).error), 'PIN 모양이 틀리면 안내');
 
   // ── 출근현황으로 나누기 (결정 92) ──
   const days = v => JSON.stringify(Array.from({ length: 31 }, (_, i) => i === di ? v : ''));
@@ -548,7 +553,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ad = await call('ws_admin_staff_save', [tk, J({ name: '박민수', pin: '1357' })]);
   const nw = ad.staff.find(x => x.name === '박민수');
   ok(ad.ok && nw.staff_id === 'S004' && nw.part === '전방파트' && nw.role === '직원', '직원 추가 S004 (파트·역할 기본값)');
-  const nt = await login('1357', 'n1', 'https://x/sign/n.png', 'sign/2026-11/n.png');
+  const nt = await login('1357', 'n1', 'https://x/sign/n.png', 'sign/2026-11/n.png', 'S004');
   ok(nt.ok === true || nt.needSign === true || nt.blocked === true, '새 직원 PIN 으로 로그인됨 (' + JSON.stringify(Object.keys(nt)) + ')');
   ad = await call('ws_admin_staff_save', [tk, J({ staff_id: 'S004', name: '박민수', part: '기건파트', role: '파트장' })]);
   ok(ad.staff.find(x => x.staff_id === 'S004').role === '파트장', '직원 편집: 파트·역할');
@@ -601,6 +606,9 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(ah.ok && /a1\.pdf$/.test(ah.rec.pdf.url) && (await one("select file_name, drive_folder from files where kind = 'ahu_pdf'")).file_name === D + '_공조기환기온도.pdf', '공조기 PDF 저장 · 파일 이름');
   await q("update daily_log set humidity = 45 where log_date = $1", [D]);
   ok((await call('ws_ahu_get', [tk, D])).wx.humidity === 45, '공조기: 종합업무일지 습도 칸을 읽음');
+  await db.exec(SQL('36_weather_humidity.sql')); await db.exec(SQL('36_weather_humidity.sql'));
+  await q("select ws_log_weather($1::date, $2::jsonb)", [D, J({ '습도': '60' })]); await q("select ws_log_weather($1::date, $2::jsonb)", [D, J({})]);
+  ok((await call('ws_ahu_get', [tk, D])).wx.humidity === 60, '공조기: 새로 읽은 습도로 바뀜 · 못 읽으면 남김 (36)');
   {   // 서명란: 소장 > 부소장, 기계·건축 파트장 > 냉동장, 그날 서명한 사람만 (사용자 11-19)
     const X = '2026-10-05', sf = (await one('select sign_file_id::text f from signs where sign_file_id is not null limit 1')).f;
     const sg = async () => (await call('ws_ahu_get', [tk, X])).signs;
@@ -949,6 +957,9 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok((await call('ws_dw_delete', [tk, xd.item.id])).ok && !(await call('ws_log_get', [tk, ''])).tbm['전기방재'].includes('복도 조명 안정기 교체(수정)'), '일지 연동: 삭제하면 금일작업에서도 빠짐');
   await call('ws_dw_save', [tk, J({ parts: ['전기방재'], workers: '박', floor: '2F', content: '배관 점검' })]);
   ok((await call('ws_dw_list', [tk, '박', '', ''])).list.length === 1 && (await call('ws_dw_list', [tk, '배관', '', ''])).list.length === 1 && (await call('ws_dw_list', [tk, '2f', '', ''])).list.length === 1 && (await call('ws_dw_list', [tk, 'zzz', '', ''])).list.length === 0, '주간작업: 작업자·내용·위치로 검색');
+  // 03_docs.sql 을 나중에 다시 실행해도 주간작업 → 종합업무일지 연동이 풀리지 않아야 함
+  await db.exec(SQL('03_docs.sql'));
+  ok((await call('ws_log_get', [tk, ''])).tbm['전기방재'][0] === '2F 배관 점검', '일지 연동: 03_docs.sql 재실행 뒤에도 주간작업 그대로 들어옴');
   const xn = await call('ws_dn_save', [tk, J({ day: '', co: ' OO인테리어 ', floor: '3F', content: '매장 천장 방염 도장', note: '기타', photos: [{ file: XP('n1') }, { file: XP('n2') }, { file: XP('n3') }], fire: [{ file: XP('f1') }], pledge: [] })]);
   ok(xn.ok && /^WS-WN-\d{8}-001$/.test(xn.item.id) && xn.item.co === 'OO인테리어' && xn.item.photos.length === 3 && xn.item.fire.length === 1 && xn.item.pledge.length === 0, '야간작업: 저장 (현장 3 · 방염서류 1 · 각서 없음)');
   ok((await call('ws_dn_save', [tk, J({ co: '', content: 'x' })])).ok === false && (await call('ws_dn_save', [tk, J({ co: 'a', content: '' })])).ok === false, '야간작업: 업체명·작업내용 필수');
@@ -989,19 +1000,19 @@ alter default privileges in schema public grant all on sequences to anon, authen
     const MP = (n, e) => { const p = 'dw_photo/' + ym + '/' + n + '.' + e; return { url: PUB + p, path: p }; };
     const now = (await one("select to_char(ws_work_day(), 'YYYY-MM') m")).m, prevYm = (await one("select to_char(ws_work_day() - interval '1 month', 'YYYY-MM') m")).m;
     const st = (k, name, v, more) => Object.assign({ k, name, meters: [{ k: k + 'm', t: '냉수', prev: '10', v, photo: null }] }, more);
-    ok(/permission denied/.test(await asErr('anon', "select ws_mt_get('x','elec','2026-01')")) && /permission denied/.test(await asErr('authenticated', "select ws_mt_base_('elec','2026-01')")), '검침: 비로그인·내부 함수 못 부름');
+    ok(/permission denied/.test(await asErr('anon', "select ws_mt_get('x','elec','2026-01')")) && /permission denied/.test(await asErr('authenticated', "select ws_mt_base_('elec','2026-01')")) && /permission denied/.test(await asErr('authenticated', "select ws_mt_avg3_('water','2026-01')")), '검침: 비로그인·내부 함수 못 부름');
     const w1 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: prevYm, stores: [st('a', 'A매장', '1,234', { signer: '김', sign: { file: MP('s1', 'png') } }), st('b', 'B매장', '50')] })]);
     const by = (r, k) => r.stores.find(s => s.k === k);
     ok(w1.ok && w1.stores.length === 34 && w1.stores[0].name === '직원식당' && w1.stores[31].name === '키이로' && w1.stores[0].meters.map(m => m.t).join() === '냉수,온수,환수' && by(w1, 'a').meters[0].v === '1234' && by(w1, 'a').sign.src.endsWith('s1.png'), '검침: 수도 첫 달 = 매장 32곳 · 저장 · 서명');
     const w2 = await call('ws_mt_get', [tk, 'water', now]);
-    ok(w2.ok && !w2.saved && by(w2, 'a').meters[0].prev === '1234' && by(w2, 'a').meters[0].v === '' && by(w2, 'a').sign === null && by(w2, 'a').meters[0].t === '냉수' && w2.stores.length === 34, '검침: 새 달 = 직전 달 매장 · 전월 = 직전 금월 · 서명 비움');
-    const w3 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('b', 'B매장', '60')] })]);
-    const w4 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('c', 'C매장', '1')], removed: ['a'] })]);
-    ok(w3.stores.length === 34 && by(w3, 'a').name === 'A매장' && !by(w4, 'a') && by(w4, 'c') && by(w4, 'b').meters[0].v === '60' && w4.stores.length === 34, '검침: 고친 매장만 보내도 합쳐짐 · 지운 매장 빠짐');
+    ok(w2.ok && !w2.saved && by(w2, 'a').meters[0].prev === '1234' && by(w2, 'a').meters[0].v === '' && by(w2, 'a').sign === null && by(w2, 'a').meters[0].t === '냉수' && w2.stores.length === 34 && Number(w2.avg3.am) === 1224 && Number(w2.avg3.bm) === 40, '검침: 새 달 = 직전 달 매장 · 전월 = 직전 금월 · 서명 비움 · 직전 3개월 평균 사용량 계산');
+    const w3 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [{ k: 'b', name: 'B매장', floor: '2F', meters: [{ k: 'bm', t: '냉수', prev: '10', v: '60', broken: true, photo: null }] }] })]);
+    const w4 = await call('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('c', 'C매장', '1', { floor: '6F' })], removed: ['a'], order: ['c', 'b'] })]);
+    ok(w3.stores.length === 34 && by(w3, 'a').name === 'A매장' && by(w3, 'b').floor === '2F' && by(w3, 'b').meters[0].broken === true && !by(w4, 'a') && by(w4, 'c') && by(w4, 'c').floor === '6F' && by(w4, 'b').meters[0].v === '60' && w4.stores.length === 34 && w4.stores[0].k === 'c' && w4.stores[1].k === 'b', '검침: 고친 매장만 보내도 합쳐짐 · 층·고장 저장 · 순서 변경 · 지운 매장 빠짐');
     ok(/숫자만/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', 'D', 'abc')] })])) && /매장명/.test(await callErr('ws_mt_save', [tk, J({ kind: 'water', ym: now, stores: [st('d', ' ', '1')] })])) && (await call('ws_mt_save', [tk, J({ kind: 'water', ym: '2099-01', stores: [] })])).ok === false, '검침: 숫자 아님·매장명 없음·미래 달 거부');
-    const e0 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: prevYm, stores: [{ k: 'e', name: 'E', meters: [{ k: 'em', t: '비상', v: '120', photo: null }] }] })]);
+    const e0 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: prevYm, stores: [{ k: 'e', name: 'E', floor: 'B1F', note: '2번 분전반', meters: [{ k: 'em', t: '비상', mul: '40', prev: '100', v: '120', photo: null }] }] })]);
     const eNext = await call('ws_mt_get', [tk, 'elec', now]);
-    ok(e0.ok && eNext.ok && !eNext.saved && eNext.stores[0].meters[0].prev === '120' && eNext.stores[0].meters[0].v === '', '검침: 전기 새 달에도 전월 값 이월');
+    ok(e0.ok && eNext.ok && !eNext.saved && eNext.stores[0].note === '2번 분전반' && eNext.stores[0].meters[0].mul === '40' && eNext.stores[0].meters[0].prev === '120' && eNext.stores[0].meters[0].v === '' && Number(eNext.avg3.em) === 800, '검침: 전기 새 달에도 전월·배율·특이사항 이월 · 배율 반영 3개월 평균');
     const e1 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', sign: { file: MP('s2', 'png') }, meters: [{ k: 'em', t: '비상', prev: '120', v: '7', photo: { file: MP('p1', 'jpg') } }] }] })]);
     const e2 = await call('ws_mt_save', [tk, J({ kind: 'elec', ym: now, stores: [{ k: 'e', name: 'E', meters: e1.stores[0].meters }] })]);
     ok(e1.stores[0].meters[0].t === '비상' && e1.stores[0].meters[0].prev === '120' && e1.stores[0].sign === null && e2.stores[0].meters[0].photo.id === e1.stores[0].meters[0].photo.id && e2.stores[0].meters[0].photo.src.endsWith('p1.jpg'), '검침: 전기 이름·전월·사진 유지 · 전기는 서명 안 받음');
@@ -1031,15 +1042,22 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok((await call('ws_admin_set_menu', [tk, ['inspect.defect']])).ok && /사용 중지/.test(await callErr('ws_hj_list', ['emp', '', '', ''])) && (await call('ws_hj_list', [tk, '', '', ''])).ok, '하자점검: 메뉴를 끄면 직원은 서버에서도 막힘 · 소장은 엶');
   await call('ws_admin_set_menu', [tk, []]);
   ok((await call('ws_hj_delete', [tk, hj.item.id])).ok && (await call('ws_hj_list', [tk, '', '', ''])).list.length === 0 && (await call('ws_hj_delete', [tk, hj.item.id])).ok === false, '하자점검: 지움 (숨김) · 또 지우면 안내');
-  // 여러 직원 합치기 (결정 340): 같은 날 + 같은 매장명이면 한 점검서 · 칸 번호 k 로 합침
+  // 여러 직원 합치기 (결정 340 · 2순위 10번): 같은 날 + 정확히 같은 매장명만 합침 · 지운 칸 되살아남 방지
+  await db.exec(SQL('35_defect_merge.sql')); await db.exec(SQL('35_defect_merge.sql'));
+  ok(true, '35_defect_merge.sql 두 번 실행해도 오류 없음');
   const mA = await call('ws_hj_save', [tk, J({ items: [{ k: 'a1', n: '국밥집', t: '문 틀어짐' }, { k: 'a2', n: '국밥집 2', t: '타일 깨짐' }] })]);
-  const mB = await call('ws_hj_save', [tk, J({ day: mA.item.day, items: [{ k: 'b1', n: '국밥집 3', t: '조명 고장' }] })]);
-  ok(mA.ok && mB.ok && mB.item.id === mA.item.id && mB.item.items.map(x => x.k + ':' + x.n).join('|') === 'a1:국밥집|a2:국밥집 2|b1:국밥집 3', '하자점검 합치기: 다른 직원이 id 없이 저장해도 같은 날·같은 매장 점검서에 칸이 붙음 (남의 칸 안 지움)');
+  const mB = await call('ws_hj_save', [tk, J({ day: mA.item.day, items: [{ k: 'b1', n: '국밥집', t: '조명 고장' }] })]);
+  ok(mA.ok && mB.ok && mB.item.id === mA.item.id && mB.item.items.map(x => x.k + ':' + x.n).join('|') === 'a1:국밥집|a2:국밥집 2|b1:국밥집', '하자점검 합치기: 다른 직원이 id 없이 저장해도 같은 날·정확히 같은 매장 점검서에 칸이 붙음');
   const mC = await call('ws_hj_save', [tk, J({ id: mA.item.id, day: mA.item.day, removed: ['a2'], items: [{ k: 'a1', n: '국밥집', t: '문 틀어짐(수정)' }] })]);
   ok(mC.ok && mC.item.items.map(x => x.k + ':' + x.t).join('|') === 'a1:문 틀어짐(수정)|b1:조명 고장', '하자점검 합치기: 내가 고친 칸은 바뀌고 · 지운 칸만 빠지고 · 남의 칸(b1)은 그대로');
+  const mRevive = await call('ws_hj_save', [tk, J({ id: mA.item.id, day: mA.item.day, items: [{ k: 'a2', n: '국밥집 2', t: '타일 깨짐' }, { k: 'b2', n: '국밥집', t: '새 하자' }] })]);
+  ok(mRevive.ok && mRevive.item.items.map(x => x.k).join('|') === 'a1|b1|b2', '하자점검 합치기: 남이 지운 칸(a2)은 옛 목록으로 다시 저장해도 되살아나지 않음');
+  const mB1 = await call('ws_hj_save', [tk, J({ day: mA.item.day, items: [{ k: 'f1', n: 'B1', t: '누수' }] })]);
+  const mB2 = await call('ws_hj_save', [tk, J({ day: mA.item.day, items: [{ k: 'f2', n: 'B2', t: '균열' }] })]);
+  ok(mB1.ok && mB2.ok && mB1.item.id !== mB2.item.id, '하자점검 합치기: 끝 숫자만 다른 B1과 B2는 합치지 않고 따로 저장');
   const mD = await call('ws_hj_save', [tk, J({ day: mA.item.day, items: [{ k: 'c1', n: '냉면집', t: 'x' }] })]);
   ok(mD.ok && mD.item.id !== mA.item.id && (await call('ws_hj_save', [tk, J({ items: Array.from({ length: 39 }, (_, j) => ({ k: 'z' + j, n: '국밥집', t: 'x' })) })])).ok === false, '하자점검 합치기: 다른 매장은 따로 · 합쳐서 40칸 넘으면 거부');
-  await call('ws_hj_delete', [tk, mA.item.id]); await call('ws_hj_delete', [tk, mD.item.id]);
+  await call('ws_hj_delete', [tk, mA.item.id]); await call('ws_hj_delete', [tk, mB1.item.id]); await call('ws_hj_delete', [tk, mB2.item.id]); await call('ws_hj_delete', [tk, mD.item.id]);
   // ══ POPUP 배치기간 (30_fe_popup.sql, 결정 418) ══
   await db.exec(SQL('30_fe_popup.sql')); await db.exec(SQL('30_fe_popup.sql'));
   const day = n => new Date(Date.now() + 9 * 3600000 + n * 86400000).toISOString().slice(0, 10);
@@ -1081,6 +1099,97 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(stSeen.length === 0 && stReal && stReal.name === 'sign/lock_test.png', '저장소 ws-files: 로그인 보기·고치기·지우기 모두 막힘');
   // 표 직접 접근을 막아도 기존 앱 RPC는 정상 동작
   ok((await call('ws_bootstrap', [tk])).ok, '표 직접 접근 차단 후에도 ws_bootstrap(RPC) 정상 동작');
+  // ══ 1순위 점검 개선 (34_p1_security_locks.sql) ══
+  await db.exec(SQL('23_fire_equip.sql'));
+  await db.exec(SQL('24_offline.sql'));
+  await db.exec(SQL('34_p1_security_locks.sql')); await db.exec(SQL('34_p1_security_locks.sql'));
+  ok(true, '34_p1_security_locks.sql 두 번 실행해도 오류 없음');
+
+  // 1) CAD 통로 반복 실패 시 잠금 단계 올림 (5분 → 15분 → 60분) + 전체 잠금('all') 공유
+  await q("delete from ws_pin_guard where key in ('cadpc', 'all')");
+  let cadErr = '';
+  for (let i = 0; i < 5; i++) cadErr = (await as('service_role', "select ws_cad_pc_check('9999') r").then(r => r[0].r)).error;
+  const cg1 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'cadpc'");
+  ok(/5분 동안 막았/.test(cadErr) && cg1.locks === 1 && cg1.s > 290 && cg1.s <= 300, 'CAD PIN 1차 잠금: 5분 (' + cg1.s + '초)');
+  await q("update ws_pin_guard set lock_until = now() - interval '1 second' where key = 'cadpc'");
+  for (let i = 0; i < 5; i++) cadErr = (await as('service_role', "select ws_cad_pc_check('9999') r").then(r => r[0].r)).error;
+  const cg2 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'cadpc'");
+  ok(/15분 동안 막았/.test(cadErr) && cg2.locks === 2 && cg2.s > 890 && cg2.s <= 900, 'CAD PIN 2차 잠금: 15분으로 늘어남 (' + cg2.s + '초)');
+  await q("update ws_pin_guard set lock_until = now() - interval '1 second' where key = 'cadpc'");
+  for (let i = 0; i < 5; i++) cadErr = (await as('service_role', "select ws_cad_pc_check('9999') r").then(r => r[0].r)).error;
+  const cg3 = await one("select locks, extract(epoch from lock_until - now())::int s from ws_pin_guard where key = 'cadpc'");
+  ok(/60분 동안 막았/.test(cadErr) && cg3.locks === 3 && cg3.s > 3590 && cg3.s <= 3600, 'CAD PIN 3차 잠금: 60분으로 늘어남 (' + cg3.s + '초)');
+  // 전체 잠금('all'): 30회 누적 시 CAD·웹 로그인 모두 차단
+  await q("delete from ws_pin_guard where key in ('cadpc', 'all')");
+  for (let b = 0; b < 6; b++) {
+    for (let i = 0; i < 5; i++) await as('service_role', "select ws_cad_pc_check('9999') r");
+    await q("update ws_pin_guard set lock_until = now() - interval '1 second' where key = 'cadpc'");
+  }
+  const cadAllErr = (await as('service_role', "select ws_cad_pc_check('1234') r").then(r => r[0].r)).error;
+  const webUnaffected = (await as('authenticated', "select ws_login('1234', 'devAllCheck', null, null, 'S001') r").then(r => r[0].r)).ok;
+  ok(/모든 로그인/.test(cadAllErr) && webUnaffected === true, 'CAD PIN 30회 실패 → CAD 전체 잠금(all) 발동, 웹 계정별 로그인은 영향 없음');
+  await q("delete from ws_pin_guard where key in ('cadpc', 'all')");
+
+  // 2) 근무표 빈 달 첫 업로드: 일반 직원이 자기를 총무로 적어도 거절, 직전 달 총무·소장은 허용
+  const selfBoss = J([{ sec: '관리', role: '총무', name: '이영희', days: [] }]);
+  const emptyDeny = await call('ws_att_put', ['emp', '2099-03', selfBoss, null]);
+  ok(emptyDeny.ok === false && /소장·부소장·총무만/.test(emptyDeny.error), '근무표 첫 업로드: 일반 직원이 빈 달에 자기를 총무로 적어도 거절');
+  const emptyBoss = await call('ws_att_put', [tk, '2099-03', selfBoss, null]);
+  ok(emptyBoss.ok === true, '근무표 첫 업로드: 소장은 빈 달 올리기 허용');
+  const prevChongmuOk = await call('ws_att_put', ['emp', '2099-04', J([{ sec: '관리', role: '총무', name: '이영희', days: [] }]), null]);
+  ok(prevChongmuOk.ok === true, '근무표 첫 업로드: 직전 달(2099-03) 총무는 다음 달(2099-04) 첫 업로드 허용');
+  const skipMonthDeny = await call('ws_att_put', ['emp', '2099-06', selfBoss, null]);
+  ok(skipMonthDeny.ok === false, '근무표 첫 업로드: 직전 달(2099-05)이 비어 있으면 이전 총무라도 거절');
+
+  // 5) 소화기 점검 동시 제출 번호 충돌 방지: 일자별 공통 잠금(ws_fc_seq_) 획득 + 서로 다른 소화기 연번 부여
+  const REAL_PUB = 'https://kjhsduhufwaihhlfdipf.supabase.co/storage/v1/object/public/ws-files/';
+  const fcAdd = await call('ws_fe_add', [tk, J({ floor: '1F', store: '동시시험', count: 2 })]);
+  const fcTwo = fcAdd.items.filter(x => x.store === '동시시험');
+  const fcFiles = (qr, tag, base = REAL_PUB) => J({
+    photo: { path: 'fire/' + qr + '/' + ym + '/' + tag + 'p.jpg', url: base + 'fire/' + qr + '/' + ym + '/' + tag + 'p.jpg' },
+    name: { path: 'fire/' + qr + '/' + ym + '/' + tag + 'n.png', url: base + 'fire/' + qr + '/' + ym + '/' + tag + 'n.png' }
+  });
+  await db.exec('begin');
+  const fcSub1 = await call('ws_check_submit', [fcTwo[0].token, J({ state: '이상없음', text: '이상없음' }), fcFiles(fcTwo[0].token, 'a')]);
+  const fcLockCnt = (await one("select count(*)::int n from pg_locks where locktype = 'advisory' and objid = hashtext('ws_fc_seq_' || to_char(now() at time zone 'Asia/Seoul', 'YYYYMMDD'))")).n;
+  await db.exec('commit');
+  const fcSub2 = await call('ws_check_submit', [fcTwo[1].token, J({ state: '이상없음', text: '이상없음' }), fcFiles(fcTwo[1].token, 'b')]);
+  ok(fcSub1.ok && fcSub2.ok && fcSub1.checkId !== fcSub2.checkId && fcLockCnt >= 1, '소화기 점검 제출: 일자 공통 잠금(ws_fc_seq_) 획득 및 서로 다른 번호 부여 (' + fcSub1.checkId + ' / ' + fcSub2.checkId + ')');
+
+  // 8) 2순위 8번: 저장소 ws-files 허용 확장자 외 업로드 차단 (.html · .exe 거절, .jpg · .dxf 허용)
+  ok(/row-level security/.test(await asErr('authenticated', "insert into storage.objects (bucket_id, name) values ('ws-files', 'sign/evil.html')")), '저장소 ws-files: .html 업로드는 RLS에서 거절');
+  ok(/row-level security/.test(await asErr('authenticated', "insert into storage.objects (bucket_id, name) values ('ws-files', 'sign/evil.exe')")), '저장소 ws-files: .exe 업로드는 RLS에서 거절');
+  ok(!(await asErr('authenticated', "insert into storage.objects (bucket_id, name) values ('ws-files', 'cad/2026-12/ok1234.dxf')")), '저장소 ws-files: .dxf 업로드는 허용');
+
+  // 9) 2순위 9번: 사진 주소 앞부분(우리 Supabase 도메인) 검사
+  const evilFc = await call('ws_check_submit', [fcTwo[0].token, J({ state: '이상없음', text: '이상없음', overwrite: true }), fcFiles(fcTwo[0].token, 'e', 'https://evil.com/storage/v1/object/public/ws-files/')]);
+  const otherProjFc = await call('ws_check_submit', [fcTwo[0].token, J({ state: '이상없음', text: '이상없음', overwrite: true }), fcFiles(fcTwo[0].token, 'o', 'https://otherproj.supabase.co/storage/v1/object/public/ws-files/')]);
+  ok(evilFc.ok === false && otherProjFc.ok === false, '사진 주소 앞부분 검사: 외부 도메인·타 Supabase 프로젝트 주소 모두 거절');
+  ok(/permission denied/.test(await asErr('authenticated', "select ws_is_storage_url('x','y')")), '도우미 ws_is_storage_url 직접 호출 차단');
+
+  // 10) 점검 10번: 로그인 없는 QR 점검의 입력 시각은 3일 전까지만 인정
+  await db.exec(SQL('36_qr_entered_at_3days.sql')); await db.exec(SQL('36_qr_entered_at_3days.sql'));
+  const qrAge = async (days, s) => {
+    const sent = new Date(Date.now() - days * 864e5).toISOString();
+    const r = await call('ws_check_submit', [fcTwo[1].token, J({ state: '이상없음', text: '이상없음', overwrite: true, entered_at: sent }), fcFiles(fcTwo[1].token, s)]);
+    const row = await one("select extract(epoch from now() - entered_at) / 86400 d from fire_checks where check_id = '" + r.checkId + "'");
+    return r.ok && Number(row.d);
+  };
+  const near = await qrAge(1, 'n'), far = await qrAge(10, 'f');
+  ok(near > 0.9 && far !== false && far < 0.1, 'QR 점검 입력 시각: 1일 전은 그대로, 10일 전은 지금 시각으로 (' + near + ' / ' + far + ')');
+  // 38) 올라온 파일만 점검으로 받음 · QR 하루 올리기 60개 · 3자리 번호 겹침
+  await db.exec(SQL('38_qr_upload_limit.sql')); await db.exec(SQL('38_qr_upload_limit.sql'));
+  const q36 = fcTwo[1].token, f36 = fcFiles(q36, 'z'), over = J({ state: '이상없음', text: '이상없음', overwrite: true });
+  ok((await call('ws_check_submit', [q36, over, f36])).ok === false, 'QR 점검: 저장소에 없는 파일 → 거절');
+  for (const x of Object.values(JSON.parse(f36))) await db.query("insert into storage.objects (bucket_id, name) values ('ws-files', $1)", [x.path]);
+  ok((await call('ws_check_submit', [q36, over, f36])).ok === true, 'QR 점검: 올라온 파일 → 저장');
+  const up36 = n => asErr('anon', "insert into storage.objects (bucket_id, name) values ('ws-files', $1)", ['fire/' + q36 + '/' + ym + '/lim' + n + '.jpg']);
+  const had36 = (await one("select count(*)::int n from storage.objects where name like 'fire/" + q36 + "/%'")).n;
+  for (let i = had36; i < 60; i++) await up36(i);
+  ok(/row-level security/.test(await up36(60)), 'QR 올리기: 하루 60개 넘으면 막음');
+  ok((await one("select ws_pad0('7', 3, '0') || ',' || ws_pad0('1000', 3, '0') v")).v === '007,1000', '번호 채우기: 1000은 잘리지 않음');
+  ok((await one("select count(*)::int n from pg_proc where proname like 'ws\\_%' and proname not in ('ws_pad0', 'ws_pad3') and prosrc ~ 'lpad\\('")).n === 0, '함수에 남은 lpad 없음');
+
   await db.close();
   console.log(fail ? '\nSQL 시험 실패 ' + fail + '개' : '\nSQL 시험 통과');
   process.exit(fail ? 1 : 0);

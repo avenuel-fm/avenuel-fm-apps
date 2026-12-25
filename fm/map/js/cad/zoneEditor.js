@@ -23,6 +23,7 @@ function onZoneCheckboxChange(category, isChecked) {
     zoneAutoOn.delete(category);
     zoneFilterState[category] = isChecked;
     if (category === 'hvac') return hvacSync();
+    if (category === 'fire' && typeof alarmAllOn !== 'undefined') { alarmAllOn = !!isChecked; if (typeof alarmSyncAll === 'function') alarmSyncAll(); return; }
     if (category === 'floor') {   // 바닥: 도형은 늘 그려져 있고, 켜면 검은 점선 테두리만 보임
         if (typeof mapContainer !== 'undefined' && mapContainer) mapContainer.classList.toggle('show-floor-outline', isChecked);
         return;
@@ -48,7 +49,7 @@ function wallMarchFlash(on) {
 var layerLockState = {};
 try { layerLockState = JSON.parse(localStorage.getItem('lotte_map_layer_locks') || '{}') || {}; } catch (e) { layerLockState = {}; }
 function isLayerLocked(key) { return !!layerLockState[key]; }
-function warnLayerLocked() { if (typeof showToast === 'function') showToast('🔑 잠긴 레이어입니다. 열쇠를 풀어야 수정할 수 있습니다.', 2200); }
+function warnLayerLocked() { if (typeof showToast === 'function') showToast('잠긴 레이어입니다. 열쇠를 풀어야 수정할 수 있습니다.', 2200); }
 function onLayerLockChange(key, on) {
     layerLockState[key] = !!on;
     try { localStorage.setItem('lotte_map_layer_locks', JSON.stringify(layerLockState)); } catch (e) {}
@@ -152,10 +153,12 @@ function bringZoneLayersToFront() {
     const infoLayer = typeof collectInfoLayer === 'function' ? collectInfoLayer(svgEl) : null;
     // 아래 → 위. 바닥 < 후방복도(삭제한 매장의 흰 바닥이 안 덮게) < 매장·기능실 < 격자 < 배관 < 구역 < 인포 < 심벌 < 지우개 < 그리는 중 (결정 216·380)
     [svgEl.querySelector('#floor-layer'), corridorLayer, svgEl.querySelector('#vendor-stores-layer'), svgEl.querySelector('#custom-stores-top-layer'),
+        svgEl.querySelector('#user-png-layer'),
         svgEl.querySelector('#cad-floor-grid-rect'), svgEl.querySelector('#utility-lines-layer'), svgEl.querySelector('#safety-zones-layer'),
         infoLayer, svgEl.querySelector('#map-symbols-layer'), svgEl.querySelector('#eraser-layer'), svgEl.querySelector('#floor-outline-layer'),
         svgEl.querySelector('#hvac-zones-layer'),   // 공조존: 맨 위 50% (결정 426)
-        svgEl.querySelector('#temp-zone-drawing-layer'), svgEl.querySelector('#temp-drawing-layer')
+        svgEl.querySelector('#temp-zone-drawing-layer'), svgEl.querySelector('#temp-drawing-layer'),
+        svgEl.querySelector('#png-edit-handles')
     ].forEach(el => { if (el && (el.parentElement === svgEl || el === infoLayer)) svgEl.appendChild(el); });   // 인포는 처음 만들 때 아직 도면에 안 붙어 있음
     const grid = svgEl.querySelector('#cad-floor-grid-rect');   // 그리드 열쇠: 지우개 칠 위로 올려 안 지워지게 (결정 376)
     if (grid && grid.parentElement === svgEl && isLayerLocked('grid')) svgEl.insertBefore(grid, svgEl.querySelector('#floor-outline-layer'));
@@ -252,6 +255,7 @@ function bringZoneLayersToFront() {
             if (isZoneDrawingMode) {
                 document.body.classList.add('drawing-locked');
                 document.body.classList.add('zone-drawing-mode');
+                if (typeof alarmSyncAll === 'function') alarmSyncAll();
                 btnAddZone?.classList.add('active-mode');
                 btnAddZone?.querySelector('span') && (btnAddZone.querySelector('span').textContent = '구역 종료 (ESC)');
                 viewport.classList.add('crosshair');
@@ -277,6 +281,7 @@ function bringZoneLayersToFront() {
             if (typeof ebSync === 'function') ebSync();
             deselectWallZone();
             document.body.classList.remove('drawing-locked');
+            if (typeof alarmSyncAll === 'function') alarmSyncAll();
             document.body.classList.remove('zone-drawing-mode');
             btnAddZone?.classList.remove('active-mode');
             btnAddZone?.querySelector('span') && (btnAddZone.querySelector('span').textContent = '구역 추가/편집');
@@ -678,7 +683,7 @@ function bringZoneLayersToFront() {
             if (zoneGuideBanner) {
                 const titleEl = zoneGuideBanner.querySelector('.guide-banner-title') || zoneGuideBanner.querySelector('span');
                 if (titleEl) {
-                    titleEl.textContent = '🧱 외벽 수정 모드: 꼭짓점을 드래그하여 모양을 변경하거나 도면을 클릭하여 선을 이어갈 수 있습니다. (ESC: 완료)';
+                    titleEl.textContent = '외벽 수정 모드: 꼭짓점을 드래그하여 모양을 변경하거나 도면을 클릭하여 선을 이어갈 수 있습니다. (ESC: 완료)';
                 }
             }
             showToast(copy ? '복사한 외벽을 골랐습니다. Del 로 선 전체를 지울 수 있습니다.' : '외벽 구간을 골랐습니다. Del 로 지우거나 꼭짓점을 끌어 고치세요.', 1500);
@@ -853,7 +858,7 @@ function bringZoneLayersToFront() {
                 // 외벽은 외벽1 외벽2 같은 번호 이름을 붙이지 않고 '외벽'으로 통일
                 zoneName = '외벽';
             } else {
-                const categoryName = { fire: '방화구역', smoke: '제연구획', floor: '바닥', erase: '지우개' }[currentZoneCategory] || '구역';
+                const categoryName = { fire: '알람밸브 영역', smoke: '제연구획', floor: '바닥', erase: '지우개' }[currentZoneCategory] || '구역';
                 const countOfCat = zones.filter(z => z.category === currentZoneCategory).length + 1;
                 zoneName = `${categoryName} ${countOfCat}`;
             }
@@ -976,7 +981,7 @@ function bringZoneLayersToFront() {
                 zoneGroup.setAttribute('data-zone-id', zone.id);
                 zoneGroup.setAttribute('data-zone-category', zone.category);
                 if (typeof zoneFilterState !== 'undefined' && zoneFilterState[zone.category] !== undefined) {
-                    zoneGroup.style.display = zoneFilterState[zone.category] ? 'inline' : 'none';
+                    zoneGroup.style.display = zoneFilterState[zone.category] || (zone.category === 'fire' && alarmShown && alarmShown.includes(zone.id)) ? 'inline' : 'none';
                 }
 
                 const isWall = zone.category === 'wall';
@@ -1036,40 +1041,44 @@ function bringZoneLayersToFront() {
                     labelGroup.setAttribute('transform', `translate(${curLabelX.toFixed(1)}, ${curLabelY.toFixed(1)})`);
                     labelGroup.style.cursor = 'grab';
 
-                    const catText = zone.name || (isSmoke ? '제연구획' : '방화구역');
-                    const textWidth = Math.max(catText.length * 11 + 18, 64);
+                    const catText = zone.name || (isSmoke ? '제연구획' : '알람밸브 영역');
+                    const big = zone.category === 'fire';   // 공조존 이름표와 같은 크기·모양, 아무 데로나 끌기 (결정 542)
+                    const textWidth = big ? catText.length * 30 + 48 : Math.max(catText.length * 11 + 18, 64);
 
                     const pillRect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
                     pillRect.setAttribute('x', (-textWidth / 2).toFixed(1));
-                    pillRect.setAttribute('y', '-10');
+                    pillRect.setAttribute('y', big ? '-33' : '-10');
                     pillRect.setAttribute('width', textWidth);
-                    pillRect.setAttribute('height', '20');
-                    pillRect.setAttribute('rx', '4');
+                    pillRect.setAttribute('height', big ? '66' : '20');
+                    pillRect.setAttribute('rx', big ? '12' : '4');
                     pillRect.setAttribute('fill', '#ffffff');
                     pillRect.setAttribute('stroke', strokeColor);
-                    pillRect.setAttribute('stroke-width', '1.3');
+                    pillRect.setAttribute('stroke-width', big ? '5' : '1.3');
                     labelGroup.appendChild(pillRect);
 
                     const textEl = document.createElementNS('http://www.w3.org/2000/svg', 'text');
                     textEl.setAttribute('font-family', 'Pretendard, sans-serif');
-                    textEl.setAttribute('font-size', '11');
+                    textEl.setAttribute('font-size', big ? '33' : '11');
                     textEl.setAttribute('font-weight', '700');
-                    textEl.setAttribute('fill', strokeColor);
+                    textEl.setAttribute('fill', big ? '#18202B' : strokeColor);
                     textEl.setAttribute('text-anchor', 'middle');
-                    textEl.setAttribute('y', '4');
+                    textEl.setAttribute('y', big ? '12' : '4');
                     textEl.textContent = catText;
                     labelGroup.appendChild(textEl);
 
                     // 라벨 드래그 이벤트 (생성된 라인을 따라 자유롭게 슬라이드 이동)
                     labelGroup.onpointerdown = (e) => {
                         e.stopPropagation();
-                        if (isDrawingMode || isZoneDrawingMode) return;
+                        // 알람밸브 영역 이름표는 구역 추가/편집 중에도 옮김 (지우개 칠하는 중은 빼고, 결정 546)
+                        if (isDrawingMode || (isZoneDrawingMode && (!big || currentZoneCategory === 'erase'))) return;
                         if (isLayerLocked(zone.category)) { warnLayerLocked(); return; }
 
                         let hasDragged = false;
                         const startClientX = e.clientX;
                         const startClientY = e.clientY;
                         let lastPt = { x: curLabelX, y: curLabelY };
+                        const svgAt = ev => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(mapContainer.querySelector('svg').getScreenCTM().inverse());
+                        const startPt = svgAt(e), locked = big && (mapStore.readOnly() || (typeof isMobileMapView === 'function' && isMobileMapView()));
 
                         labelGroup.setPointerCapture(e.pointerId);
                         labelGroup.style.cursor = 'grabbing';
@@ -1077,7 +1086,13 @@ function bringZoneLayersToFront() {
                         const onPointerMove = (ev) => {
                             const dist = Math.hypot(ev.clientX - startClientX, ev.clientY - startClientY);
                             if (dist > 3) hasDragged = true;
-                            if (!hasDragged) return;
+                            if (!hasDragged || locked) return;
+                            if (big) {
+                                const p = svgAt(ev);
+                                lastPt = { x: Math.round((curLabelX + p.x - startPt.x) * 10) / 10, y: Math.round((curLabelY + p.y - startPt.y) * 10) / 10 };
+                                labelGroup.setAttribute('transform', `translate(${lastPt.x}, ${lastPt.y})`);
+                                return;
+                            }
 
                             const rect = mapContainer.getBoundingClientRect();
                             const curCrop = FLOORS[currentFloorIdx].crop;
@@ -1094,8 +1109,12 @@ function bringZoneLayersToFront() {
                             labelGroup.removeEventListener('pointermove', onPointerMove);
                             labelGroup.removeEventListener('pointerup', onPointerUp);
 
+                            eatClick = isZoneDrawingMode && (hasDragged || !drawingZonePoints.length);   // 끌거나 누른 자리에 점이 찍히지 않게
+                            if (hasDragged && locked) return;
                             if (hasDragged) {
+                                if (big) pushUndoState('알람밸브 이름표 이동');
                                 zone.labelPos = lastPt;
+                                curLabelX = lastPt.x; curLabelY = lastPt.y;
                                 const floor = FLOORS[currentFloorIdx];
                                 const curZones = getFloorZones(floor.code);
                                 const tZone = curZones.find(z => z.id === zone.id);
@@ -1122,6 +1141,9 @@ function bringZoneLayersToFront() {
                         labelGroup.addEventListener('pointermove', onPointerMove);
                         labelGroup.addEventListener('pointerup', onPointerUp);
                     };
+
+                    let eatClick = false;
+                    labelGroup.onclick = (e) => { if (eatClick) { eatClick = false; e.stopPropagation(); } };
 
                     zoneGroup.appendChild(labelGroup);
                 }
@@ -1162,6 +1184,7 @@ function bringZoneLayersToFront() {
             // 방화구역/제연구획 등 안전 구역 레이어를 최상단으로 배치
             bringZoneLayersToFront();
             hvacRender(floorCode);
+            if (typeof alarmSyncAll === 'function') alarmSyncAll();
         }
 
         // 바닥(흰 면, 매장 아래) · 지우개(흰 칠, 맨 위지만 매장·바닥·배관은 비켜 감). 보통은 눌리지 않고, 구역 그리기 중이거나 바닥 레이어를 켰을 때 점선을 눌러 열기
@@ -1218,27 +1241,27 @@ function bringZoneLayersToFront() {
             const badge = document.getElementById('zone-modal-badge');
             if (badge) {
                 if (zone.category === 'floor') {
-                    badge.textContent = '⬜ 바닥';
+                    badge.textContent = '바닥';
                     badge.style.color = '#000000';
                     badge.style.background = '#f1f5f9';
                     badge.style.borderColor = '#cbd5e1';
                 } else if (zone.category === 'erase') {
-                    badge.textContent = '🧽 지우개';
+                    badge.textContent = '지우개';
                     badge.style.color = '#2563eb';
                     badge.style.background = '#eff6ff';
                     badge.style.borderColor = '#bfdbfe';
                 } else if (isWall) {
-                    badge.textContent = '🧱 건물 외벽';
+                    badge.textContent = '건물 외벽';
                     badge.style.color = '#334155';
                     badge.style.background = '#f1f5f9';
                     badge.style.borderColor = '#cbd5e1';
                 } else if (isSmoke) {
-                    badge.textContent = '💨 제연구획';
+                    badge.textContent = '제연구획';
                     badge.style.color = '#0284c7';
                     badge.style.background = '#f0f9ff';
                     badge.style.borderColor = '#bae6fd';
                 } else {
-                    badge.textContent = '🔥 방화구역';
+                    badge.textContent = '알람밸브 영역';
                     badge.style.color = '#dc2626';
                     badge.style.background = '#fef2f2';
                     badge.style.borderColor = '#fecaca';
@@ -1253,7 +1276,7 @@ function bringZoneLayersToFront() {
 
             const catEl = document.getElementById('zone-info-category');
             if (catEl) {
-                catEl.textContent = zone.category === 'floor' ? '바닥 (매장·기능실 아래 흰색 면)' : zone.category === 'erase' ? '지우개 (바닥색으로 칠해 지움)' : isWall ? '건물 외벽 (영구 보존 외벽)' : (isSmoke ? '제연구획 (연기 제어 구획)' : '방화구역 (방화 구획)');
+                catEl.textContent = zone.category === 'floor' ? '바닥 (매장·기능실 아래 흰색 면)' : zone.category === 'erase' ? '지우개 (바닥색으로 칠해 지움)' : isWall ? '건물 외벽 (영구 보존 외벽)' : (isSmoke ? '제연구획 (연기 제어 구획)' : '알람밸브 영역');
             }
 
             const geomEl = document.getElementById('zone-info-geometry');
@@ -1329,7 +1352,7 @@ function bringZoneLayersToFront() {
                 clone.querySelectorAll('#wall-gap-mark, #wall-seg-mark, .wall-snap-hl, .wall-snap-hl-line, .wall-snap-tag, .wall-snap-name, #floor-edit-layer, #floor-fill-layer, #eraser-temp-layer, #lbl-snap-guide, ' + MAP_TEMP_SEL).forEach(el => el.remove());   // 외벽 알림 표시는 저장 안 함 (결정 322)
                 clone.querySelectorAll('.wall-outside-flash').forEach(el => el.classList.remove('wall-outside-flash'));
                 clone.querySelectorAll('circle[stroke="#0ea5e9"], circle[fill="rgba(14, 165, 233, 0.25)"]').forEach(el => el.remove());
-                clone.querySelectorAll('#safety-zones-layer, #hvac-zones-layer, #map-symbols-layer, #floor-layer, #floor-outline-layer, #eraser-layer, #eraser-defs').forEach(el => el.remove());
+                clone.querySelectorAll('#safety-zones-layer, #hvac-zones-layer, #map-symbols-layer, #floor-layer, #floor-outline-layer, #eraser-layer, #eraser-defs, #user-png-layer, #png-edit-handles').forEach(el => el.remove());
                 clone.querySelectorAll('.selected, .selected-zone').forEach(el => {
                     el.classList.remove('selected');
                     el.classList.remove('selected-zone');

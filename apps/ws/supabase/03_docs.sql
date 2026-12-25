@@ -34,7 +34,20 @@ begin
 exception when others then return null;
 end $$;
 
--- 화면이 올린 파일을 files 표에 적음. 경로는 '{kind}/YYYY-MM/{영문·숫자}.{jpg|png|pdf|xlsx}', 주소는 그 경로의 공개 주소여야 함
+-- 파일 주소가 우리 Supabase 저장소 공개 주소인지 확인 (2순위 9번: 앞부분 도메인 검사)
+create or replace function public.ws_is_storage_url(p_url text, p_path text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce(p_path, '') <> ''
+     and (
+       case when coalesce(public.ws_setting('supabase_url'), '') <> ''
+         then coalesce(p_url, '') = rtrim(public.ws_setting('supabase_url'), '/') || '/storage/v1/object/public/ws-files/' || p_path
+         else coalesce(p_url, '') ~ '^https://[a-z0-9-]+\.supabase\.co/storage/v1/object/public/ws-files/'
+              and right(coalesce(p_url, ''), length('/storage/v1/object/public/ws-files/' || p_path)) = '/storage/v1/object/public/ws-files/' || p_path
+       end
+     );
+$$;
+
+-- 화면이 올린 파일을 files 표에 적음. 경로는 '{kind}/YYYY-MM/{영문·숫자}.{jpg|png|pdf|xlsx}', 주소는 우리 버킷 공개 주소여야 함
 create or replace function public.ws_add_file(p_kind text, p_file jsonb, p_mime text, p_name text, p_folder text, p_who text)
 returns uuid language plpgsql security definer set search_path = public as $$
 declare
@@ -43,7 +56,7 @@ declare
   fid uuid;
 begin
   if coalesce(pth, '') !~ ('^' || p_kind || '/\d{4}-\d{2}/[a-z0-9]+\.(jpg|png|pdf|xlsx)$')
-     or coalesce(u, '') not like '%/object/public/ws-files/' || pth then
+     or not public.ws_is_storage_url(u, pth) then
     raise exception '파일 정보가 올바르지 않습니다. 다시 해 주세요.';
   end if;
   insert into public.files (kind, file_url, storage_path, mime, file_name, drive_folder, created_by)
@@ -316,11 +329,29 @@ returns jsonb language sql stable security definer set search_path = public as $
   from public.daily_log where log_date between p_from and p_to and not deleted;
 $$;
 
--- 금일작업에 가져오는 자료 (결정 268): 명일 작업 일정·TBM 표는 안 가져옴 → 여기서는 빈 답. 주간작업 연동은 26_workhist.sql 이 이 함수를 다시 정의함 (03 → 26 순서로 실행)
+-- 금일작업에 가져오는 자료 (결정 268): 명일 작업 일정·TBM 표는 안 가져옴. 주간작업(dw_day) 표가 있으면 바로 읽어 오고, 아직 없으면(초기 설치 중 03→26 순서) 빈 답.
+--   ※ 03_docs.sql 을 나중에 다시 Run 해도 주간작업 연동이 풀리지 않도록 dw_day 존재 여부를 확인해 조회함
 create or replace function public.ws_log_tbm(p_day date)
-returns jsonb language sql stable security definer set search_path = public as $$
-  select jsonb_build_object('전기방재', '[]'::jsonb, '기계건축', '[]'::jsonb);
-$$;
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  res jsonb;
+begin
+  if to_regclass('public.dw_day') is null then
+    return jsonb_build_object('전기방재', '[]'::jsonb, '기계건축', '[]'::jsonb);
+  end if;
+  execute $q$
+    with l as (
+      select 0 o, (extract(epoch from d.saved_at) * 1000000)::bigint i, p dept,
+             public.ws_clean(concat_ws(' ', nullif(btrim(d.floor), ''), d.content), 100) t
+      from public.dw_day d, unnest(d.parts) p where d.work_day = $1 and not d.deleted
+    ), u as (select distinct on (dept, t) dept, t, o, i from l where dept is not null and t <> '' order by dept, t, o, i
+    ), n as (select dept, t, row_number() over (partition by dept order by o, i) k from u)
+    select jsonb_build_object(
+      '전기방재', coalesce((select jsonb_agg(t order by k) from n where dept = '전기방재' and k <= 15), '[]'::jsonb),
+      '기계건축', coalesce((select jsonb_agg(t order by k) from n where dept = '기계건축' and k <= 15), '[]'::jsonb))
+  $q$ into res using p_day;
+  return res;
+end $$;
 
 -- 일지 날짜: 고른 날(앞날은 안 됨), 없거나 틀리면 오늘 근무일
 create or replace function public.ws_log_day(p text)
@@ -498,11 +529,11 @@ end $$;
 do $$
 declare f regprocedure;
 begin
-  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any (array['ws_add_file', 'ws_at_value', 'ws_auth', 'ws_bootstrap', 'ws_clean', 'ws_date', 'ws_file_url', 'ws_fire_summary', 'ws_log', 'ws_log_data', 'ws_log_day', 'ws_log_get', 'ws_log_out', 'ws_log_save', 'ws_log_save_', 'ws_log_save_pdf', 'ws_log_signs', 'ws_log_sum', 'ws_log_tbm', 'ws_log_vals', 'ws_login', 'ws_login_mode', 'ws_logout', 'ws_n3', 'ws_next_work_get', 'ws_next_work_save', 'ws_next_work_start', 'ws_num', 'ws_nw_data', 'ws_risk_list', 'ws_save_sign', 'ws_setting', 'ws_sign_today', 'ws_tbm_day', 'ws_tbm_get', 'ws_tbm_save', 'ws_tbm_save_', 'ws_tbm_save_pdf', 'ws_ver', 'ws_work_day']) loop
+  for f in select p.oid::regprocedure from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any (array['ws_add_file', 'ws_at_value', 'ws_auth', 'ws_bootstrap', 'ws_clean', 'ws_date', 'ws_file_url', 'ws_fire_summary', 'ws_is_storage_url', 'ws_log', 'ws_log_data', 'ws_log_day', 'ws_log_get', 'ws_log_out', 'ws_log_save', 'ws_log_save_', 'ws_log_save_pdf', 'ws_log_signs', 'ws_log_sum', 'ws_log_tbm', 'ws_log_vals', 'ws_login', 'ws_login_mode', 'ws_logout', 'ws_n3', 'ws_next_work_get', 'ws_next_work_save', 'ws_next_work_start', 'ws_num', 'ws_nw_data', 'ws_risk_list', 'ws_save_sign', 'ws_setting', 'ws_sign_today', 'ws_tbm_day', 'ws_tbm_get', 'ws_tbm_save', 'ws_tbm_save_', 'ws_tbm_save_pdf', 'ws_ver', 'ws_work_day']) loop
     execute 'revoke all on function ' || f || ' from public, anon, authenticated';
   end loop;
 end $$;
-grant execute on function public.ws_login(text, text, text, text), public.ws_sign_today(text, text, text),
+grant execute on function public.ws_login(text, text, text, text, text), public.ws_sign_today(text, text, text),
   public.ws_logout(text), public.ws_bootstrap(text),
   public.ws_next_work_get(text, text), public.ws_next_work_save(text, text, jsonb, text),
   public.ws_tbm_get(text, text), public.ws_tbm_save(text, jsonb, jsonb), public.ws_tbm_save_pdf(text, jsonb, jsonb, jsonb, text),

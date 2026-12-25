@@ -46,10 +46,10 @@
             user-select: none;
             text-decoration: none;
         }
-        .mainboard-building-tab:hover {
+        @media (hover:hover) { .mainboard-building-tab:hover {
             color: var(--text-main);
             background: var(--white);
-        }
+        } }
         .mainboard-building-tab.active {
             background: var(--white);
             color: var(--primary);
@@ -173,10 +173,10 @@
             justify-content: center;
             transition: all 0.15s;
         }
-        .icon-btn-close:hover {
+        @media (hover:hover) { .icon-btn-close:hover {
             color: var(--text-main);
             background: var(--bg-hover);
-        }
+        } }
         .icon-btn-close svg {
             width: 16px;
             height: 16px;
@@ -198,9 +198,9 @@
             cursor: pointer;
             white-space: nowrap;
         }
-        .panel-btn-close:hover {
+        @media (hover:hover) { .panel-btn-close:hover {
             background: var(--tint);
-        }
+        } }
 
         /* 층 선택 리스트 */
         .floor-list-container {
@@ -222,10 +222,10 @@
             justify-content: space-between;
             transition: all 0.15s ease;
         }
-        .floor-card-item:hover {
+        @media (hover:hover) { .floor-card-item:hover {
             background: var(--bg-subtle);
             border-color: var(--border-medium);
-        }
+        } }
         .floor-card-item.active {
             background: var(--primary-light);
             border-color: var(--navy);
@@ -336,10 +336,10 @@
             cursor: pointer;
             transition: all 0.15s ease;
         }
-        .store-item-card:hover {
+        @media (hover:hover) { .store-item-card:hover {
             background: var(--bg-subtle);
             border-color: var(--border-medium);
-        }
+        } }
         .store-item-card.selected {
             background: var(--primary-light);
             border-color: var(--line);
@@ -396,11 +396,11 @@
             cursor: pointer;
             transition: all 0.15s ease;
         }
-        .btn-edit-action:hover {
+        @media (hover:hover) { .btn-edit-action:hover {
             background: var(--tint);
             border-color: var(--line);
             color: var(--navy);
-        }
+        } }
 
         /* 지도 뷰포트 */
         #viewport {
@@ -450,10 +450,10 @@
             transition: all 0.15s ease;
             box-shadow: none;
         }
-        .ctrl-btn:hover {
+        @media (hover:hover) { .ctrl-btn:hover {
             background: var(--tint);
             border-color: var(--line);
-        }
+        } }
         .ctrl-btn svg {
             width: 16px;
             height: 16px;
@@ -509,9 +509,9 @@
             cursor: pointer;
             transition: all 0.15s;
         }
-        .store-filter-btn:hover {
+        @media (hover:hover) { .store-filter-btn:hover {
             background: var(--bg-hover);
-        }
+        } }
         .store-filter-btn.active {
             background: var(--primary-light);
             border-color: var(--primary-border);
@@ -558,13 +558,13 @@
             transition: all 0.15s ease;
             user-select: none;
         }
-        .map-overlay-btn:hover {
+        @media (hover:hover) { .map-overlay-btn:hover {
             background: var(--white);
             border-color: var(--primary);
             color: var(--primary);
             box-shadow: none;
             transform: translateY(-1px);
-        }
+        } }
         .map-overlay-btn.active-panel-btn {
             background: var(--tint);
             border-color: var(--primary);
@@ -708,7 +708,7 @@
 .other-close { border: 0; background: var(--tint); border-radius: var(--radius); width: 36px; height: 36px; font-size: var(--size-m); cursor: pointer; }
 .other-card { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--sp-3); display: flex; gap: var(--sp-3); align-items: center; cursor: pointer;
     background: var(--white); text-align: left; font: inherit; color: var(--text-main); min-height: 64px; }
-.other-card:hover { border-color: var(--primary); }
+@media (hover:hover) { .other-card:hover { border-color: var(--primary); } }
 .other-card.active { border-color: var(--primary); background: var(--tint); }
 .other-card b { font-size: var(--size-m); display: block; }
 .other-card small { color: var(--text-sub); }
@@ -729,7 +729,7 @@ body.map-ro #btn-excel-up, body.map-ro .btn-edit-action { display: none; }
 .store-check ul { max-height: 160px; overflow-y: auto; padding: var(--sp-2) var(--sp-3) var(--sp-2) var(--sp-6); border-top: 1px solid var(--line); line-height: 1.5; }
 
 /* 휴대폰 윗줄 숨기기 · 전체화면 (결정 160) */
-.map-btn-full { position: relative; top: auto; right: auto; min-width: 82px; justify-content: center; white-space: nowrap; }
+.map-btn-full, .map-btn-av { position: relative; top: auto; right: auto; min-width: 82px; justify-content: center; white-space: nowrap; }
 .menu-tab { display: none; position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 40; height: 28px; padding: 0 var(--sp-3); align-items: center; gap: var(--sp-1); background: var(--white); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); color: var(--navy); font: 600 var(--size-s) var(--font); cursor: pointer; }
 .menu-tab svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.5; }
 @media (max-width: 768px) {
@@ -738,10 +738,13 @@ body.map-ro #btn-excel-up, body.map-ro .btn-edit-action { display: none; }
     .panel-sidebar { z-index: 45; }
 }
 body.map-full header, body.map-full .menu-tab, body.map-full .map-top-left-group, body.map-full .panel-sidebar,
-body.map-full .floating-controls, body.map-full .map-btn-store, body.map-full .map-btn-utility { display: none !important; }
+body.map-full .floating-controls, body.map-full .map-btn-store, body.map-full .map-btn-utility,
+body.map-full .map-btn-hvac, body.map-full .map-btn-av { display: none !important; }
+/* 소장·부소장·관리자 전용 메뉴·레이어 항목 (후방복도 다시 맞추기, 바닥, 외벽, 후방복도) */
+body.map-non-admin .admin-only-item { display: none !important; }
 /* 휴대폰에서는 매장·구역 추가/편집 및 기존 항목 수정을 뺌 (보기·심벌·설비연결만) */
 @media (max-width: 768px) {
-    #menu-item-store, #menu-item-zone, #menu-item-corridor,
+    #menu-item-store, #menu-item-zone, #menu-item-corridor, #menu-item-png,
     #btn-status-edit, #btn-excel-up, .btn-edit-action,
     #btn-map-store, #btn-map-utility { display: none !important; }
 }
@@ -760,3 +763,23 @@ body.map-full .floating-controls, body.map-full .map-btn-store, body.map-full .m
 /* 후방복도 보기 끔 (레이어 메뉴, 결정 380) */
 #map-container.hide-corridor #corridor-layer { display: none; }
 #corridor-layer text { display: none; }
+
+/* 레이어 메뉴: 사용자 레이어 (PNG) */
+#symbol-filter-dropdown-menu { max-height: calc(100vh - 110px); overflow-y: auto; }
+.png-layer-hdr { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); font-size: var(--size-s); font-weight: 700; color: var(--navy); margin: var(--sp-2) 0 var(--sp-1); border-top: 1px solid var(--line); padding-top: var(--sp-2); }
+.png-add-btn { background: var(--white); color: var(--navy); border: 1px solid var(--navy); border-radius: var(--radius); padding: 2px var(--sp-2); font-size: 12px; font-weight: 700; cursor: pointer; }
+.png-add-btn:hover { background: var(--tint); }
+.png-layer-list { display: flex; flex-direction: column; gap: var(--sp-1); max-height: 180px; overflow-y: auto; }
+.png-empty-msg { font-size: 12px; color: var(--text-sub); padding: var(--sp-1) 0; }
+.png-layer-row { display: flex; flex-direction: column; gap: var(--sp-1); padding: var(--sp-1) var(--sp-2); border: 1px solid var(--line); border-radius: var(--radius); background: var(--white); }
+.png-row-main { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.png-layer-name { font-size: var(--size-s); font-weight: 600; color: var(--text-main); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.png-scope-badge { font-size: 11px; padding: 1px 5px; border-radius: var(--radius); flex-shrink: 0; font-weight: 700; }
+.png-scope-badge.is-local { background: var(--white); color: var(--navy); border: 1px solid var(--navy); }
+.png-scope-badge.is-shared { background: var(--navy); color: var(--white); border: 1px solid var(--navy); }
+.png-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
+.png-act-btn { background: var(--white); color: var(--navy); border: 1px solid var(--navy); border-radius: var(--radius); padding: 2px var(--sp-2); font-size: 12px; font-weight: 700; cursor: pointer; }
+.png-act-btn:hover:not(:disabled) { background: var(--tint); }
+.png-act-btn.is-pri { background: var(--navy); color: var(--white); }
+.png-act-btn.is-del { color: var(--error); border-color: var(--error); }
+.png-act-btn:disabled { opacity: 0.4; cursor: not-allowed; }
