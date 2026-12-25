@@ -853,7 +853,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   await call('ws_usage_save', [tk, 'curtain', td0.day, J([{ u: '1G1OUT-1', s: 600, e: 1170 }, { u: '4BR-1', off: true }])]);
   const rp = await call('ws_usage_report', [tk, 'hvac', '', D]);
   ok(rp.ok && rp.rows.length === 2 && rp.rows.find(r => r[1] === '7F-39')[2] === 710 && rp.rows.find(r => r[1] === '6F-36')[2] === 0 && rp.price === null, '리포트 자료: 입력한 장비만 분(미가동 0, 빈 칸 뺌) · 단가 없음');
-  ok(/소장만/.test(await callErr('ws_equip_kw_get', ['emp'])) && /소장만/.test(await callErr('ws_equip_kw_save', ['emp', J({ price: '100' })])), 'kW·단가: 소장만');
+  ok((await call('ws_equip_kw_get', ['emp'])).ok && (await call('ws_equip_kw_save', ['emp', J({})])).ok, 'kW·단가: 전 계정 사용 (결정 554)');
   let kw = await call('ws_equip_kw_save', [tk, J({ price: '130.5', hvac: { '7F-39': '7.5' }, curtain: { '1G1OUT-1': '1.2' } })]);
   ok(kw.ok && Number(kw.price) === 130.5 && Number(kw.hvac.find(u => u.u === '7F-39').kw) === 7.5 && Number(kw.curtain.find(u => u.u === '1G1OUT-1').kw) === 1.2 && kw.hvac.filter(u => u.kw == null).length === 37, 'kW·단가 저장 (나머지는 빈 칸)');
   ok(/0 ~ 1000/.test((await call('ws_equip_kw_save', [tk, J({ hvac: { '7F-39': 'abc' } })])).error) && /단가/.test((await call('ws_equip_kw_save', [tk, J({ price: '-1' })])).error), 'kW·단가: 글자·음수 → 안내');
