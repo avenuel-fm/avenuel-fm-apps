@@ -352,9 +352,25 @@ button.attag{cursor:pointer;-webkit-tap-highlight-color:transparent;box-shadow:n
 .ehtwo{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-2)}
 .ehmsg{color:var(--red);font-size:var(--size-s);min-height:18px}
 .ehda{display:flex;gap:var(--sp-2);margin-top:var(--sp-2)}
+.ehli-chk{display:flex;align-items:center;gap:var(--sp-2);min-height:var(--control-h);padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--radius);background:var(--tint);margin-bottom:var(--sp-2);cursor:pointer}
+.ehli-chk input{width:20px;height:20px;accent-color:var(--navy);flex:none;margin:0}
+.ehli-chk span b{display:block;font-size:var(--size-m);color:var(--navy)}.ehli-chk span small{display:block;font-size:var(--size-s);color:var(--text-sub)}
+.ehli-tag{display:inline-flex;align-items:center;height:20px;padding:0 var(--sp-1);margin-left:var(--sp-1);border-radius:var(--radius);background:var(--navy);color:var(--white);font-size:var(--size-s);font-weight:500;white-space:nowrap;vertical-align:middle}
+.ehpop-box{border:1px solid var(--navy);border-radius:var(--radius);background:var(--tint);padding:var(--sp-3);margin-bottom:var(--sp-2)}
+.ehpop-box .ehpop-t{font-size:var(--size-s);font-weight:600;color:var(--navy);margin-bottom:var(--sp-2)}
+.ehpop-box small{display:block;font-size:var(--size-s);color:var(--text-sub);margin-top:var(--sp-1)}
+.ehtabs{display:flex;gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.ehkpi{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2);margin-bottom:var(--sp-3)}
+.ehkpi div{border:1px solid var(--line);border-radius:var(--radius);background:var(--tint);padding:var(--sp-2) var(--sp-3)}
+.ehkpi small{display:block;font-size:var(--size-s);color:var(--text-sub)}.ehkpi b{font-size:var(--size-l);color:var(--navy)}
+.ehscroll{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:var(--radius);margin-bottom:var(--sp-2)}
+.ehopt{display:flex;align-items:flex-start;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:var(--sp-2);cursor:pointer;background:var(--white)}
+.ehopt input{margin-top:3px;accent-color:var(--navy);flex:none}
+.ehopt b{display:block;font-size:var(--size-m);color:var(--navy)}.ehopt small{display:block;font-size:var(--size-s);color:var(--text-sub)}
 /* 필증 라벨 50×50mm — 화면 미리보기·인쇄 같은 모양. 프린터가 흑백이라 로고도 흑백 */
 .ehl{width:50mm;height:50mm;padding:1.8mm;display:flex;flex-direction:column;background:#fff;color:#000;font-family:'Noto Sans KR','Malgun Gothic',sans-serif;overflow:hidden}
 .ehlh{display:flex;align-items:center;gap:1.6mm;height:9.6mm;margin-bottom:1.2mm;flex:none}
+.ehl.ehli .ehlh{height:7.8mm;margin-bottom:.6mm}
 .ehlogo{width:6mm;height:6mm;object-fit:contain;flex:none;filter:grayscale(1) contrast(1.4)}
 .ehlt{min-width:0}.ehlt b{display:block;font-size:10pt;line-height:1.05;letter-spacing:-.15mm;white-space:nowrap}
 .ehlt span{display:block;font-size:4.8pt;font-weight:700;margin-top:.7mm;white-space:nowrap}
@@ -365,7 +381,18 @@ button.attag{cursor:pointer;-webkit-tap-highlight-color:transparent;box-shadow:n
 .ehg .wd{grid-column:2/4}
 .ehg .q{grid-column:3;grid-row:4/7;justify-content:center}
 .ehg .q img{display:block;image-rendering:pixelated}
+.ehlibar{margin-top:.5mm;height:3.7mm;flex:none;background:#000;color:#fff;display:flex;align-items:center;justify-content:center;font-size:5.8pt;font-weight:700;letter-spacing:.2mm;white-space:nowrap}
 .ehpv .ehl{box-shadow:0 1px 3px rgba(24,32,43,.18)}
+/* 매장 전열기기 리스트 A4 인쇄 양식 (종이 기준 흑백) */
+.ehlp{background:#fff;color:#000;font-family:'Noto Sans KR','Malgun Gothic',sans-serif;font-size:12px;line-height:1.4}
+.ehlp-h{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:8px}
+.ehlp-h h2{margin:0;font-size:18px;font-weight:700}.ehlp-h small{font-size:11px;color:#333}
+.ehlp-m{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.ehlp-m div{border:1px solid #000;padding:4px 6px}.ehlp-m small{display:block;font-size:10px;color:#333}.ehlp-m b{font-size:12px;font-weight:700}
+.ehlp table{width:100%;border-collapse:collapse;font-size:11px}
+.ehlp th,.ehlp td{border:1px solid #000;padding:4px 6px;text-align:left;vertical-align:middle}
+.ehlp th{background:#eee;font-weight:700;white-space:nowrap}.ehlp td.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ehlp-li{display:inline-block;padding:1px 5px;background:#000;color:#fff;font-weight:700;font-size:10px;white-space:nowrap}
 /* 공사장 점검 (WS_공사장점검, 결정 100) */
 .cschip{display:inline-flex;align-items:center;height:26px;padding:0 var(--sp-2);border-radius:var(--radius);font-size:var(--size-s);font-weight:500;white-space:nowrap;flex:none}
 .cschip.ok{color:var(--green);background:var(--green-bg)}.cschip.bad{color:var(--navy);background:var(--red-bg)}.cschip.wait{color:var(--muted);background:var(--tint)}

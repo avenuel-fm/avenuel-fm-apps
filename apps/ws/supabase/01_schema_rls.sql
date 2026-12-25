@@ -228,14 +228,16 @@ create table if not exists public.fire_checks (
 create index if not exists fire_checks_ym on public.fire_checks (ym) where not deleted;
 
 create table if not exists public.eh_stores (
-  es_id      text primary key,
-  floor      text,
-  store_no   text,
-  store_name text,
-  active     boolean not null default true,
-  created_at timestamptz,
-  created_by text,
-  deleted_at timestamptz
+  es_id       text primary key,
+  floor       text,
+  store_no    text,
+  store_name  text,
+  popup_start date,
+  popup_end   date,
+  active      boolean not null default true,
+  created_at  timestamptz,
+  created_by  text,
+  deleted_at  timestamptz
 );
 
 create table if not exists public.eh_devices (
@@ -250,6 +252,7 @@ create table if not exists public.eh_devices (
   owner_main   text,                           -- 책임자정
   owner_sub    text,                           -- 책임자부
   approved_on  date,                           -- 승인일자
+  lithium      boolean not null default false, -- 리튬배터리 사용 여부
   qr_token     text unique,
   printed_at   timestamptz,
   active       boolean not null default true,

@@ -203,6 +203,7 @@
     ehSave: async (token, d) => fePage(await rpc('ws_eh_save', { p_token: token, p_d: d || {} })),
     ehDelete: async (token, ids, floor) => fePage(await rpc('ws_eh_delete', { p_token: token, p_ids: ids || [], p_floor: floor || '' })),
     ehPrinted: async (token, ids, floor) => fePage(await rpc('ws_eh_printed', { p_token: token, p_ids: ids || [], p_floor: floor || '' })),
+    ehAll: async token => rpc('ws_eh_all', { p_token: token }),
     /** 엑셀은 여기서 나눠 읽고(Code.gs ehParse_ 와 같음) 저장할 때 매장·기기 목록만 DB에 */
     async ehImport(token, sheets, save, replace) {
       const P = ehParse(sheets || {});
@@ -352,7 +353,7 @@
   }
 
   /* ── 전열기 관리대장 엑셀 → 매장·기기 (Code.gs ehParse_ · ehW_ · ehDate_ 그대로) ── */
-  const EH_FLOORS = ['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', '팝업'], EH_NO = /^(B[1-3]|[1-6]F|팝업)-(\d+)-(\d+)$/;
+  const EH_FLOORS = ['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', 'POPUP'], EH_NO = /^(B[1-3]|[1-6]F|POPUP|팝업)-(\d+)-(\d+)$/;
   const clean = (s, max) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
   const ehSeq = no => { const m = EH_NO.exec(no); return m ? Number(m[3]) : 0; };
   function ehW(s) { const m = /\d+(\.\d+)?/.exec(String(s).replace(/,/g, '')); return m ? m[0] : ''; }
@@ -366,9 +367,9 @@
   function ehParse(sheets) {
     const stores = [], key = {}, items = [];
     Object.keys(sheets).forEach(sn => {
-      const fm = /^(B[1-3])F?$|^([1-6]F)$|^(팝업)$/.exec(String(sn).trim());
+      const fm = /^(B[1-3])F?$|^([1-6]F)$|^(POPUP|팝업)$/i.exec(String(sn).trim());
       if (!fm) return;
-      const floor = fm[1] || fm[2] || fm[3], rows = sheets[sn] || [];
+      const floor = fm[1] || fm[2] || 'POPUP', rows = sheets[sn] || [];
       let cur = null, col = null;
       rows.forEach((r, i) => {
         const c = (r || []).map(x => String(x == null ? '' : x).trim());
