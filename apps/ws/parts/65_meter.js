@@ -219,7 +219,7 @@ function mtCell(s, i, m, j) {
 function mtCard(s, i) {
   if (S.mt.kind === 'water') {
     const fl = mtFloor(s);
-    return '<div class="card mts w" id="mtc-' + s.k + '"><div class="mtn-b">' + (fl ? '<span class="fl">' + h(fl) + '</span>' : '') + '<span class="nm">' + h(s.name || '이름 없는 매장') + '</span></div>' +
+    return '<div class="card mts w" id="mtc-' + s.k + '"><div class="mtn-b">' + (fl ? '<span class="mtfl-tag">' + h(fl) + '</span>' : '') + '<span class="nm">' + h(s.name || '이름 없는 매장') + '</span></div>' +
       '<div class="mts-body"><div class="mtg w">' + s.meters.map((m, j) => mtCell(s, i, m, j)).join('') + '</div>' +
       '<b class="mtsl">매장 직원 서명</b><div id="mtsg-' + s.k + '">' + mtSignBox(s, i) + '</div></div></div>';
   }
@@ -444,12 +444,18 @@ async function mtExcel() {
   XLSX.utils.book_append_sheet(wb, ws, g.ym); XLSX.writeFile(wb, '전기검침_' + g.ym + '.xlsx');
 }
 const MT_CSS = '.mtp{font-family:"Noto Sans KR","Malgun Gothic",sans-serif;color:#000;background:#fff}.mtp *{box-sizing:border-box}' +
-  '.mtp .pg{width:1123px;height:793px;padding:36px 40px;overflow:hidden;background:#fff;page-break-after:always;break-after:page}.mtp .pg:last-child{page-break-after:auto;break-after:auto}' +
+  '.mtp .pg{width:1123px;height:793px;padding:34px 36px;overflow:hidden;background:#fff;page-break-after:always;break-after:page}.mtp .pg:last-child{page-break-after:auto;break-after:auto}' +
   '.mtp h1{margin:0;text-align:center;font-size:22px}.mtp .sub{display:flex;justify-content:space-between;font-size:12px;margin:6px 0}.mtp h3{margin:4px 0 6px;font-size:14px}' +
-  '.mtp table{width:100%;border-collapse:collapse;table-layout:fixed}.mtp td,.mtp th{border:1px solid #000;height:29px;padding:0 6px;font-size:13px;text-align:center;vertical-align:middle;overflow:hidden}.mtp th{background:#eee}' +
-  '.mtp td.l{text-align:left}.mtp td.r{text-align:right}.mtp td.b{font-weight:700}.mtp img{display:block;margin:0 auto;max-width:110px;max-height:25px}';
+  '.mtp table{width:100%;border-collapse:collapse;table-layout:fixed}.mtp td,.mtp th{border:1px solid #000;height:29px;padding:0 5px;font-size:12px;text-align:center;vertical-align:middle;overflow:hidden;white-space:nowrap}.mtp th{background:#eee}' +
+  '.mtp td.l{text-align:left}.mtp td.r{text-align:right}.mtp td.b{font-weight:700}.mtp td.u{background:#f7f9fc;font-weight:700}.mtp img{display:block;margin:0 auto;max-width:95px;max-height:25px}';
 function mtFmt(v) { return v === '' ? '' : h(Number(String(v).replace(/,/g, '')).toLocaleString('ko-KR', { maximumFractionDigits: 3 })); }
-// A4 가로: 구역마다 따로 시작, 한 쪽 20줄. 같은 종류 계량기가 더 있으면 그 매장만 줄이 늘어남
+function mtPdfUse(m) {
+  if (!m || m.broken || m.prev === '' || m.v === '') return '';
+  const p = mtNum(m.prev), c = mtNum(m.v);
+  if (p === '' || c === '' || isNaN(p) || isNaN(c)) return '';
+  return mtFmt(Math.round((c - p) * 1000) / 1000);
+}
+// A4 가로: 구역마다 따로 시작, 한 쪽 20줄. 같은 종류 계량기가 더 있으면 그 매장만 줄이 늘어남 (냉·온·환 각각 오른쪽에 사용량)
 function mtPages() {
   const g = S.mt, [y, m] = g.ym.split('-'), pages = [];
   MT_ZONE.forEach((zn, z) => {
@@ -460,12 +466,12 @@ function mtPages() {
       n += c;
       for (let j = 0; j < c; j++) {
         const span = (v, cls) => j ? '' : '<td rowspan="' + c + '"' + (cls ? ' class="' + cls + '"' : '') + '>' + v + '</td>';
-        pages[pages.length - 1].rows.push('<tr>' + span(mtFloor(s)) + span(h(s.name), 'l') + by.map(a => '<td class="r">' + (a[j] ? mtFmt(a[j].prev) : '') + '</td><td class="r b">' + (a[j] ? (a[j].broken ? '고장' : mtFmt(a[j].v)) : '') + '</td>').join('') + span(s.sign ? '<img src="' + h(s.sign.src) + '" alt="">' : '') + '</tr>');
+        pages[pages.length - 1].rows.push('<tr>' + span(mtFloor(s)) + span(h(s.name), 'l') + by.map(a => '<td class="r">' + (a[j] ? mtFmt(a[j].prev) : '') + '</td><td class="r b">' + (a[j] ? (a[j].broken ? '고장' : mtFmt(a[j].v)) : '') + '</td><td class="r u">' + mtPdfUse(a[j]) + '</td>').join('') + span(s.sign ? '<img src="' + h(s.sign.src) + '" alt="">' : '') + '</tr>');
       }
     });
   });
   return pages.map((p, k) => '<div class="pg"><h1>수도계량기 검침표</h1><div class="sub"><span>에비뉴엘 잠실점 시설팀 · ' + y + '년 ' + Number(m) + '월</span><span>확인자 ' + h((S.user && S.user.name) || '') + ' · ' + (k + 1) + '/' + pages.length + '쪽</span></div><h3>백 검침 ' + p.zn.replace('~', ' ~ ') + '</h3>' +
-    '<table><tr><th style="width:52px">층</th><th style="width:230px">매장명</th><th>전냉</th><th>금냉</th><th>전온</th><th>금온</th><th>전환</th><th>금환</th><th style="width:130px">매장 서명</th></tr>' + p.rows.join('') + '</table></div>').join('');
+    '<table><tr><th style="width:44px">층</th><th style="width:170px">매장명</th><th>전냉</th><th>금냉</th><th>사용량</th><th>전온</th><th>금온</th><th>사용량</th><th>전환</th><th>금환</th><th>사용량</th><th style="width:105px">매장 서명</th></tr>' + p.rows.join('') + '</table></div>').join('');
 }
 async function mtPdf() {
   const g = S.mt; if (g.busy) return;
