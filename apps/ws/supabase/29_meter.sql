@@ -30,8 +30,8 @@ $$;
 create or replace function public.ws_mt_base_(p_kind text, p_ym text)
 returns jsonb language sql stable security definer set search_path = public as $$
   select coalesce((
-    select jsonb_agg(jsonb_build_object('k', s->>'k', 'name', s->>'name', 'floor', coalesce(s->>'floor', ''), 'signer', '', 'sign', null,
-             'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', m->>'t', 'prev', coalesce(m->>'v', ''), 'v', '', 'broken', false, 'p', null) order by j), '[]'::jsonb)
+    select jsonb_agg(jsonb_build_object('k', s->>'k', 'name', s->>'name', 'floor', coalesce(s->>'floor', ''), 'note', coalesce(s->>'note', ''), 'signer', '', 'sign', null,
+             'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', m->>'t', 'mul', coalesce(m->>'mul', ''), 'prev', coalesce(m->>'v', ''), 'v', '', 'broken', false, 'p', null) order by j), '[]'::jsonb)
                         from jsonb_array_elements(s->'meters') with ordinality b(m, j))) order by i)
     from (select stores from public.meter_reads where kind = p_kind and ym < p_ym order by ym desc limit 1) r,
          jsonb_array_elements(r.stores) with ordinality a(s, i)),
@@ -41,9 +41,9 @@ $$;
 -- 화면에 줄 모양: 파일 번호 → {id, src}
 create or replace function public.ws_mt_out_(p_stores jsonb)
 returns jsonb language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('k', s->>'k', 'name', s->>'name', 'floor', coalesce(s->>'floor', ''), 'signer', coalesce(s->>'signer', ''),
+  select coalesce(jsonb_agg(jsonb_build_object('k', s->>'k', 'name', s->>'name', 'floor', coalesce(s->>'floor', ''), 'note', coalesce(s->>'note', ''), 'signer', coalesce(s->>'signer', ''),
            'sign', case when s->>'sign' is null then null else jsonb_build_object('id', s->>'sign', 'src', public.ws_file_url((s->>'sign')::uuid)) end,
-           'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', coalesce(m->>'t', ''), 'prev', coalesce(m->>'prev', ''), 'v', coalesce(m->>'v', ''),
+           'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', coalesce(m->>'t', ''), 'mul', coalesce(m->>'mul', ''), 'prev', coalesce(m->>'prev', ''), 'v', coalesce(m->>'v', ''),
                         'broken', coalesce((m->>'broken')::boolean, false),
                         'photo', case when m->>'p' is null then null else jsonb_build_object('id', m->>'p', 'src', public.ws_file_url((m->>'p')::uuid)) end) order by j), '[]'::jsonb)
                       from jsonb_array_elements(s->'meters') with ordinality b(m, j))) order by i), '[]'::jsonb)
@@ -58,7 +58,8 @@ returns jsonb language sql stable security definer set search_path = public as $
   ),
   vals as (
     select m->>'k' as mk,
-           (m->>'v')::numeric - (m->>'prev')::numeric as u
+           ((m->>'v')::numeric - (m->>'prev')::numeric) *
+           case when coalesce(m->>'mul', '') ~ '^\d{1,9}(\.\d{1,3})?$' and (m->>'mul')::numeric > 0 then (m->>'mul')::numeric else 1 end as u
       from recent r,
            jsonb_array_elements(r.stores) s,
            jsonb_array_elements(s->'meters') m
@@ -93,7 +94,7 @@ declare
   v_kind text := p_d->>'kind';
   v_ym text := p_d->>'ym';
   cur jsonb; old_ids text[]; s jsonb; m jsonb; ms jsonb; one jsonb; ph jsonb;
-  nm text; sk text; vv text; pv text; pid text; sid text; who text; folder text; n int := 0;
+  nm text; sk text; vv text; pv text; ml text; pid text; sid text; who text; folder text; n int := 0;
   num constant text := '^\d{1,9}(\.\d{1,3})?$';
 begin
   perform public.ws_menu_guard(me.role, 'inspect.meter');
@@ -116,15 +117,15 @@ begin
     if jsonb_typeof(s->'meters') is distinct from 'array' or jsonb_array_length(s->'meters') > 10 then raise exception '계량기는 매장마다 10개까지 넣을 수 있습니다.'; end if;
     ms := '[]'::jsonb;
     for m in select * from jsonb_array_elements(s->'meters') loop
-      vv := replace(btrim(coalesce(m->>'v', '')), ',', ''); pv := replace(btrim(coalesce(m->>'prev', '')), ',', '');
-      if (vv <> '' and vv !~ num) or (pv <> '' and pv !~ num) then raise exception '%: 검침값은 숫자만 넣어 주세요.', nm; end if;
+      vv := replace(btrim(coalesce(m->>'v', '')), ',', ''); pv := replace(btrim(coalesce(m->>'prev', '')), ',', ''); ml := replace(btrim(coalesce(m->>'mul', '')), ',', '');
+      if (vv <> '' and vv !~ num) or (pv <> '' and pv !~ num) or (ml <> '' and ml !~ num) then raise exception '%: 검침값은 숫자만 넣어 주세요.', nm; end if;
       pid := null; ph := m->'photo';
       if v_kind = 'elec' and jsonb_typeof(ph) = 'object' then
         if ph ? 'file' then pid := public.ws_add_file('dw_photo', ph->'file', 'image/jpeg', v_ym || '_전기검침_' || nm || '.jpg', folder, me.name)::text;
         elsif ph->>'id' = any(old_ids) then pid := ph->>'id'; end if;
       end if;
       ms := ms || jsonb_build_array(jsonb_build_object('k', public.ws_clean(m->>'k', 20), 't', case when v_kind = 'elec' then public.ws_clean(m->>'t', 20) when m->>'t' in ('냉수', '온수', '환수') then m->>'t' else '' end,
-                                                     'prev', pv, 'v', vv, 'broken', coalesce((m->>'broken')::boolean, false), 'p', pid));
+                                                     'mul', case when v_kind = 'elec' then ml else '' end, 'prev', pv, 'v', vv, 'broken', coalesce((m->>'broken')::boolean, false), 'p', pid));
     end loop;
     sid := null; who := ''; ph := s->'sign';
     if v_kind = 'water' and jsonb_typeof(ph) = 'object' then
@@ -132,7 +133,7 @@ begin
       elsif ph->>'id' = any(old_ids) then sid := ph->>'id'; end if;
       if sid is not null then who := public.ws_clean(s->>'signer', 20); end if;
     end if;
-    one := jsonb_build_object('k', sk, 'name', nm, 'floor', public.ws_clean(s->>'floor', 10), 'signer', who, 'sign', sid, 'meters', ms);
+    one := jsonb_build_object('k', sk, 'name', nm, 'floor', public.ws_clean(s->>'floor', 10), 'note', public.ws_clean(s->>'note', 200), 'signer', who, 'sign', sid, 'meters', ms);
     if exists (select 1 from jsonb_array_elements(cur) e where e->>'k' = sk) then
       cur := (select jsonb_agg(case when e->>'k' = sk then one else e end order by o) from jsonb_array_elements(cur) with ordinality u(e, o));
     else cur := cur || jsonb_build_array(one); end if;
