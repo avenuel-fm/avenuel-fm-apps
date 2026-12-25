@@ -57,7 +57,7 @@ $$;
 -- 층 순서
 create or replace function public.ws_floor_no(p text)
 returns int language sql immutable set search_path = public as $$
-  select coalesce(array_position(array['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', '7F', '8F', '9F', '10F', 'POPUP'], p), 99);   -- 층 B3~10F · POPUP (결정 228·260)
+  select coalesce(array_position(array['B4', 'B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', '7F', '8F', '9F', '10F', 'POPUP'], p), 99);   -- 층 B4~10F · POPUP (결정 228·260·458)
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -242,11 +242,11 @@ begin
     'photo', jsonb_build_object('w', public.ws_set_num('사진긴변px', 640), 'q', public.ws_set_num('사진품질', 0.6)));
 end $$;
 
--- 화면이 올린 점검 파일 확인: 'fire/{QR}/YYYY-MM/{무작위}.{ext}' + 우리 버킷 공개 주소
+-- 화면이 올린 점검 파일 확인: 'fire/{QR}/YYYY-MM/{무작위}.{ext}' + 우리 버킷 공개 주소 (앞부분 도메인 포함)
 create or replace function public.ws_check_file(p_qr text, p_file jsonb, p_ext text)
-returns boolean language sql immutable set search_path = public as $$
+returns boolean language sql stable security definer set search_path = public as $$
   select coalesce(p_file->>'path', '') ~ ('^fire/' || p_qr || '/\d{4}-\d{2}/[a-z0-9]+\.' || p_ext || '$')
-     and coalesce(p_file->>'url', '') like '%/object/public/ws-files/' || (p_file->>'path');
+     and public.ws_is_storage_url(p_file->>'url', p_file->>'path');
 $$;
 
 -- 결정 398: 「3. 상태입력」 글자 (손글씨 문구 그림 대신). 옛 기록은 비어 있고 그림이 남음
@@ -297,6 +297,7 @@ begin
     update public.fire_checks set state = v_state, floor = f.floor, store_name = f.store_name, fe_name = f.name, photo_file_id = ids[1], memo_file_id = ids[2], name_file_id = ids[3], state_text = nullif(v_text, ''),
       entered_at = at, late = v_late, overwrite_count = overwrite_count + 1 where check_id = cid;
   else
+    perform pg_advisory_xact_lock(hashtext('ws_fc_seq_' || to_char(now_k, 'YYYYMMDD')));
     select coalesce(max(substring(check_id from '-(\d+)$')::int), 0) into seq from public.fire_checks where check_id like 'WS-FC-' || to_char(now_k, 'YYYYMMDD') || '-%';
     cid := 'WS-FC-' || to_char(now_k, 'YYYYMMDD') || '-' || lpad((seq + 1)::text, 3, '0');
     insert into public.fire_checks (check_id, ym, fe_id, floor, store_name, fe_name, state, photo_file_id, memo_file_id, name_file_id, entered_at, late, state_text)

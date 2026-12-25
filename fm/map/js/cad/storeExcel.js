@@ -31,7 +31,7 @@ async function prepareStoreBooks() {
 function bookWithoutCorridors(code) {
     const book = getStoreBook(code);
     const skip = new Set(getCustomStores(code).filter(c => c.kind === CORRIDOR_KIND).map(c => c.shape || `c:${c.id}`));
-    return Object.assign({}, book, { items: Object.fromEntries(Object.entries(book.items).filter(([, it]) => !skip.has(it.shape))) });
+    return Object.assign({}, book, { items: Object.fromEntries(Object.entries(book.items).filter(([, it]) => !skip.has(it.shape) && !/후방\s*복도/.test(it.name || ''))) });
 }
 
 async function downloadStoreExcel() {
@@ -54,7 +54,7 @@ async function downloadStoreExcel() {
 }
 
 function pickStoreExcel() {
-    if (mapStore.readOnly()) return showToast('지도는 소장·부소장·파트장·옵저버만 고칠 수 있습니다.', 1800);
+    if (mapStore.readOnly() || (typeof isMobileMapView === 'function' && isMobileMapView())) return showToast('지도는 소장·부소장·파트장·옵저버만 고칠 수 있습니다.', 1800);
     const inp = document.getElementById('store-excel-file');
     inp.value = '';
     inp.click();

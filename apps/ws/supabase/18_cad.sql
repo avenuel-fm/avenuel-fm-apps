@@ -81,24 +81,54 @@ returns jsonb language sql volatile security definer set search_path = public as
   select public.ws_cad_save_(public.ws_auth(p_token), p_r);
 $$;
 
--- PIN으로 직원 찾기 (PC 변환기용). 틀리면 5번에 5분 잠금. 오류는 raise 가 아니라 err 로 돌려줌(raise 하면 틀린 횟수 기록이 되돌려짐)
+-- PIN으로 직원 찾기 (PC 변환기용). 틀리면 5번에 5분→15분→60분(6시간 안 단계 올림) + 전체 잠금('all', 10분 안 30번→10분/3번째 60분). 오류는 raise 가 아니라 err 로 돌려줌(raise 하면 틀린 횟수 기록이 되돌려짐)
 create or replace function public.ws_cad_pin_who_(p_pin text, out me public.staff, out err text)
 language plpgsql volatile security definer set search_path = public, extensions as $$
-declare t timestamptz := now(); g public.ws_pin_guard; n int;
+declare t timestamptz := now(); g public.ws_pin_guard; a public.ws_pin_guard; n int; sec int;
 begin
   select * into g from public.ws_pin_guard where key = 'cadpc';
-  if g.lock_until > t then err := 'PIN을 5번 틀려 5분 동안 막았습니다. 잠시 뒤에 다시 해 주세요.'; return; end if;
+  if g.lock_until > t then
+    err := 'PIN을 5번 틀려 ' || greatest(1, ceil(extract(epoch from g.lock_until - t) / 60))::int || '분 동안 막았습니다. 잠시 뒤에 다시 해 주세요.';
+    return;
+  end if;
+  select * into a from public.ws_pin_guard where key = 'all';
+  if a.lock_until > t then
+    err := 'PIN이 여러 번 틀려 ' || greatest(1, ceil(extract(epoch from a.lock_until - t) / 60))::int || '분 동안 모든 로그인을 막았습니다. 잠시 뒤 다시 해 주세요.';
+    return;
+  end if;
   if coalesce(p_pin, '') !~ '^[0-9]{4}$' then err := 'PIN 4자리를 넣어 주세요.'; return; end if;
   select * into me from public.staff s
    where s.active and s.pin_hash = encode(extensions.digest(coalesce(s.pin_salt, '') || p_pin, 'sha256'), 'hex') limit 1;
   if found then delete from public.ws_pin_guard where key = 'cadpc'; return; end if;
+  -- 전체: 10분 창 (ws_login 과 같은 전체 잠금 공유)
+  insert into public.ws_pin_guard as x (key, n, n_until) values ('all', 1, t + interval '10 minutes')
+  on conflict (key) do update set
+    n = case when x.n_until > t then x.n + 1 else 1 end,
+    n_until = case when x.n_until > t then x.n_until else t + interval '10 minutes' end
+  returning x.n into n;
+  if n >= 30 then
+    select * into a from public.ws_pin_guard where key = 'all';
+    a.locks := case when a.locks_until > t then a.locks + 1 else 1 end;
+    sec := case when a.locks >= 3 then 3600 else 600 end;
+    update public.ws_pin_guard set n = 0, n_until = null, lock_until = t + make_interval(secs => sec),
+      locks = a.locks, locks_until = t + interval '6 hours' where key = 'all';
+    perform public.ws_log('보안', 'PIN 전체 잠금', 'cadpc', '10분 안에 ' || n || '번 틀림 · ' || (sec / 60) || '분 잠금 (6시간 안 ' || a.locks || '번째)');
+  end if;
+  -- CAD PC 통로: 5분 창, 6시간 안 반복 잠금 시 5분 → 15분 → 60분 단계 올림
   insert into public.ws_pin_guard as x (key, n, n_until) values ('cadpc', 1, t + interval '5 minutes')
   on conflict (key) do update set n = case when x.n_until > t then x.n + 1 else 1 end,
     n_until = case when x.n_until > t then x.n_until else t + interval '5 minutes' end
   returning x.n into n;
   if n >= 5 then
-    update public.ws_pin_guard set n = 0, n_until = null, lock_until = t + interval '5 minutes' where key = 'cadpc';
-    err := 'PIN을 5번 틀려 5분 동안 막았습니다. 잠시 뒤에 다시 해 주세요.';
+    select * into g from public.ws_pin_guard where key = 'cadpc';
+    g.locks := case when g.locks_until > t then g.locks + 1 else 1 end;
+    sec := case when g.locks >= 3 then 3600 when g.locks = 2 then 900 else 300 end;
+    update public.ws_pin_guard set n = 0, n_until = null, lock_until = t + make_interval(secs => sec),
+      locks = g.locks, locks_until = t + interval '6 hours' where key = 'cadpc';
+    if g.locks >= 2 then
+      perform public.ws_log('보안', 'CAD PIN 반복 잠금', 'cadpc', (sec / 60) || '분 잠금 (6시간 안 ' || g.locks || '번째)');
+    end if;
+    err := 'PIN을 5번 틀려 ' || (sec / 60) || '분 동안 막았습니다. 잠시 뒤에 다시 해 주세요.';
   else err := 'PIN이 맞지 않습니다. (' || n || '/5)'; end if;
 end $$;
 

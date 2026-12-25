@@ -81,7 +81,7 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
 
   // 1) 처음 열면 업체 회색 후방 구역 → 후방복도 도형 (작은 것·지도 밖 것은 뺌)
   const c1 = await cor(f);
-  ok(c1.length === 2 && c1.every(c => /층 후방복도$/.test(c.name) && c.color === '#b4bfcc') && c1.map(c => c.src).sort().join() === 'sa1,sa2', '1) 후방복도 2곳 · 이름 「층 후방복도」 · 후방복도 색 ' + JSON.stringify(c1));
+  ok(c1.length === 2 && c1.every(c => /(?:F|B\d+) 후방복도$/.test(c.name) && c.color === '#b4bfcc') && c1.map(c => c.src).sort().join() === 'sa1,sa2', '1) 후방복도 2곳 · 이름 「층 후방복도」 · 후방복도 색 ' + JSON.stringify(c1));
   const A = c1.find(c => c.src === 'sa1').id, B = c1.find(c => c.src === 'sa2').id;
   const lay = await f.evaluate(() => {
     const svg = document.querySelector('#map-container svg'), kids = Array.from(svg.children).map(e => e.id);
@@ -170,7 +170,7 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
   ok(t8.txt === '' && t8.after === '' && t8.nm === '1층 동쪽복도' && /새매장/.test(t8.epsTxt), '8-2) 후방복도 글자 없음(저장 뒤에도) · 이름은 수정 창에 그대로 · 기능실 글자는 있음 ' + JSON.stringify(t8));
 
   // 9-0) 처음 켜면 인포·설비·방화·제연 레이어는 꺼짐 (결정 448)
-  const d0 = await f.evaluate(() => ['chk-zone-filter-fire', 'chk-zone-filter-smoke', 'chk-info-layer', 'chk-util-power', 'chk-util-water', 'chk-util-gas', 'chk-util-drain'].filter(id => document.getElementById(id).checked)
+  const d0 = await f.evaluate(() => ['chk-zone-filter-fire', 'chk-info-layer', 'chk-util-power', 'chk-util-water', 'chk-util-gas', 'chk-util-drain'].filter(id => document.getElementById(id).checked)
     .concat(Object.values(utilLineFilterState).filter(Boolean), infoLayerOn() ? ['info'] : []));
   ok(d0.length === 0, '9-0) 인포·설비·방화·제연 레이어 꺼짐 (구역 그리며 저절로 켠 것은 끝내면 다시 꺼짐) ' + JSON.stringify(d0));
 
@@ -210,10 +210,16 @@ const fillAt = (f, id, pts) => f.evaluate(([id, pts]) => { const p = document.qu
   });
   ok(t13b.found && Math.abs(t13b.after - t13b.x0) < 0.2 && t13b.back, '13) 맞춤 정리: 후방복도가 매장 면까지 · 되돌리기 ' + JSON.stringify(t13b));
 
-  // 14) 후방복도는 마우스를 올려도 그대로 (결정 452)
-  const sel14 = await f.evaluate(() => { const rule = Array.from(document.styleSheets).flatMap(s => { try { return Array.from(s.cssRules); } catch (e) { return []; } }).find(r => /^\.store-polygon:hover/.test(r.selectorText || ''));
-    const s = rule.selectorText.replace(':hover', ''); return { cor: document.querySelector('#corridor-layer .store-polygon').matches(s), shop: document.querySelector('#custom-stores-top-layer .store-polygon').matches(s) }; });
-  ok(!sel14.cor && sel14.shop, '14) 마우스 올림 모양: 후방복도는 빼고 매장은 그대로 ' + JSON.stringify(sel14));
+  // 14) 매장·후방복도 모두 호버 시 흰색 변경 없음 · 클릭 즉시 선택 색상(남색) 반영
+  await f.evaluate(() => { if (isZoneDrawingMode) exitAddZoneMode(); if (isDrawingMode) exitAddStoreMode(); closeAllPopovers(); if (!document.getElementById('floor-panel').classList.contains('hidden')) toggleFloorPanel(); });
+  const hasHover14 = await f.evaluate(() => !!Array.from(document.styleSheets).flatMap(s => { try { return Array.from(s.cssRules); } catch (e) { return []; } }).find(r => /^\.store-polygon:hover/.test(r.selectorText || '')));
+  const shopLoc = fl.locator('#custom-stores-top-layer .store-polygon').first();
+  await shopLoc.hover({ force: true });
+  const hoverFill = await shopLoc.evaluate(el => getComputedStyle(el).fill);
+  await shopLoc.click({ force: true });
+  const clickFill = await shopLoc.evaluate(el => getComputedStyle(el).fill);
+  await f.evaluate(() => closeAllPopovers());
+  ok(!hasHover14 && hoverFill !== 'rgb(255, 255, 255)' && clickFill === 'rgb(30, 58, 95)', '14) 호버 시 흰색 변경 없음 · 클릭 즉시 선택 색상(남색) 유지 ' + JSON.stringify({ hasHover: hasHover14, hoverFill, clickFill }));
 
   // 11) 다 깎여 빈 후방복도가 있어도 매장 그리기 점이 찍힘 (지하1층 실제 고장 11-28)
   const e11 = await f.evaluate(() => {

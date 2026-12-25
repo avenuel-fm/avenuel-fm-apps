@@ -75,6 +75,8 @@ if (require.main === module) (async () => {
   ok((await call('dw_list_stores', { p_a: A })).length === 0, '잠겨도 기억한 기기(표)는 그대로 열림');
   ok((await q("select count(*)::int n from dw_log where action = 'PIN 입력 잠금'"))[0].n === 1, '잠금 변경기록');
   await q("update dw_settings set value = '{}' where key = 'PIN_FAIL'");
+  // PGlite 는 연결이 하나라 동시 시도를 흉내 못 냄 → 자물쇠 줄이 남아 있는지만 확인 (결정 157)
+  ok((await q("select pg_get_functiondef('public.dw_auth_(jsonb)'::regprocedure) d"))[0].d.includes('pg_advisory_xact_lock(7342002)'), 'PIN 확인은 한 번에 하나씩 (자물쇠)');
 
   // ── 검토서 저장 (새 매장) ──
   const rv = { clientId: 'c-abc12345', reviewDate: '2026-11-14', tenant: '테스트매장', storeType: '본매장', kitchen: '없음', waterproof: '시공',

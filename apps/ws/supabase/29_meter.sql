@@ -31,7 +31,7 @@ create or replace function public.ws_mt_base_(p_kind text, p_ym text)
 returns jsonb language sql stable security definer set search_path = public as $$
   select coalesce((
     select jsonb_agg(jsonb_build_object('k', s->>'k', 'name', s->>'name', 'floor', coalesce(s->>'floor', ''), 'signer', '', 'sign', null,
-             'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', m->>'t', 'prev', coalesce(m->>'v', ''), 'v', '', 'p', null) order by j), '[]'::jsonb)
+             'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', m->>'t', 'prev', coalesce(m->>'v', ''), 'v', '', 'broken', false, 'p', null) order by j), '[]'::jsonb)
                         from jsonb_array_elements(s->'meters') with ordinality b(m, j))) order by i)
     from (select stores from public.meter_reads where kind = p_kind and ym < p_ym order by ym desc limit 1) r,
          jsonb_array_elements(r.stores) with ordinality a(s, i)),
@@ -44,6 +44,7 @@ returns jsonb language sql stable security definer set search_path = public as $
   select coalesce(jsonb_agg(jsonb_build_object('k', s->>'k', 'name', s->>'name', 'floor', coalesce(s->>'floor', ''), 'signer', coalesce(s->>'signer', ''),
            'sign', case when s->>'sign' is null then null else jsonb_build_object('id', s->>'sign', 'src', public.ws_file_url((s->>'sign')::uuid)) end,
            'meters', (select coalesce(jsonb_agg(jsonb_build_object('k', m->>'k', 't', coalesce(m->>'t', ''), 'prev', coalesce(m->>'prev', ''), 'v', coalesce(m->>'v', ''),
+                        'broken', coalesce((m->>'broken')::boolean, false),
                         'photo', case when m->>'p' is null then null else jsonb_build_object('id', m->>'p', 'src', public.ws_file_url((m->>'p')::uuid)) end) order by j), '[]'::jsonb)
                       from jsonb_array_elements(s->'meters') with ordinality b(m, j))) order by i), '[]'::jsonb)
   from jsonb_array_elements(p_stores) with ordinality a(s, i);
@@ -63,6 +64,7 @@ returns jsonb language sql stable security definer set search_path = public as $
            jsonb_array_elements(s->'meters') m
      where coalesce(m->>'v', '') ~ '^\d{1,9}(\.\d{1,3})?$'
        and coalesce(m->>'prev', '') ~ '^\d{1,9}(\.\d{1,3})?$'
+       and not coalesce((m->>'broken')::boolean, false)
        and (m->>'v')::numeric >= (m->>'prev')::numeric
   )
   select coalesce(jsonb_object_agg(mk, round(avg_u, 3)), '{}'::jsonb)
@@ -122,7 +124,7 @@ begin
         elsif ph->>'id' = any(old_ids) then pid := ph->>'id'; end if;
       end if;
       ms := ms || jsonb_build_array(jsonb_build_object('k', public.ws_clean(m->>'k', 20), 't', case when v_kind = 'elec' then public.ws_clean(m->>'t', 20) when m->>'t' in ('냉수', '온수', '환수') then m->>'t' else '' end,
-                                                     'prev', pv, 'v', vv, 'p', pid));
+                                                     'prev', pv, 'v', vv, 'broken', coalesce((m->>'broken')::boolean, false), 'p', pid));
     end loop;
     sid := null; who := ''; ph := s->'sign';
     if v_kind = 'water' and jsonb_typeof(ph) = 'object' then

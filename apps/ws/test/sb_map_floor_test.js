@@ -118,7 +118,7 @@ const draw = (f, pts) => f.evaluate(pts => { drawingZonePoints = pts; finishDraw
   ok(await pixel(f, 10530, 5030).then(c => near(c, [255, 0, 0, 255])), '13) (지우기 전) 도면 원본의 빨간 얼룩이 보임');
   await f.evaluate(() => toggleAddZoneMode()); await p.waitForTimeout(200);
   await fl.locator('#btn-zone-eraser').click();
-  const er = await f.evaluate(() => ({ cat: currentZoneCategory, on: document.getElementById('btn-zone-eraser').classList.contains('on'), off: ['fire', 'smoke', 'wall', 'floor'].every(c => document.getElementById('btn-zone-cat-' + c).disabled), poly: document.getElementById('btn-zone-geom-polygon').classList.contains('active') }));
+  const er = await f.evaluate(() => ({ cat: currentZoneCategory, on: document.getElementById('btn-zone-eraser').classList.contains('on'), off: ['fire', 'wall', 'floor'].every(c => document.getElementById('btn-zone-cat-' + c).disabled), poly: document.getElementById('btn-zone-geom-polygon').classList.contains('active') }));
   ok(er.cat === 'erase' && er.on && er.off && er.poly, '14) 지우개를 켜면 구역 종류는 잠기고 면으로 그림');
   await draw(f, [{ x: 10420, y: 4940 }, { x: 10640, y: 4940 }, { x: 10640, y: 5130 }, { x: 10420, y: 5130 }]);
   await p.waitForTimeout(300);

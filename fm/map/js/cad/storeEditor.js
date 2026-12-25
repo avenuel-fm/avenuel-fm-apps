@@ -40,6 +40,7 @@ var lastCreatedStoreId = null;
             applyTypeShape(type);
             syncEpsPipeForm();
             hvacFormSync();
+            alarmFormSync();
         }
 
         // 탭을 바꾸면 모양도 다시 (결정 380, 전: 316): 매장·기능실 모두 다른 도형 옆이면 1px 띄워 붙고, 겹친 곳은 그린 대로.
@@ -70,24 +71,35 @@ var lastCreatedStoreId = null;
             return (el && el.getAttribute('data-util-kind')) || (UTIL_KINDS.includes(nm) ? nm : '');
         }
 
-        // 층 이름: 1F → 1층, B1 → 지하1층 (기능실 이름 앞에 붙임, 결정 366)
+        // 층 이름: 1F → 1F, 01 → 1F, B1 → B1 (기능실 이름 앞에 붙임)
         function floorLabel(code) {
-            const m = /^(\d+)F$/i.exec(code || ''), b = /^B(\d+)$/i.exec(code || '');
-            return m ? m[1] + '층' : b ? '지하' + b[1] + '층' : (code || '');
+            const m = /^0*(\d+)F?$/i.exec(code || ''), b = /^B(\d+)F?$/i.exec(code || '');
+            return m ? m[1] + 'F' : b ? 'B' + b[1] : (code || '');
         }
         var FLOOR_NAME_RE = /^\s*(지하\s*\d+\s*층|\d+\s*층|B\d+F?|\d+F)\s*/i;
         function stripFloorName(name) { return String(name || '').replace(FLOOR_NAME_RE, '').trim(); }
-        function withFloorName(name, code) { return FLOOR_NAME_RE.test(name) ? name : floorLabel(code) + ' ' + name; }
+        function withFloorName(name, code) {
+            const s = String(name || '').trim();
+            if (!s) return s;
+            const kb = /^\s*지하\s*(\d+)\s*층\s*/i.exec(s);
+            if (kb) return 'B' + kb[1] + (s.slice(kb[0].length) ? ' ' + s.slice(kb[0].length) : '');
+            const kf = /^\s*(\d+)\s*층\s*/i.exec(s);
+            if (kf) return kf[1] + 'F' + (s.slice(kf[0].length) ? ' ' + s.slice(kf[0].length) : '');
+            return FLOOR_NAME_RE.test(s) ? s : floorLabel(code) + ' ' + s;
+        }
 
         function onSelectUtilityRadio(val) {
-            // 이름이 비었거나 주요 기능실 이름 그대로(층 빼고)일 때만 「1층 EPS」로 채움 (직접 쓴 이름은 그대로)
+            const radio = document.querySelector(`input[name="util-type-opt"][value="${val}"]`);
+            if (radio) radio.checked = true;
+            // 이름이 비었거나 주요 기능실 이름 그대로(층 빼고)일 때만 「1F EPS」로 채움 (직접 쓴 이름은 그대로)
             const cur = editNameInput ? editNameInput.value.trim() : '';
             if (editNameInput && (!cur || UTIL_KINDS.includes(stripFloorName(cur)))) editNameInput.value = withFloorName(val, FLOORS[currentFloorIdx].code);
             if (val === '영업창고') {
-                selectEditColor('#e2e8f0');
+                selectEditColor('#cbdbe9');
             }
             syncEpsPipeForm();
             hvacFormSync();
+            alarmFormSync();
         }
 
         function onCorridorToggle(on) {
@@ -107,7 +119,6 @@ var lastCreatedStoreId = null;
                     sw.classList.remove('active');
                 }
             });
-            if (editColorPicker) editColorPicker.value = hex;
 
             // 선택된 도형 실시간 프리뷰 반영
             if (activeSelectedStore && activeSelectedStore.polygonElement) {
@@ -218,12 +229,23 @@ var lastCreatedStoreId = null;
             }
 
             const isUtil = storeItem.type === 'utility';
-            if (statusBadge) statusBadge.textContent = isUtil ? '기능실 시설 현황' : '매장 시설 현황';
+            const isCor = isCorridorStore(storeItem);   // 후방복도는 매장·기능실이 아님 (결정 548)
+            if (statusBadge) statusBadge.textContent = isCor ? '후방복도' : isUtil ? '기능실 시설 현황' : '매장 시설 현황';
 
             statusStoreName.textContent = StoreBook.show(storeItem.name);
             const kindChip = document.getElementById('status-util-kind'), kind = isUtil ? utilKindOf(storeItem) : '';
             if (kindChip) { kindChip.textContent = kind; kindChip.hidden = !kind || kind === StoreBook.show(storeItem.name); }   // 이름과 같으면 두 번 안 씀
             setStoreIdChip(document.getElementById('status-store-id'), storeItem);
+            if (isCor) document.getElementById('status-store-id').hidden = true;
+            const fireWarn = document.getElementById('status-fire-warn'), fireSub = document.getElementById('status-fire-warn-sub');
+            if (fireWarn) {
+                const norm = s => String(s || '').replace(/\s+/g, '').toLowerCase();
+                const flCode = FLOORS[currentFloorIdx] && FLOORS[currentFloorIdx].code;
+                const liList = (!isUtil && typeof currentBuildingId !== 'undefined' && currentBuildingId === 'avenuel' && typeof mapStore !== 'undefined' && Array.isArray(mapStore.ehLithium)) ? mapStore.ehLithium : [];
+                const hit = liList.find(x => x.floor === flCode && norm(x.store) === norm(storeItem.name) && Number(x.count) > 0);
+                fireWarn.hidden = !hit;
+                if (fireSub) fireSub.textContent = hit ? `리튬배터리 사용 기기 ${hit.count}대` : '';
+            }
 
             // 동적 시설 항목 테이블 렌더링
             const tableEl = document.getElementById('status-facility-table');
@@ -264,6 +286,7 @@ var lastCreatedStoreId = null;
                 btnConnect.onclick = () => {
                     const targetStore = activeSelectedStore;
                     if (isAhuRoom(targetStore)) return hvacToggle(targetStore);   // 공조실은 「공조존」 켜기·끄기 (결정 426)
+                    if (isAvRoom(targetStore)) return alarmToggle(targetStore);   // AV실은 「알람밸브 영역」 (결정 542)
                     closeAllPopovers();
                     if (typeof startUtilityLineDrawingMode === 'function') {
                         startUtilityLineDrawingMode(targetStore);
@@ -307,7 +330,7 @@ var lastCreatedStoreId = null;
         }
 
         function openEditModalForStore(store) {
-            if (!store || isImmutableStore(store.name) || mapStore.readOnly()) return;
+            if (!store || isImmutableStore(store.name) || mapStore.readOnly() || (typeof isMobileMapView === 'function' && isMobileMapView())) return;
             closeAllPopovers();
             activeSelectedStore = store;
 
@@ -324,9 +347,16 @@ var lastCreatedStoreId = null;
             const corBox = document.getElementById('edit-corridor');
             if (corBox) corBox.checked = !!isCorridorEl(store.polygonElement);
             setEditType(type);
+            ['store', 'utility'].forEach(t => {   // 이름이 저장된 도형은 매장 ↔ 기능실을 못 바꿈 (결정 548)
+                const b = document.getElementById('tab-type-' + t);
+                if (b) b.disabled = !store.isNewlyDrawn && !!store.name && t !== (type === 'utility' ? 'utility' : 'store');
+            });
 
             if (editNameInput) editNameInput.value = store.name || '';
-            document.getElementById('edit-vertical').checked = !!store.textElement?.dataset.lblV;
+            window.currentEditLblRot = typeof getStoreLabelRot === 'function' ? getStoreLabelRot(store.textElement) : 0;
+            window.origEditLblRot = window.currentEditLblRot;
+            const rotBtn = document.getElementById('edit-rotate');
+            if (rotBtn) rotBtn.textContent = `↻ 회전 ${window.currentEditLblRot}°`;
 
             let currentColor = store.fillColor || store.polygonElement?.getAttribute('fill') || (type === 'utility' ? '#cbdbe9' : '#e6f0fc');
             if (type !== 'utility' && currentColor.toLowerCase() === '#cbdbe9') currentColor = '#e6f0fc';   // 매장명 탭 기본은 첫 번째 색 (결정 314)
@@ -341,6 +371,7 @@ var lastCreatedStoreId = null;
 
             renderStoreDetailForm(store);
             hvacFormOpen(store);
+            alarmFormOpen(store);
             setStoreIdChip(document.getElementById('edit-store-id'), store);
             document.getElementById('store-name-note').hidden = !store.bookId;
             document.getElementById('btn-clear-name').hidden = !store.bookId;
@@ -381,6 +412,7 @@ var lastCreatedStoreId = null;
 
             activeSelectedStore = null;
             hvacShow(null);
+            alarmShow(null);
 
             if (typeof clearUtilityLineHighlight === 'function') {
                 clearUtilityLineHighlight();
@@ -402,7 +434,28 @@ var lastCreatedStoreId = null;
 
 
         // 매장/기능실 정보 수정 취소 (새로 그린 매장이면 롤백 삭제)
+        // 매장명 90도 단위 회전 미리보기 (클릭마다 0° → 90° → 180° → 270° → 0°)
+        function rotateEditStoreLabel() {
+            window.currentEditLblRot = ((Number(window.currentEditLblRot) || 0) + 90) % 360;
+            const rotBtn = document.getElementById('edit-rotate');
+            if (rotBtn) rotBtn.textContent = `↻ 회전 ${window.currentEditLblRot}°`;
+            if (!activeSelectedStore || !activeSelectedStore.textElement) return;
+            const t = activeSelectedStore.textElement;
+            delete t.dataset.lblOrig; delete t.dataset.lblName; delete t.dataset.lblV;
+            if (window.currentEditLblRot) t.dataset.lblRot = String(window.currentEditLblRot); else delete t.dataset.lblRot;
+            if (!activeSelectedStore.isCustom) t.dataset.lblFree = '1';
+            const nm = (editNameInput && editNameInput.value.trim()) || activeSelectedStore.name || '';
+            if (activeSelectedStore.groupElement) activeSelectedStore.groupElement.setAttribute('data-store-type', currentEditType);
+            layoutStoreLabel(t, StoreBook.show(nm), activeSelectedStore.polygonElement, true);
+        }
+
         function cancelStoreEdit() {
+            if (activeSelectedStore && !activeSelectedStore.isNewlyDrawn && activeSelectedStore.textElement && window.currentEditLblRot !== window.origEditLblRot) {
+                const t = activeSelectedStore.textElement;
+                const orig = Number(window.origEditLblRot) || 0;
+                if (orig) t.dataset.lblRot = String(orig); else delete t.dataset.lblRot;
+                layoutStoreLabel(t, StoreBook.show(activeSelectedStore.name || ''), activeSelectedStore.polygonElement, true);
+            }
             if (activeSelectedStore && activeSelectedStore.isNewlyDrawn) {
                 const floor = FLOORS[currentFloorIdx];
                 const sId = activeSelectedStore.id;
@@ -434,6 +487,26 @@ var lastCreatedStoreId = null;
             closeAllPopovers();
         }
 
+        // 주요 기능실 미선택 경고 팝업 (공통 디자인: 흰 바탕 · 1px 선 · 모서리 2px · 오류 빨강)
+        function showUtilKindWarnModal() {
+            document.getElementById('util-kind-warn-modal')?.remove();
+            const wrap = document.createElement('div');
+            wrap.id = 'util-kind-warn-modal';
+            wrap.className = 'util-warn-shade';
+            wrap.innerHTML = `<div class="util-warn-box" role="alertdialog" aria-modal="true" aria-label="주요 기능실 미선택 경고">
+                <div class="util-warn-title">저장할 수 없습니다</div>
+                <p class="util-warn-msg"><strong>주요 기능실이 선택되지 않았습니다.</strong><br>주요 기능실(EPS · AV · 공조실 · PS · PD · 영업창고) 중 하나를 선택한 뒤 다시 저장해 주세요.</p>
+                <div class="util-warn-foot"><button type="button" class="btn-sm btn-sm-primary" id="btn-util-warn-ok">확인</button></div>
+            </div>`;
+            const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey, true); };
+            const onKey = e => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); close(); } };
+            wrap.addEventListener('click', e => { if (e.target === wrap) close(); });
+            wrap.querySelector('#btn-util-warn-ok').onclick = close;
+            document.addEventListener('keydown', onKey, true);
+            document.body.appendChild(wrap);
+            wrap.querySelector('#btn-util-warn-ok').focus();
+        }
+
         // 매장/기능실 정보 저장
         function saveStoreEdit() {
             if (!activeSelectedStore) return;
@@ -441,6 +514,10 @@ var lastCreatedStoreId = null;
                 return showToast('해당 항목은 수정할 수 없습니다.', 1500);
             }
             const isUtil = currentEditType === 'utility';
+            const pickedKind = isUtil ? (document.querySelector('input[name="util-type-opt"]:checked')?.value || '') : '';
+            if (isUtil && !pickedKind) {
+                return showUtilKindWarnModal();
+            }
             let newName = editNameInput.value.trim();
             if (isUtil && newName) newName = withFloorName(newName, FLOORS[currentFloorIdx].code);   // 기능실 이름에 층이 없으면 앞에 붙임 (결정 366)
 
@@ -453,6 +530,7 @@ var lastCreatedStoreId = null;
             }
 
             const ahus = hvacFormOn() ? (hvacFormAdd(), [...hvacEditAhus]) : null;   // 적고 「추가」를 안 눌러도 넣음
+            const alarms = alarmFormOn() ? (alarmFormAdd(), [...alarmEditIds]) : null;   // 고르고 「추가」를 안 눌러도 넣음
             pushUndoState('매장 정보 수정');
             const editedStore = activeSelectedStore;
             const shapeChanged = commitShapeEdit();
@@ -489,6 +567,7 @@ var lastCreatedStoreId = null;
                     it.color = currentEditColor;
                     it.details = gatherStoreDetails();
                     if (ahus) it.ahus = ahus;
+                    if (alarms) it.alarms = alarms;
                     if (kindVal) it.kind = kindVal; else delete it.kind;   // 기능실 종류는 다시 열어도 남게 (결정 432)
                     saveStoreBook(floor.code, book);
                     activeSelectedStore.details = it.details;
@@ -498,14 +577,17 @@ var lastCreatedStoreId = null;
 
             // SVG DOM 업데이트
             if (activeSelectedStore.textElement) {
-                const t = activeSelectedStore.textElement, vertical = document.getElementById('edit-vertical').checked;   // 세로 이름 (결정 452)
-                if (vertical !== !!t.dataset.lblV) {
-                    delete t.dataset.lblOrig; delete t.dataset.lblName;
-                    if (vertical) t.dataset.lblV = '1'; else delete t.dataset.lblV;
+                const t = activeSelectedStore.textElement;
+                const rot = ((Number(window.currentEditLblRot) || 0) % 360 + 360) % 360;
+                const prevRot = typeof getStoreLabelRot === 'function' ? getStoreLabelRot(t) : 0;
+                if (rot !== prevRot || t.dataset.lblV) {
+                    delete t.dataset.lblOrig; delete t.dataset.lblName; delete t.dataset.lblV;
+                    if (rot) t.dataset.lblRot = String(rot); else delete t.dataset.lblRot;
                     if (!activeSelectedStore.isCustom) t.dataset.lblFree = '1';
                 }
-                if (activeSelectedStore.isCustom || activeSelectedStore.textElement.dataset.lblFree) layoutStoreLabel(activeSelectedStore.textElement, StoreBook.show(newName), activeSelectedStore.polygonElement);
-                else fitOrigLabel(activeSelectedStore.textElement, StoreBook.show(newName), activeSelectedStore.polygonElement);
+                if (activeSelectedStore.groupElement) activeSelectedStore.groupElement.setAttribute('data-store-type', currentEditType);
+                if (activeSelectedStore.isCustom || t.dataset.lblFree || (currentEditType !== 'utility' && typeof isOrigLabelTilted === 'function' && isOrigLabelTilted(t))) layoutStoreLabel(t, StoreBook.show(newName), activeSelectedStore.polygonElement);
+                else fitOrigLabel(t, StoreBook.show(newName), activeSelectedStore.polygonElement);
             }
             if (activeSelectedStore.groupElement) {
                 activeSelectedStore.groupElement.setAttribute('data-store-name', newName);
@@ -521,7 +603,8 @@ var lastCreatedStoreId = null;
                 const targetCs = customStores.find(cs => cs.id === activeSelectedStore.id);
                 if (targetCs) {
                     targetCs.name = newName;
-                    targetCs.lblV = document.getElementById('edit-vertical').checked ? 1 : 0;
+                    targetCs.lblRot = ((Number(window.currentEditLblRot) || 0) % 360 + 360) % 360;
+                    delete targetCs.lblV;
                     targetCs.type = currentEditType;
                     targetCs.fillColor = currentEditColor;
                     if (kindVal === CORRIDOR_KIND) { targetCs.kind = CORRIDOR_KIND; if (!targetCs.base) targetCs.base = targetCs.pathData; }   // 후방복도로 바꿈 (결정 380)

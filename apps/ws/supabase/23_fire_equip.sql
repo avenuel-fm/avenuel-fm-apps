@@ -13,7 +13,7 @@
 
 create table if not exists public.fire_equip (
   eq_id      text primary key,                  -- WS-EQ-YYYYMMDD-###
-  kind       text not null check (kind in ('hyd', 'air')),
+  kind       text not null check (kind in ('hyd', 'air', 'com')),   -- 소화전 · 공기호흡기 · 공용부 소화기 (결정 458)
   floor      text,
   place      text,                              -- 직접 적은 위치 (예: 동측 계단 앞)
   name       text,                              -- 「3F 동측 계단 앞 소화전」
@@ -23,6 +23,10 @@ create table if not exists public.fire_equip (
   created_by text,
   deleted_at timestamptz
 );
+
+-- v4 (결정 458): 공용부 소화기 com — 옛 표의 종류 검사에 com 이 없으면 바꿈
+alter table public.fire_equip drop constraint if exists fire_equip_kind_check;
+alter table public.fire_equip add constraint fire_equip_kind_check check (kind in ('hyd', 'air', 'com'));
 
 -- v2 (결정 228): 번호 + 라벨 인쇄 표시 열. 두 번째 실행부터는 이미 있으면 그대로
 alter table public.fire_equip add column if not exists no int;
@@ -65,7 +69,7 @@ revoke all on public.fire_equip, public.fire_equip_checks from anon, authenticat
 -- ---------------------------------------------------------------------------
 create or replace function public.ws_eq_kind_name(p_kind text)
 returns text language sql immutable set search_path = public as $$
-  select case p_kind when 'hyd' then '소화전' else '공기호흡기' end;
+  select case p_kind when 'hyd' then '소화전' when 'com' then '공용부 소화기' else '공기호흡기' end;
 $$;
 
 -- 점검 항목 — 화면(입력·현황·QR 표)이 이 하나를 같이 씀. gauge = 압력계 사진(원 안내선)
@@ -75,7 +79,9 @@ returns jsonb language sql immutable set search_path = public as $$
     when 'hyd' then '[{"k":"ext","label":"외관","ok":"정상","bad":"이상","hint":"사진 찍기"},
                       {"k":"leak","label":"누수 여부","ok":"누수 없음","bad":"누수 있음","hint":"사진 찍기"},
                       {"k":"clean","label":"청소 상태","ok":"양호","bad":"불량","hint":"사진 찍기"},
-                      {"k":"fx","label":"소화기","ok":"정상","bad":"이상","hint":"소화기 사진 찍기"}]'::jsonb
+                      {"k":"fx","label":"소화기","ok":"정상","bad":"이상","maxPhotos":2,"hint":"소화기 사진 찍기"}]'::jsonb
+    when 'com' then '[{"k":"gauge","label":"압력계 사진","ok":"촬영 완료","bad":"이상","photoOnly":true,"gauge":true,"hint":"압력계 사진 찍기"},
+                      {"k":"state","label":"상태","ok":"이상 없음","bad":"이상 있음","noPhoto":true}]'::jsonb
     else '[{"k":"can","label":"용기","ok":"촬영 완료","bad":"이상","photoOnly":true,"hint":"용기 사진 찍기"},
             {"k":"mask","label":"면체","ok":"촬영 완료","bad":"이상","photoOnly":true,"hint":"면체 사진 찍기"}]'::jsonb
   end;
@@ -127,7 +133,7 @@ create or replace function public.ws_eq_list(p_token text, p_kind text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 begin
   perform public.ws_auth(p_token);
-  return public.ws_eq_list_(case when p_kind = 'air' then 'air' else 'hyd' end);
+  return public.ws_eq_list_(case p_kind when 'air' then 'air' when 'com' then 'com' else 'hyd' end);
 end $$;
 
 create or replace function public.ws_eq_add(p_token text, p_d jsonb)
@@ -149,8 +155,8 @@ declare
   added text[] := '{}';
 begin
   if v_auto then v_place := v_floor; end if;
-  if v_kind not in ('hyd', 'air') then return jsonb_build_object('ok', false, 'error', '종류를 골라 주세요.'); end if;
-  if not (v_floor = any (array['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', '7F', '8F', '9F', '10F', 'POPUP'])) then return jsonb_build_object('ok', false, 'error', '층을 골라 주세요.'); end if;
+  if v_kind not in ('hyd', 'air', 'com') then return jsonb_build_object('ok', false, 'error', '종류를 골라 주세요.'); end if;
+  if not (v_floor = any (array['B4', 'B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', '7F', '8F', '9F', '10F', 'POPUP'])) then return jsonb_build_object('ok', false, 'error', '층을 골라 주세요.'); end if;
   if v_place = '' then return jsonb_build_object('ok', false, 'error', '위치를 적어 주세요. (예: 동측 계단 앞)'); end if;
   -- 대수 1~20 (소화기와 같음)
   n := least(greatest(coalesce(nullif(case when coalesce(p_d->>'count', '') ~ '^\s*\d+(\.\d+)?\s*$' then floor((p_d->>'count')::numeric)::int end, 0), 1), 1), 20);
@@ -185,7 +191,7 @@ returns jsonb language plpgsql volatile security definer set search_path = publi
 declare
   me public.staff := public.ws_auth(p_token);
   ids text[] := array(select jsonb_array_elements_text(case when jsonb_typeof(p_ids) = 'array' then p_ids else '[]'::jsonb end));
-  v_kind text := case when p_kind = 'air' then 'air' else 'hyd' end;
+  v_kind text := case p_kind when 'air' then 'air' when 'com' then 'com' else 'hyd' end;
   names text[];
 begin
   if cardinality(ids) = 0 then return jsonb_build_object('ok', false, 'error', '지울 것을 골라 주세요.'); end if;
@@ -268,7 +274,7 @@ begin
     'state', c.state, 'at', public.ws_kst(c.entered_at), 'late', c.late, 'by', coalesce(c.checker, ''),
     'items', (select coalesce(jsonb_agg(jsonb_build_object('k', t.i->>'k', 'label', x.sp->>'label', 'bad', coalesce((t.i->>'bad')::boolean, false),
                 'text', case when coalesce((t.i->>'bad')::boolean, false) then x.sp->>'bad' else x.sp->>'ok' end,
-                'memo', coalesce(t.i->>'memo', ''), 'photo', public.ws_file_url(nullif(t.i->>'photo', '')::uuid)) order by t.n), '[]'::jsonb)
+                'memo', coalesce(t.i->>'memo', ''), 'noPhoto', coalesce((x.sp->>'noPhoto')::boolean, false), 'photo', public.ws_file_url(nullif(t.i->>'photo', '')::uuid), 'photo2', public.ws_file_url(nullif(t.i->>'photo2', '')::uuid)) order by t.n), '[]'::jsonb)
               from jsonb_array_elements(c.items) with ordinality t(i, n)
               left join lateral (select s as sp from jsonb_array_elements(public.ws_eq_spec(c.kind) || public.ws_eq_spec_legacy(c.kind)) s where s->>'k' = t.i->>'k' limit 1) x on true));
 end $$;
@@ -342,11 +348,11 @@ begin
       where m.ym >= first_ym) q));
 end $$;
 
--- 화면이 올린 사진 확인: 'equip/{QR}/YYYY-MM/{무작위}.jpg' + 우리 버킷 공개 주소
+-- 화면이 올린 사진 확인: 'equip/{QR}/YYYY-MM/{무작위}.jpg' + 우리 버킷 공개 주소 (앞부분 도메인 포함)
 create or replace function public.ws_eq_file(p_qr text, p_file jsonb)
-returns boolean language sql immutable set search_path = public as $$
+returns boolean language sql stable security definer set search_path = public as $$
   select coalesce(p_file->>'path', '') ~ ('^equip/' || p_qr || '/\d{4}-\d{2}/[a-z0-9]+\.jpg$')
-     and coalesce(p_file->>'url', '') like '%/object/public/ws-files/' || (p_file->>'path');
+     and public.ws_is_storage_url(p_file->>'url', p_file->>'path');
 $$;
 
 create or replace function public.ws_eq_submit(p_token text, p_qr text, p_d jsonb, p_files jsonb)
@@ -370,6 +376,8 @@ declare
   base text;
   folder text;
   fid uuid;
+  fid2 uuid;
+  k2 text;
   cid text;
   seq int;
   at timestamptz := clock_timestamp();
@@ -377,7 +385,11 @@ begin
   if e.eq_id is null then return jsonb_build_object('ok', false, 'error', '등록되지 않았거나 삭제된 QR입니다.'); end if;
   v_spec := public.ws_eq_spec(e.kind);
   for s in select value from jsonb_array_elements(v_spec) loop
+    if coalesce((s->>'noPhoto')::boolean, false) then continue; end if;   -- 사진 없는 항목 (공용부 소화기 「상태」)
     if not public.ws_eq_file(p_qr, p_files->(s->>'k')) then missing := missing || (s->>'label'); end if;
+    if coalesce((s->>'maxPhotos')::int, 1) > 1 and (p_files ? ((s->>'k') || '_2')) and not public.ws_eq_file(p_qr, p_files->((s->>'k') || '_2')) then
+      return jsonb_build_object('ok', false, 'error', (s->>'label') || ' 두 번째 사진이 올바르지 않습니다.');
+    end if;
   end loop;
   if cardinality(missing) > 0 then return jsonb_build_object('ok', false, 'error', array_to_string(missing, ', ') || ' 사진이 비어 있습니다.'); end if;
   perform pg_advisory_xact_lock(hashtext('ws_ec_' || e.eq_id));
@@ -392,10 +404,23 @@ begin
     v_bad := coalesce(p_d->'items'->k->>'bad', '') in ('true', '1');
     v_memo := case when v_bad then public.ws_clean(p_d->'items'->k->>'memo', 60) else '' end;
     any_bad := any_bad or v_bad;
+    if coalesce((s->>'noPhoto')::boolean, false) then
+      its := its || jsonb_build_array(jsonb_build_object('k', k, 'bad', v_bad, 'memo', v_memo, 'photo', null::text));
+      continue;
+    end if;
     insert into public.files (kind, file_url, storage_path, mime, file_name, drive_folder, created_by)
     values ('equip_' || k, p_files->k->>'url', p_files->k->>'path', 'image/jpeg', base || '_' || k || '.jpg', folder, me.name)
     returning id into fid;
-    its := its || jsonb_build_array(jsonb_build_object('k', k, 'bad', v_bad, 'memo', v_memo, 'photo', fid));
+    fid2 := null;
+    k2 := k || '_2';
+    if coalesce((s->>'maxPhotos')::int, 1) > 1 and (p_files ? k2) and public.ws_eq_file(p_qr, p_files->k2) then
+      insert into public.files (kind, file_url, storage_path, mime, file_name, drive_folder, created_by)
+      values ('equip_' || k2, p_files->k2->>'url', p_files->k2->>'path', 'image/jpeg', base || '_' || k2 || '.jpg', folder, me.name)
+      returning id into fid2;
+    end if;
+    its := its || jsonb_build_array(
+      case when fid2 is not null then jsonb_build_object('k', k, 'bad', v_bad, 'memo', v_memo, 'photo', fid, 'photo2', fid2)
+           else jsonb_build_object('k', k, 'bad', v_bad, 'memo', v_memo, 'photo', fid) end);
   end loop;
   v_state := case when any_bad then '이상있음' else '이상없음' end;
   if old.check_id is not null then
@@ -403,6 +428,7 @@ begin
     update public.fire_equip_checks set state = v_state, kind = e.kind, floor = e.floor, eq_name = e.name, items = its, checker = me.name,
       entered_at = at, late = v_late, overwrite_count = overwrite_count + 1 where check_id = cid;
   else
+    perform pg_advisory_xact_lock(hashtext('ws_ec_seq_' || to_char(now_k, 'YYYYMMDD')));
     select coalesce(max(substring(check_id from '-(\d+)$')::int), 0) into seq from public.fire_equip_checks where check_id like 'WS-EC-' || to_char(now_k, 'YYYYMMDD') || '-%';
     cid := 'WS-EC-' || to_char(now_k, 'YYYYMMDD') || '-' || lpad((seq + 1)::text, 3, '0');
     insert into public.fire_equip_checks (check_id, ym, eq_id, kind, floor, eq_name, state, items, checker, entered_at, late)
@@ -424,7 +450,7 @@ declare
   v_new text := public.ws_clean(p_new, 30);
   n int := 0;
 begin
-  if v_kind not in ('fe', 'hyd', 'air') then return jsonb_build_object('ok', false, 'error', '종류를 골라 주세요.'); end if;
+  if v_kind not in ('fe', 'hyd', 'air', 'com') then return jsonb_build_object('ok', false, 'error', '종류를 골라 주세요.'); end if;
   if v_new = '' then return jsonb_build_object('ok', false, 'error', '위치를 적어 주세요.'); end if;
   perform pg_advisory_xact_lock(hashtext(case when v_kind = 'fe' then 'ws_fe' else 'ws_eq' end));
   if v_kind = 'fe' then
@@ -458,7 +484,7 @@ declare
   v_kind text := coalesce(p_kind, '');
   ids text[] := array(select jsonb_array_elements_text(case when jsonb_typeof(p_ids) = 'array' then p_ids else '[]'::jsonb end));
 begin
-  if v_kind not in ('fe', 'hyd', 'air') then return jsonb_build_object('ok', false, 'error', '종류를 골라 주세요.'); end if;
+  if v_kind not in ('fe', 'hyd', 'air', 'com') then return jsonb_build_object('ok', false, 'error', '종류를 골라 주세요.'); end if;
   if v_kind = 'fe' then
     update public.fire_ext set printed_at = clock_timestamp() where fe_id = any(ids) and active and printed_at is null;
     return public.ws_fe_list_();

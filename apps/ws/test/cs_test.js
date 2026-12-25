@@ -4,24 +4,28 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const ok = (c, m) => console.log((c ? 'ok   ' : 'FAIL ') + m);
 const H2P = "window.html2pdf=function(){const o={set(){return o},from(el){window.__pdfEl=el.outerHTML;return o},outputPdf(){return Promise.resolve('data:application/pdf;base64,'+btoa('%PDF-1.4 '+'x'.repeat(300)))}};return o};";
-const run = (fn, ...args) => fetch('http://localhost:8123/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
+const run = (fn, ...args) => fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/run', { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json());
 (async () => {
-  await fetch('http://localhost:8123/seed');
+  await fetch('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/seed');
   const SG = fs.readFileSync(__dirname + '/sig_b64.txt', 'utf8');
-  await run('addStaff_', '공사관리', '4321', '전방파트', '관리자');
-  await run('login', '4321', 'x', SG); await run('login', '5678', 'x', SG);   // 오늘 서명 미리 (PIN만 누르면 들어가게)
+  const s3 = await run('addStaff_', '공사관리', '4321', '전방파트', '관리자');
+  await run('login', '4321', 'x', SG, s3.staff_id); await run('login', '5678', 'x', SG, 'S002');   // 오늘 서명 미리 (PIN만 누르면 들어가게)
   const b = await chromium.launch();
   const errs = [];
+  const sidOf = { '1234': 'S001', '5678': 'S002', '4321': s3.staff_id };
   const open = async (pin) => {
     const c = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
     await c.route('https://cdnjs.cloudflare.com/**', r => r.fulfill({ contentType: 'application/javascript', body: /html2pdf/.test(r.request().url()) ? H2P : '' }));
     await c.route('https://fonts.googleapis.com/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
     const p = await c.newPage(); p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
-    await p.goto('http://localhost:8123/index'); await p.locator('.key').first().waitFor();
+    await p.goto('http://localhost:' + (process.env.WS_TEST_PORT || 8123) + '/index'); await p.locator('.key').first().waitFor();
+    const sid = sidOf[pin] || 'S001';
+    await p.locator(`#loginStaff option[value="${sid}"]`).waitFor({ state: 'attached' });
+    await p.selectOption('#loginStaff', sid);
     for (const k of pin) await p.click(`.key:text-is("${k}")`);
     await p.waitForSelector('.grid6'); await p.click('.tile:has(b:text-is("점검"))'); await p.waitForSelector('text=공사장 점검');
     if (pin === '4321') {
-      ok(await p.locator('.row').count() === 6 && /매장 하자 점검/.test(await p.locator('.row').last().innerText()) && !(await p.locator('text=일일 점검').count()) && !(await p.locator('text=월간 점검').count()), '점검 메뉴: 소화기·전열필증·열화상 리포트 자동 작성·계량기 검침·공사장·매장 하자 점검(맨 아래) 6개 (일일·월간 없음)');
+      ok(await p.locator('.row').count() === 7 && /매장 하자 점검/.test(await p.locator('.row').nth(5).innerText()) && /매장명 비교·수정/.test(await p.locator('.row').last().innerText()) && !(await p.locator('text=일일 점검').count()) && !(await p.locator('text=월간 점검').count()), '점검 메뉴: 소화기·전열필증·열화상 리포트 자동 작성·계량기 검침·공사장·매장 하자 점검·매장명 비교·수정(맨 아래) 7개 (일일·월간 없음)');
       const th = await p.evaluate(() => { const r = [...document.querySelectorAll('.row')]; const i = r.findIndex(x => /열화상 리포트 자동 작성/.test(x.textContent)); return { i, off: i >= 0 && r[i].disabled, role: S.user.role }; });
       ok(th.i === 2 && th.off === false, '결정212: 열화상 리포트 자동 작성은 전열필증 아래, 모든 직원에게 켜짐 (' + th.role + ')');
     }

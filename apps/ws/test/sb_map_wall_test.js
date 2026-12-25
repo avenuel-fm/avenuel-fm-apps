@@ -80,7 +80,7 @@ const W = [{ x: 9300, y: 3950 }, { x: 11200, y: 3950 }, { x: 11200, y: 5900 }, {
 
   // 1) 레이어 메뉴: 도면 보조 레이어 맨 위에 외벽 (보이기 + 잠금)
   const lay = await f.evaluate(() => {
-    const m = document.getElementById('symbol-filter-dropdown-menu'), kids = Array.from(m.children).map(e => e.textContent.trim());
+    const m = document.querySelectorAll('#symbol-filter-dropdown-menu .layer-cols > div')[1], kids = Array.from(m.children).map(e => e.textContent.trim());
     const hi = kids.findIndex(t => t === '도면 보조 레이어');
     const row = document.getElementById('chk-zone-filter-wall')?.closest('label');
     return { next: kids[hi + 1], info: kids[hi + 2], checked: document.getElementById('chk-zone-filter-wall')?.checked, lock: !!row?.querySelector('.chk-lock[data-lock="wall"]') };

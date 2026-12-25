@@ -15,7 +15,7 @@ function render() {
   else if (S.view === 'clim') html = renderClim();
   else if (S.view === 'use') html = renderUse();
   else if (S.view === 'rep' && S.rep) html = renderRep();
-  else if (S.view === 'kw' && isBoss()) html = renderKw();
+  else if (S.view === 'kw') html = renderKw();
   else if (S.view === 'uhr') html = renderUhr();   // 전 직원 (결정 218)
   else if (S.view === 'map') html = renderMap();
   else if (S.view === 'spec') html = S.sp ? renderSpec() : renderMain();
@@ -35,9 +35,10 @@ function render() {
   else if (S.view === 'df') html = renderDf();
   else if (S.view === 'meter') html = renderMeter();
   else if (S.view === 'mt') html = renderMt();
+  else if (S.view === 'scmp') html = renderScmp();
   else if (S.view === 'status') html = renderStatus();
   else if (S.view === 'floor') html = S.st ? renderFloor() : renderStatus();
-  else if (S.view === 'set' && isBoss()) html = renderSet();
+  else if (S.view === 'set') html = renderSet();
   else if (S.view === 'risk' && isBoss()) html = renderRisk();
   else html = renderMain();
   if (S.view !== 'map') document.body.classList.remove('mapfull');

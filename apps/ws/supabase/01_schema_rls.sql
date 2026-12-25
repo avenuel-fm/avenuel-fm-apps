@@ -250,6 +250,7 @@ create table if not exists public.eh_devices (
   owner_main   text,                           -- 책임자정
   owner_sub    text,                           -- 책임자부
   approved_on  date,                           -- 승인일자
+  lithium      boolean not null default false, -- 리튬배터리 사용 여부
   qr_token     text unique,
   printed_at   timestamptz,
   active       boolean not null default true,

@@ -10,10 +10,16 @@ const TK = 'S001.' + (Date.now() + 3600e3) + '.abc';
 const D = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
 const ME = { staff_id: 'S001', name: '홍길동', part: '전방파트', role: '소장' };
 let MODE = 'up';
-const CLIM = [], SEEN = new Set(), CHECKS = [], CALLS = [], UPLOADS = [];
+const EQS = [], CSS_ = { saved: '', by: '', n: 0 }, CLIM = [], SEEN = new Set(), CHECKS = [], CALLS = [], UPLOADS = [];
 const ZONES = [['6F', '1구역'], ['6F', '2구역']];
 const climGet = () => ({ ok: true, day: D, zones: ZONES, recs: CLIM.slice() });
+const csGet = () => ({ ok: true, date: D, round: 1, site: { id: 'CS1', name: '5F 시험' }, items: [{ t: '소화기', d: '', st: '', memo: '', photos: [], extra: false }], check: CSS_.n ? { id: 'CK1', saved: CSS_.saved, by: CSS_.by, at: '10:00' } : null, rounds: [] });
 const RPC = {
+  ws_eq_open: () => ({ ok: true, eq: { name: 'B3-소화전1', floor: 'B3', kind: 'hyd', kindName: '소화전' }, spec: [{ k: 'box', label: '함', ok: '정상', bad: '이상' }], ym: D.slice(0, 7), monthLabel: '이번 달', me: '홍길동', window: { start: 1, end: 5 }, exists: EQS.length > 0, late: false, photo: { w: 640, q: 0.6 } }),
+  ws_eq_pub: () => ({ ok: false, error: '로그인 안 함' }),
+  ws_eq_submit: a => { if (!EQS.includes(a.p_d.client_id)) EQS.push(a.p_d.client_id); return { ok: true, state: '이상없음', checkId: 'WS-EC-1' }; },
+  ws_cs_get: csGet,
+  ws_cs_save: a => { CSS_.n++; CSS_.saved = 'v' + CSS_.n; CSS_.by = '홍길동'; CSS_.memo = a.p_list[0].memo; return { ok: true, items: a.p_list.map(x => x.photos.map((p, i) => 'f' + i)), check: csGet().check, rounds: [] }; },
   ws_bootstrap: () => ({ ok: true, user: ME, toastSec: 1, needSign: false, docs: { day: D, signs: 1 }, fire: { counts: { ok: 0, bad: 0, wait: 0, miss: 0, total: 0 }, window: { start: 1, end: 5 }, day: 14, ym: D.slice(0, 7) } }),
   ws_menu: () => ({ ok: true, off: [] }), ws_usage_todo: () => ({ ok: true, day: D, when: '오늘', hvac: 0, curtain: 0 }),
   ws_climate_get: climGet,
@@ -140,6 +146,52 @@ const idb = p => p.evaluate(() => new Promise(ok => { const r = indexedDB.open('
   ok(CHECKS.length === 1 && paths.length === 3 && paths.every(x => /^fire\/abcdefghjkmn\/\d{4}-\d{2}\/[a-z0-9]+\.(jpg|png)$/.test(x)), 'Q3) 끊겼다 이어 올려도 같은 경로 3개만 · 점검 1건 (' + paths.length + '/' + CHECKS.length + ')');
   const cs = CALLS.filter(x => x.fn === 'ws_check_submit').pop().a;
   ok(/^[a-f0-9]{32}$/.test(cs.p_d.client_id) && /^\d{4}-/.test(cs.p_d.entered_at) && cs.p_files.photo.path.startsWith('fire/abcdefghjkmn/'), 'Q4) 점검 전송에 입력 번호·입력 시각 포함');
+
+  // ── 소화전 QR: 신호 없이 저장 → 작성 중 보관 → 자동 전송 ──
+  MODE = 'up';
+  const e = await c.newPage(); e.on('pageerror', x => errs.push('eq: ' + x.message)); e.on('dialog', d => d.accept());
+  const eqUrl = 'http://localhost:' + PORT + '/ws/eq.html?eq=abcdefghjkmn';
+  await e.goto(eqUrl); await e.locator('#bad_box').waitFor();
+  await e.click('#bad_box'); await e.fill('#memo_box', '문 고장');
+  await e.evaluate(jpg => { S.photo.box = jpg; renderShot('box'); update(); }, jpg);
+  MODE = 'down';
+  await e.reload(); await e.locator('#bad_box').waitFor();
+  ok(await e.inputValue('#memo_box') === '문 고장' && await e.locator('#shot_box img').count() === 1, 'E1) 신호 없이 새로 열어도 점검 화면이 뜨고 작성 중이던 사진·글이 남음');
+  await e.click('#send'); await e.waitForFunction(() => /이 기기에 저장했습니다/.test(document.body.innerText), null, { timeout: 8000 });
+  ok((await idb(e)).filter(x => x.kind === 'eq_check').length === 1 && !EQS.length && await e.evaluate(() => !localStorage.getItem('ws_draft:eq:abcdefghjkmn')), 'E2) 소화전 점검이 저장 대기로 남고 작성 중 보관은 지움');
+  MODE = 'up'; await e.evaluate(() => WS_OFFLINE.flush(true)); await e.waitForFunction(() => WS_OFFLINE.count() === 0, null, { timeout: 8000 });
+  const es = CALLS.filter(x => x.fn === 'ws_eq_submit').pop().a;
+  ok(EQS.length === 1 && es.p_d.client_id === EQS[0] && es.p_files.box.path.startsWith('equip/abcdefghjkmn/'), 'E3) 신호가 돌아오면 전송 (입력 번호·사진 경로)');
+
+  // ── 공사장 점검: 최신 하나만 쌓임 · 그사이 다른 기록이 있으면 덮지 않음 ──
+  const csSave = (memo) => p.evaluate(memo => WS_API.run('csSave', TK_, 'D', 'CS1', [{ t: '소화기', d: '', st: '', memo, photos: [], extra: false }], 1, '').then(r => r), memo);
+  await p.evaluate(([tk, d]) => { window.TK_ = tk; WS_OFFLINE.tokenFn = () => tk; }, [TK, D]);
+  MODE = 'down';
+  const c1 = await csSave('첫째'); const c2 = await csSave('둘째');
+  ok(c1.queued && c2.queued && (await idb(p)).filter(x => x.kind === 'cs').length === 1, 'C1) 같은 회차를 여러 번 저장해도 대기는 최신 1건');
+  MODE = 'up'; await p.evaluate(() => WS_OFFLINE.flush(true)); await p.waitForFunction(() => WS_OFFLINE.count() === 0, null, { timeout: 8000 });
+  ok(CSS_.n === 1 && CSS_.memo === '둘째', 'C2) 신호가 돌아오면 최신 내용 한 번만 저장');
+  MODE = 'down'; await csSave('셋째'); MODE = 'up';
+  await p.evaluate(() => WS_OFFLINE.flush(true)); await p.waitForTimeout(500);
+  const csl = await idb(p);
+  ok(CSS_.n === 1 && csl.length === 1 && csl[0].state === 'conflict', 'C3) 그사이 다른 기록이 있으면 덮지 않고 「확인 필요」');
+  await p.evaluate(() => WS_OFFLINE.act('over', WS_OFFLINE.list()[0].id)); await p.waitForFunction(() => WS_OFFLINE.count() === 0, null, { timeout: 8000 });
+  ok(CSS_.n === 2 && CSS_.memo === '셋째', 'C4) [덮어쓰기]를 누르면 저장');
+
+  // 화면: 신호 없이 고치고 → 나갔다 다시 열어도 쌓아 둔 내용이 보임
+  RPC.ws_cs_home = () => ({ ok: true, day: D, sites: [], today: [], past: [], items: [], admin: false });
+  await p.evaluate(d => csOpen(d, 'CS1', 1), D); await p.locator('textarea.csmemo').waitFor();
+  MODE = 'down';
+  await p.fill('textarea.csmemo', '배선 노출');
+  await p.waitForFunction(() => /전송 대기/.test((document.getElementById('csSt') || {}).textContent || ''), null, { timeout: 8000 });
+  await p.evaluate(d => csOpen(d, 'CS1', 1, true), D); await p.locator('textarea.csmemo').waitFor();
+  ok(await p.inputValue('textarea.csmemo') === '배선 노출', 'C5) 신호 없이 고친 회차를 다시 열어도 쌓아 둔 내용이 보임');
+  MODE = 'up'; await p.evaluate(() => WS_OFFLINE.flush(true)); await p.waitForFunction(() => WS_OFFLINE.count() === 0, null, { timeout: 8000 });
+  ok(CSS_.memo === '배선 노출', 'C6) 신호가 돌아오면 화면에서 고친 내용이 저장됨');
+
+  MODE = 'down'; await csSave('넷째'); CSS_.saved = 'other'; MODE = 'up';   // 쌓인 뒤 다른 사람이 저장
+  const c7 = await csSave('다섯째'), l7 = await idb(p);
+  ok(c7.queued && CSS_.memo !== '다섯째' && l7.length === 1 && l7[0].state === 'conflict', 'C7) 대기 중에 이어서 고쳐도 다른 기록은 덮지 않고 「확인 필요」');
 
   ok(!errs.length, '화면 오류 없음 ' + errs.join(' / '));
   await b.close();

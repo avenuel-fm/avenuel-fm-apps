@@ -40,7 +40,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(true, '23_fire_equip.sql 실행됨 (두 번)');
 
   await q("insert into staff (staff_id, name, part, role, pin_salt, pin_hash) values ('S001','홍길동','전방파트','소장','saltS001',$1)", [sha('saltS001' + '1234')]);
-  const lg = (await as('authenticated', "select ws_login('1234','devA','https://x/sign/2026-11/a.png','sign/2026-11/a.png') r"))[0].r;
+  const lg = (await as('authenticated', "select ws_login('1234','devA','https://x/sign/2026-11/a.png','sign/2026-11/a.png','S001') r"))[0].r;
   const tk = lg.token;
   ok(/^S001\./.test(tk), '로그인 표 받음');
 
@@ -235,6 +235,47 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const oldItems = (await auth('ws_eq_list', [tk, 'hyd'])).items.filter(x => x.place === '옛 로비');
   ok(oldItems.length === 2 && oldItems.every(x => x.printed === false), '이전한 줄도 목록에 나옴');
   await q("delete from fire_equip where eq_id like 'WS-EQ-OLD-%'");
+
+  // ══ 공용부 소화기 (결정 458): 사진은 압력계 1장 + 상태(사진 없음) ══
+  const C0 = await auth('ws_eq_add', [tk, J({ kind: 'com', floor: 'B4', place: '기계실 앞', count: 2 })]);
+  ok(C0.ok && C0.kind === 'com' && C0.items.length === 2 && C0.items[0].floor === 'B4' && C0.items[0].name === '기계실 앞-공용부 소화기1', '공용부 소화기 등록 (B4 층) · 「위치-공용부 소화기1」');
+  ok((await auth('ws_eq_list', [tk, 'hyd'])).items.every(x => x.floor !== 'B4') && (await auth('ws_eq_list', [tk, 'com'])).items.length === 2, '종류별 목록이 따로');
+  const CT = C0.items[0].token, oc = await auth('ws_eq_open', [tk, CT]);
+  ok(oc.ok && oc.eq.kindName === '공용부 소화기' && oc.spec.map(x => x.k).join() === 'gauge,state' && oc.spec[0].photoOnly === true && oc.spec[1].noPhoto === true, '공용부 항목: 압력계 사진 + 상태');
+  ok(/압력계 사진 사진이 비어/.test((await auth('ws_eq_submit', [tk, CT, J({}), '{}'])).error), '공용부 저장: 압력계 사진 없으면 거부');
+  const cs = await auth('ws_eq_submit', [tk, CT, J({ items: { state: { bad: true, memo: '압력 낮음' } } }), J({ gauge: F(CT, 'g1') })]);
+  ok(cs.ok && cs.state === '이상있음' && cs.by === '홍길동', '공용부 저장: 사진은 압력계만, 상태 이상 있음 → 이상있음');
+  ok((await one("select count(*)::int n from files where kind = 'equip_gauge'")).n === 1 && (await one("select count(*)::int n from files where kind = 'equip_state'")).n === 0, '사진 파일은 1개 (상태 항목은 파일 없음)');
+  const cd = await auth('ws_eq_detail', [tk, cs.checkId]);
+  ok(cd.ok && cd.items[1].noPhoto === true && cd.items[1].memo === '압력 낮음' && !cd.items[1].photo && cd.items[0].photo, '점검 내용: 상태 항목은 사진 없음 표시');
+  const cpub = await anon('ws_eq_pub', [CT]);
+  ok(cpub.ok && cpub.rows[0].state === 'bad' && cpub.rows[0].items.some(x => x.k === 'state' && x.bad), '비로그인 지난 점검 표: 공용부도 나옴');
+  ok((await auth('ws_eq_status', [tk, ''])).items.some(x => x.kind === 'com' && x.floor === 'B4' && x.state === 'bad'), '③ 현황에 공용부 소화기 집계');
+  const cr = await auth('ws_qr_rename', [tk, 'com', 'B4', '기계실 앞', '방재실 앞']);
+  ok(cr.ok && cr.items.every(x => x.place === '방재실 앞' && /^방재실 앞-공용부 소화기\d$/.test(x.name)), '공용부 위치 이름 고치기');
+  const cx = await auth('ws_eq_delete', [tk, J([C0.items[1].id]), 'com']);
+  ok(cx.ok && cx.count === 1 && cx.items.length === 1, '공용부 삭제 (체크한 것만)');
+
+  // ══ 소화전 4. 소화기 사진 2장 지원 (1장만 찍어도 저장) ══
+  const oh2 = await auth('ws_eq_open', [tk, t3]);
+  ok(oh2.spec[3].k === 'fx' && oh2.spec[3].maxPhotos === 2, '소화전 4. 소화기 항목: maxPhotos=2');
+  const bad2 = await auth('ws_eq_submit', [tk, t3, J({ overwrite: true, items: {} }), J({ ext: F(t3, 'e1'), leak: F(t3, 'e2'), clean: F(t3, 'e3'), fx: F(t3, 'e4'), fx_2: { path: 'equip/' + H2.token + '/' + ymk + '/x.jpg', url: PUB + 'equip/' + H2.token + '/' + ymk + '/x.jpg' } })]);
+  ok(!bad2.ok && /두 번째 사진/.test(bad2.error), '소화기 두 번째 사진: 다른 장비 경로는 거부');
+  const s2p = await auth('ws_eq_submit', [tk, t3, J({ overwrite: true, items: { ext: { bad: false }, leak: { bad: false }, clean: { bad: false }, fx: { bad: false } } }), J({ ext: F(t3, 'f1'), leak: F(t3, 'f2'), clean: F(t3, 'f3'), fx: F(t3, 'f4'), fx_2: F(t3, 'f5') })]);
+  ok(s2p.ok && s2p.state === '이상없음', '소화전 4. 소화기 사진 2장 저장 성공');
+  const d2p = await auth('ws_eq_detail', [tk, s2p.checkId]);
+  ok(d2p.ok && /^https:.*f4\.jpg$/.test(d2p.items[3].photo) && /^https:.*f5\.jpg$/.test(d2p.items[3].photo2) && !d2p.items[0].photo2, '소화전 상세 조회: 소화기 사진 1·2 모두 반환, 다른 항목은 photo2 비어 있음');
+  ok((await one("select count(*)::int n from files where kind = 'equip_fx_2' and file_name like '%_fx_2.jpg'")).n === 1, '소화기 두 번째 사진 파일(equip_fx_2) 기록됨');
+
+  // ══ 1순위 5번: 소방장비 점검 동시 제출 번호 충돌 방지 (일자 공통 잠금 ws_ec_seq_) ══
+  const C2 = await auth('ws_eq_add', [tk, J({ kind: 'hyd', floor: '4F', place: '동시시험', count: 2 })]);
+  const twoEq = C2.items.filter(x => x.place === '동시시험');
+  await db.exec('begin');
+  const eqSub1 = await auth('ws_eq_submit', [tk, twoEq[0].token, J({ items: {} }), files3(twoEq[0].token)]);
+  const ecLockCnt = (await one("select count(*)::int n from pg_locks where locktype = 'advisory' and objid = hashtext('ws_ec_seq_' || to_char(now() at time zone 'Asia/Seoul', 'YYYYMMDD'))")).n;
+  await db.exec('commit');
+  const eqSub2 = await auth('ws_eq_submit', [tk, twoEq[1].token, J({ items: {} }), files3(twoEq[1].token)]);
+  ok(eqSub1.ok && eqSub2.ok && eqSub1.checkId !== eqSub2.checkId && ecLockCnt >= 1, '소방장비 점검 제출: 일자 공통 잠금(ws_ec_seq_) 획득 및 서로 다른 번호 부여 (' + eqSub1.checkId + ' / ' + eqSub2.checkId + ')');
 
   console.log(fail ? '\n실패 ' + fail + '개' : '\n소화전·공기호흡기 SQL 시험 통과');
   process.exit(fail ? 1 : 0);

@@ -166,6 +166,9 @@ var storeFilterMode = 'all'; // 'all' | 'store' | 'utility'
                     renderFloorUtilityLines();
                     if (isUtilLineDrawingMode) updateUtilLineGuideUI();   // 연결선 그리는 중 층을 옮기면 띠를 새 층으로 (결정 366)
                 }
+                if (typeof renderUserPngLayers === 'function') {
+                    renderUserPngLayers();
+                }
                 if (typeof bringZoneLayersToFront === 'function') {
                     bringZoneLayersToFront();
                 }
@@ -459,7 +462,8 @@ var storeFilterMode = 'all'; // 'all' | 'store' | 'utility'
                     newText.setAttribute('y', (cs.y + 6).toFixed(2));
                     newText.classList.add('editable-store-name');
                     newText.setAttribute('data-store-id', cs.id);
-                    if (cs.lblV) newText.dataset.lblV = '1';
+                    if (cs.lblRot) newText.dataset.lblRot = String(((+cs.lblRot % 360) + 360) % 360);
+                    else if (cs.lblV) newText.dataset.lblRot = '90';
                     if (cs.lblDx || cs.lblDy) { newText.dataset.lblDx = cs.lblDx || 0; newText.dataset.lblDy = cs.lblDy || 0; }   // 끌어 옮긴 매장명 자리 (결정 374)
 
                     const newTspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
@@ -744,6 +748,28 @@ var storeFilterMode = 'all'; // 'all' | 'store' | 'utility'
                 textEl.appendChild(t);
             });
         }
+        // 매장명 회전 각도 읽기 (0 | 90 | 180 | 270; 기존 세로(lblV)는 90°로 호환)
+        function getStoreLabelRot(textEl) {
+            if (!textEl || !textEl.dataset) return 0;
+            if (textEl.dataset.lblRot !== undefined && textEl.dataset.lblRot !== '') {
+                const v = Math.round(+textEl.dataset.lblRot / 90) * 90;
+                return ((v % 360) + 360) % 360;
+            }
+            return textEl.dataset.lblV ? 90 : 0;
+        }
+        function isUtilityLabelEl(textEl, pathEl) {
+            const g = (pathEl && pathEl.closest && pathEl.closest('[data-store-type]')) || (textEl && textEl.closest && textEl.closest('[data-store-type]'));
+            return !!(g && g.getAttribute('data-store-type') === 'utility');
+        }
+        function isOrigLabelTilted(textEl) {
+            if (!textEl) return false;
+            const tf = textEl.getAttribute('transform') || '';
+            const m = /matrix\(\s*([-\d.eE]+)[\s,]+([-\d.eE]+)/.exec(tf);
+            if (m) return Math.abs(Math.atan2(+m[2], +m[1]) * 180 / Math.PI) > 1;
+            const r = /rotate\(\s*([-\d.eE]+)/.exec(tf);
+            if (r) return Math.abs(+r[1] % 360) > 1;
+            return false;
+        }
         // noGrow: 끌어 크기·자리 바꾸는 중엔 넘쳐도 도형을 키우지 않음
         function layoutStoreLabel(textEl, name, pathEl, noGrow) {
             if (!textEl) return;
@@ -762,45 +788,32 @@ var storeFilterMode = 'all'; // 'all' | 'store' | 'utility'
             try { bb = pathEl && pathEl.getBBox(); } catch (e) { /* 화면에 없으면 그대로 한 줄 */ }
             if (!bb || !bb.width) return;
             const width = t => { one.textContent = t; return one.getComputedTextLength(); };
-            if (textEl.dataset.lblV) {   // 세로 이름: 한 글자씩 위에서 아래로, 띄어쓰기는 빈 칸. 도형은 안 키움 (결정 452)
-                const chars = Array.from(name), box = storeLabelBox(pathEl, STORE_LABEL_SIZE + STORE_LABEL_PAD * 2, chars.length * STORE_LABEL_LINE);
-                const x = (box.x + box.w / 2 + (+textEl.dataset.lblDx || 0)).toFixed(2);
-                const top = box.y + box.h / 2 + (+textEl.dataset.lblDy || 0) - (chars.length - 1) * STORE_LABEL_LINE / 2 + STORE_LABEL_SIZE / 3;
-                textEl.dataset.lblName = name;
-                textEl.setAttribute('x', x);
-                textEl.setAttribute('y', top.toFixed(2));
-                textEl.textContent = '';
-                chars.forEach((c, i) => {
-                    if (!c.trim()) return;
-                    const t = textEl.appendChild(document.createElementNS(ns, 'tspan'));
-                    t.setAttribute('x', x);
-                    t.setAttribute('y', (top + i * STORE_LABEL_LINE).toFixed(2));
-                    t.textContent = c;
-                });
-                return;
-            }
-            // 기운 도형: 글자도 긴 변 따라 기울여 한 줄로 가운데. 넘치면 가운데·기울기 그대로 도형을 키움 (결정 308)
-            const pts = typeof rtPathPoints === 'function' ? rtPathPoints(pathEl) : parseSvgPathPoints(pathEl.getAttribute('d'));
-            const tilt = storeTilt(pts);
+            const rot = getStoreLabelRot(textEl);
+            const isUtil = isUtilityLabelEl(textEl, pathEl);
             const ox = +textEl.dataset.lblDx || 0, oy = +textEl.dataset.lblDy || 0;   // 수정 창에서 끌어 옮긴 만큼 (결정 374)
-            if (tilt) {
-                one.textContent = name;
-                const needL = width(name) + STORE_LABEL_PAD * 2, needS = STORE_LABEL_LINE + STORE_LABEL_PAD;
-                if (!noGrow && (needL > tilt.L + 0.5 || needS > tilt.S + 0.5)) {
-                    const grown = growAlongTilt(pts, tilt, Math.max(1, needL / tilt.L), Math.max(1, needS / tilt.S));
-                    pathEl.setAttribute('d', pointsToPathD(grown));
-                    if (typeof persistCustomShape === 'function') persistCustomShape(pathEl);
+            // 기능실(utility)만 기운 도형 자동 기울임 유지; 일반 매장은 모니터 기준 평행(0°) 또는 사용자 지정 회전(90° 단위)
+            if (isUtil && !rot) {
+                const pts = typeof rtPathPoints === 'function' ? rtPathPoints(pathEl) : parseSvgPathPoints(pathEl.getAttribute('d'));
+                const tilt = storeTilt(pts);
+                if (tilt) {
+                    one.textContent = name;
+                    const needL = width(name) + STORE_LABEL_PAD * 2, needS = STORE_LABEL_LINE + STORE_LABEL_PAD;
+                    if (!noGrow && (needL > tilt.L + 0.5 || needS > tilt.S + 0.5)) {
+                        const grown = growAlongTilt(pts, tilt, Math.max(1, needL / tilt.L), Math.max(1, needS / tilt.S));
+                        pathEl.setAttribute('d', pointsToPathD(grown));
+                        if (typeof persistCustomShape === 'function') persistCustomShape(pathEl);
+                    }
+                    const tx = tilt.cx + ox, ty = tilt.cy + oy;
+                    textEl.setAttribute('x', tx.toFixed(2));
+                    textEl.setAttribute('y', (ty + STORE_LABEL_SIZE / 3).toFixed(2));
+                    textEl.setAttribute('transform', `rotate(${tilt.deg.toFixed(2)} ${tx.toFixed(2)} ${ty.toFixed(2)})`);
+                    return;
                 }
-                const tx = tilt.cx + ox, ty = tilt.cy + oy;
-                textEl.setAttribute('x', tx.toFixed(2));
-                textEl.setAttribute('y', (ty + STORE_LABEL_SIZE / 3).toFixed(2));
-                textEl.setAttribute('transform', `rotate(${tilt.deg.toFixed(2)} ${tx.toFixed(2)} ${ty.toFixed(2)})`);
-                return;
             }
             const box = storeLabelBox(pathEl, width(name) + STORE_LABEL_PAD * 2, STORE_LABEL_LINE + STORE_LABEL_PAD);
             const cx = box.x + box.w / 2 + ox, cy = box.y + box.h / 2 + oy;
-            const room = box.w - STORE_LABEL_PAD * 2;
-            const out = splitStoreLabel(name, room, width);
+            const room = (rot === 90 || rot === 270 ? box.h : box.w) - STORE_LABEL_PAD * 2;
+            const out = splitStoreLabel(name, Math.max(room, STORE_LABEL_SIZE), width);
             const x = cx.toFixed(2);
             textEl.setAttribute('x', x);
             textEl.setAttribute('y', (cy - (out.length - 1) * STORE_LABEL_LINE / 2 + STORE_LABEL_SIZE / 3).toFixed(2));
@@ -812,9 +825,10 @@ var storeFilterMode = 'all'; // 'all' | 'store' | 'utility'
                 t.textContent = line;
                 textEl.appendChild(t);
             });
+            if (rot) textEl.setAttribute('transform', `rotate(${rot} ${cx.toFixed(2)} ${cy.toFixed(2)})`);
         }
 
-        // 휴대폰: 윗줄 숨기기 (이 기기에서만 기억, 결정 160)
+        // 휴대폰: 윗줄 숨기기 (항상 숨겨진 상태로 시작, 탭으로 펼침·숨김)
         function toggleMenuBar(hide) {
             const on = hide === undefined ? !document.body.classList.contains('menu-hidden') : hide;
             document.body.classList.toggle('menu-hidden', on);
@@ -824,9 +838,8 @@ var storeFilterMode = 'all'; // 'all' | 'store' | 'utility'
                 tab.innerHTML = on ? '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg><span>메뉴</span>'
                     : '<svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg><span>메뉴 숨기기</span>';
             }
-            if (hide === undefined) { try { localStorage.setItem('map_menu_hidden', on ? '1' : ''); } catch (e) { /* 기억 못 해도 됨 */ } }
         }
-        try { if (localStorage.getItem('map_menu_hidden') === '1') toggleMenuBar(true); } catch (e) { /* 처음엔 보임 */ }
+        if (typeof isMobileMapView === 'function' && isMobileMapView()) toggleMenuBar(true);
 
         // 전체화면: 지도만 화면 가득, 종료 단추만 보임 (결정 160)
         function toggleMapFullscreen(force) {
@@ -865,23 +878,24 @@ var storeFilterMode = 'all'; // 'all' | 'store' | 'utility'
                 s.details = it.details || {};
                 s.fields = StoreBook.fields(items, it);
                 if (it.color) { s.fillColor = it.color; s.polygonElement?.setAttribute('fill', it.color); }
-                if (s.isCustom || s.textElement?.dataset.lblFree) layoutStoreLabel(s.textElement, StoreBook.show(it.name), s.polygonElement);   // 옮긴 원래 매장 글자 (결정 360)
-                else fitOrigLabel(s.textElement, StoreBook.show(it.name), s.polygonElement);
                 s.groupElement?.setAttribute('data-store-name', it.name);
                 s.groupElement?.setAttribute('data-store-type', s.type);
+                const forceFlat = s.type !== 'utility' && (isOrigLabelTilted(s.textElement) || getStoreLabelRot(s.textElement) > 0);
+                if (s.isCustom || s.textElement?.dataset.lblFree || forceFlat) layoutStoreLabel(s.textElement, StoreBook.show(it.name), s.polygonElement, true);   // 기능실 제외 매장 이름은 모니터 평행(0°) 또는 지정 회전각
+                else fitOrigLabel(s.textElement, StoreBook.show(it.name), s.polygonElement);
             });
         }
 
         // 확인이 필요한 곳: 도면에서 못 찾은 번호 · 도형 하나를 같이 쓰는 글자 · 같은 이름 도형
         function storeCheckLines() {
             const lines = [];
-            const book = getStoreBook(FLOORS[currentFloorIdx].code);
+            const book = bookWithoutCorridors(FLOORS[currentFloorIdx].code);   // 후방복도는 점검 목록에도 안 넣음 (결정 548)
             Object.keys(book.items).forEach(id => {
                 if (book.items[id].lost) lines.push(`${id} 「${StoreBook.show(book.items[id].name)}」: 도면에서 도형을 찾지 못했습니다`);
             });
-            currentStores.filter(s => s.bookId && String(s.shapeKey).includes('#')).forEach(s => lines.push(`${s.bookId} 「${StoreBook.show(s.name)}」: 다른 글자와 도형 하나를 같이 씁니다`));
+            currentStores.filter(s => s.bookId && !isCorridorStore(s) && String(s.shapeKey).includes('#')).forEach(s => lines.push(`${s.bookId} 「${StoreBook.show(s.name)}」: 다른 글자와 도형 하나를 같이 씁니다`));
             const count = {};
-            currentStores.filter(s => s.bookId && s.name).forEach(s => { count[s.name] = (count[s.name] || 0) + 1; });
+            currentStores.filter(s => s.bookId && s.name && !isCorridorStore(s)).forEach(s => { count[s.name] = (count[s.name] || 0) + 1; });
             Object.keys(count).filter(n => count[n] > 1).forEach(n => lines.push(`「${n}」: 같은 이름 도형이 ${count[n]}개입니다`));
             if (typeof utilLineProblems === 'function') lines.push(...utilLineProblems());
             return lines;
@@ -913,9 +927,9 @@ var storeFilterMode = 'all'; // 'all' | 'store' | 'utility'
         // 매장/기능실 목록 렌더링
         function renderStoreList(list = currentStores) {
             // 층별 매장 갯수 및 기능실 갯수 ('영업창고'는 기능실 갯수 카운트에서 제외)
-            list = list.filter(s => !isCorridorEl(s.polygonElement));   // 후방복도는 매장 목록·수에서 뺌 (결정 426)
-            const storeOnlyCount = currentStores.filter(s => s.type !== 'utility' && !isCorridorEl(s.polygonElement)).length;
-            const utilOnlyCount = currentStores.filter(s => s.type === 'utility' && s.name !== '영업창고').length;
+            list = list.filter(s => !isCorridorStore(s));   // 후방복도는 매장 목록·수에서 뺌 (결정 426)
+            const storeOnlyCount = currentStores.filter(s => s.type !== 'utility' && !isCorridorStore(s)).length;
+            const utilOnlyCount = currentStores.filter(s => s.type === 'utility' && s.name !== '영업창고' && !isCorridorStore(s)).length;
 
             const panelTitle = document.getElementById('store-panel-title');
             if (storeFilterMode === 'utility') {

@@ -11,10 +11,12 @@ const PORT = 8131;
 const DB = { staff: [{ staff_id: 'S001', name: '홍길동', part: '전방파트', role: '소장', pin: '1234' }], signs: [], sessions: {}, fails: 0 };
 const day = () => new Date(Date.now() + 9 * 3600e3 - 6 * 3600e3).toISOString().slice(0, 10);
 const RPC = {
+  ws_login_names: () => ({ ok: true, items: DB.staff.map(s => ({ id: s.staff_id, name: s.name, part: s.part })) }),
   ws_admin_staff: () => ({ ok: true, toastSec: 2.6, staff: [{ staff_id: 'S001', name: '홍길동', part: '전방파트', role: '소장' }] }),
   ws_risk_get: () => ({ ok: true, rows: [] }),
   ws_login(a) {
-    const me = DB.staff.find(s => s.pin === a.p_pin);
+    if (!a.p_staff_id) return { ok: false, error: '이름을 먼저 골라 주세요.' };
+    const me = DB.staff.find(s => s.staff_id === a.p_staff_id && s.pin === a.p_pin);
     if (!me) { DB.fails++; return { ok: false, error: 'PIN이 맞지 않습니다. (' + DB.fails + '/5)' }; }
     if (!DB.signs.some(s => s.staff_id === me.staff_id && s.day === day())) {
       if (!a.p_sign_url) return { ok: false, needSign: true, name: me.name, part: me.part, day: day() };
@@ -93,9 +95,13 @@ const srv = http.createServer((req, res) => {
   await p.locator('.key').first().waitFor({ timeout: 8000 });
   ok(true, '4-2) 연결되면 저절로 PIN 화면 (다시 등록 안 함)');
   await p.evaluate(() => localStorage.removeItem('ws_sb_auth'));
+  await p.locator('#loginStaff option[value="S001"]').waitFor({ state: 'attached' });
+  for (const k of '1234') await p.click(`.key:text-is("${k}")`);
+  ok(/이름을 먼저 골라/.test(await p.locator('#pinMsg').innerText()), '4-3) 이름 안 고르고 PIN 입력 → 안내');
+  await p.selectOption('#loginStaff', 'S001');
   for (const k of '1234') await p.click(`.key:text-is("${k}")`);
   await p.locator('#spad canvas.i').waitFor();
-  ok(true, '5) PIN 맞으면 근무일 첫 서명 화면');
+  ok(true, '5) 이름 선택 + PIN 맞으면 근무일 첫 서명 화면');
   const bb = await p.locator('#spad canvas.i').boundingBox();
   await p.mouse.move(bb.x + bb.width * .1, bb.y + bb.height * .5); await p.mouse.down();
   for (const [x, y] of [[.3, .2], [.5, .8], [.7, .3], [.9, .6]]) await p.mouse.move(bb.x + bb.width * x, bb.y + bb.height * y, { steps: 5 });

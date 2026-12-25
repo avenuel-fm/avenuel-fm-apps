@@ -54,6 +54,11 @@ global.UrlFetchApp = { fetch: (u, o) => {
     const k = pth.slice('/storage/v1/object/ws-files/'.length), x = S.obj[k];
     return x ? res(200, '', Object.assign(Utilities.newBlob(x.data, x.type), { data: x.data })) : res(404, '{"error":"not_found"}');
   }
+  if (pth.startsWith('/storage/v1/object/ws-files/') && m === 'delete') {
+    const k = pth.slice('/storage/v1/object/ws-files/'.length).split('/').map(decodeURIComponent).join('/');
+    delete S.obj[k];
+    return res(200, { message: 'Successfully deleted' });
+  }
   if (pth === '/storage/v1/object/ws-files' && m === 'delete') { body.prefixes.forEach(k => delete S.obj[k]); return res(200, []); }
   if (pth === '/storage/v1/object/list/ws-files') {
     if (S.noBucket) return res(400, '{"statusCode":"404","error":"Bucket not found"}');
@@ -107,12 +112,12 @@ const put = (i, kind, days, folder, name, objDays) => {
   ok(!c.is_archived && S.obj[c.storage_path], '7일 안 된 파일은 그대로 (그 주 PDF 다시 만들기용)');
   ok(!d.is_archived && d.storage_path && !e.is_archived && S.obj[e.storage_path], '실패한 파일은 DB·원본 그대로 (다음 주에 다시)');
   const ordered = S.calls.map(x => x.o.method + ' ' + new URL(x.u).pathname);
-  const iPatch = ordered.findIndex(x => x === 'patch /rest/v1/files'), iDel = ordered.findIndex(x => x === 'delete /storage/v1/object/ws-files');
+  const iPatch = ordered.findIndex(x => x === 'patch /rest/v1/files'), iDel = ordered.findIndex(x => x.startsWith('delete /storage/v1/object/ws-files/'));
   ok(iPatch >= 0 && iPatch < iDel, '순서: DB를 고친 다음에만 원본 지움');
   ok(r.orphans === 1 && !S.obj['cs_photo/2026-10/stray.jpg'] && S.obj['cs_photo/2026-11/justnow.jpg'], '버킷 정리: DB에 없는 2일 지난 파일만 지움 (막 올린 것은 남김)');
   const bk = Object.values(D.files).filter(f => f.path === '시설팀 통합업무/20_업무지원/Supabase백업/2026-11-03');
   const st = bk.find(f => f.name === 'staff.csv');
-  ok(bk.length === 25 && bk.every(f => f.type === 'text/csv') && st && st.data === '﻿staff_id,name,meta\r\nS001,"홍,""길동""","{""a"":1}"', 'DB 백업: 표 25개 CSV (Supabase백업/날짜, 쉼표·따옴표 처리)');
+  ok(bk.length === 41 && bk.every(f => f.type === 'text/csv') && st && st.data === '﻿staff_id,name,meta\r\nS001,"홍,""길동""","{""a"":1}"', 'DB 백업: 표 41개 CSV (Supabase백업/날짜, 쉼표·따옴표 처리)');
   ok(mails.length === 1 && mails[0].to === 'owner@test' && /실패 2건/.test(mails[0].s) && /없는파일\.jpg: .*404/.test(mails[0].b) && /DB 줄을 고치지 못함/.test(mails[0].b), '실패는 스크립트 주인에게 메일 (실패 2건, 이유)');
   ok(!props.getProperty('ARC_CUTOFF') && T.list.length === 0, '끝나면 이어하기 표시·예약 없음');
 
@@ -121,7 +126,7 @@ const put = (i, kind, days, folder, name, objDays) => {
   delete S.patchMiss[e.id];
   const n0 = D.n; mails.length = 0;
   const r2 = archiveFilesToDrive();
-  ok(pre.length === 1 && r2.n === 1 && e.drive_id === pre[0] && D.n === n0 + 25, '지난번에 저장만 하고 멈춘 파일은 그 드라이브 파일을 씀 (두 번 저장 안 함)');
+  ok(pre.length === 1 && r2.n === 1 && e.drive_id === pre[0] && D.n === n0 + 41, '지난번에 저장만 하고 멈춘 파일은 그 드라이브 파일을 씀 (두 번 저장 안 함)');
 
   // 많을 때: 4분 반에 못 끝내면 1분 뒤 이어서, 실패에 막히지 않음
   for (let i = 10; i < 20; i++) put(i, 'fire_photo', 20, '소화기점검/2026-10', 'p' + i + '.jpg', i === 10 ? null : undefined);
@@ -195,6 +200,34 @@ alter default privileges in schema public grant all on tables to anon, authentic
   await db.exec('drop function public.ws_backup(text)');
   ok(JSON.stringify((await as('service_role', 'select ws_check_setup() r'))[0].r.missing) === '["ws_backup"]', 'ws_check_setup: 빠진 SQL의 함수 이름을 알려 줌');
   ok(/permission denied/.test((await as('authenticated', 'select ws_check_setup()')).message), 'ws_check_setup: 앱 화면은 못 부름');
+
+  // ── 1순위 6번: 모든 SQL 표와 백업 목록(Archive.gs ARC_TABLES · 10_archive.sql · 34_p1_security_locks.sql) 대조 ──
+  const sqlDir = path.join(__dirname, '..', 'supabase');
+  const EXCLUDE_TABLES = new Set(['ws_sessions', 'ws_pin_guard', 'ws_bio_creds', 'ws_bio_challenges', 'ws_archive_notices', 'ws_archive_progress']);
+  const allSchemaTables = new Set();
+  for (const f of fs.readdirSync(sqlDir).filter(x => /^\d+.*\.sql$/.test(x))) {
+    const txt = fs.readFileSync(path.join(sqlDir, f), 'utf8');
+    let m;
+    const re = /create\s+table\s+(?:if\s+not\s+exists\s+)?public\.([a-z0-9_]+)/gi;
+    while ((m = re.exec(txt)) !== null) {
+      if (!EXCLUDE_TABLES.has(m[1])) allSchemaTables.add(m[1]);
+    }
+  }
+  const expectedList = [...allSchemaTables].sort();
+  const arcList = [...new Set(ARC_TABLES)].sort();
+  const extractSqlBackupList = file => {
+    const txt = fs.readFileSync(path.join(sqlDir, file), 'utf8');
+    const m = txt.match(/create\s+or\s+replace\s+function\s+public\.ws_backup[\s\S]*?array\[([\s\S]*?)\]/i);
+    return m ? [...new Set([...m[1].matchAll(/'([a-z0-9_]+)'/g)].map(x => x[1]))].sort() : [];
+  };
+  const sql10List = extractSqlBackupList('10_archive.sql');
+  const sql34List = extractSqlBackupList('34_p1_security_locks.sql');
+  const diff = (a, b) => ({ miss: a.filter(x => !b.includes(x)), extra: b.filter(x => !a.includes(x)) });
+  const dArc = diff(expectedList, arcList), d10 = diff(expectedList, sql10List), d34 = diff(expectedList, sql34List);
+  ok(!dArc.miss.length && !dArc.extra.length, 'Archive.gs ARC_TABLES ↔ 전체 표 일치 (' + arcList.length + '개)' + (dArc.miss.length ? ' 누락:' + dArc.miss.join(',') : '') + (dArc.extra.length ? ' 여분:' + dArc.extra.join(',') : ''));
+  ok(!d10.miss.length && !d10.extra.length, '10_archive.sql ws_backup ↔ 전체 표 일치 (' + sql10List.length + '개)' + (d10.miss.length ? ' 누락:' + d10.miss.join(',') : ''));
+  ok(!d34.miss.length && !d34.extra.length, '34_p1_security_locks.sql ws_backup ↔ 전체 표 일치 (' + sql34List.length + '개)' + (d34.miss.length ? ' 누락:' + d34.miss.join(',') : ''));
+
   await db.close();
 
 

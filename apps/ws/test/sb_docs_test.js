@@ -6,7 +6,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 let fail = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
 const FM = path.join(__dirname, '..', '..', '..', 'fm');
-const PORT = 8132;
+const PORT = Number(process.env.TEST_PORT) || 8132;
 const TK = 'S001.' + (Date.now() + 3600e3) + '.abc';   // 화면이 보는 표 모양 (staff_id.만료ms.무작위)
 const kst = () => new Date(Date.now() + 3 * 3600e3);   // 근무일 = 한국 시각 − 6시간
 const D = kst().toISOString().slice(0, 10), T = new Date(Date.parse(D) + 864e5).toISOString().slice(0, 10);
@@ -28,7 +28,8 @@ const logData = d => {
 const AT = {}, WK = { 전기방재: ['1층 등 교체'], 기계건축: [] };   // 서버가 주는 그날 주간작업
 const AHU = {}, AHU_UNITS = [{ no: '7F-39', room: '공조실-4', place: '6층 더페어링,와인 라콘차' }, { no: '6F-36', room: '공조실-1', place: '6층 뮤지엄' }, { no: 'B3F-HVU1', room: '공조실-1', place: 'B3층 직원식당 주방 (외조기)' }];
 var SIGN_IMG = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60'%3E%3Cpath d='M8 40 C20 10 30 50 42 25 S60 45 70 20 S95 50 112 18' fill='none' stroke='%23123' stroke-width='4'/%3E%3C/svg%3E";
-const ahuData = d => ({ ok: true, day: d, workDay: D, units: AHU_UNITS, rec: AHU[d] || null, wx: { weather: '맑음', tmin: 4, tmax: 13.5, humidity: 45 }, signs: { boss: { name: '홍길동', img: SIGN_IMG }, part: null } });
+let WX_NONE = false, WX_AHU = '';
+const ahuData = d => ({ ok: true, day: d, workDay: D, units: AHU_UNITS, rec: AHU[d] || null, wx: WX_NONE ? null : { weather: '맑음', tmin: 4, tmax: 13.5, humidity: 45 }, signs: { boss: { name: '홍길동', img: SIGN_IMG }, part: null } });
 const attData = d => ({ ok: true, date: d, today: D, months: [D.slice(0, 7)], ju: Array(30).fill(1), upBy: ME.name, upAt: D + ' 08:00:00', canFix: true, canBoss: true, canHol: true,
   people: [{ sec: '전기', role: '소장', name: ME.name, v: '', raw: '', fix: null, hol: '' },
     { sec: '기계', role: '기사', name: '김철수', v: AT.fix ? AT.fix.v : '', raw: '', fix: AT.fix ? { by: ME.name, at: D + ' 09:00:00' } : null, hol: AT.hol || '' }] });
@@ -45,7 +46,12 @@ const CSITE = { id: 'WS-CS-1', name: '5F 리모와', work: '인테리어', co: '
 const feData = () => ({ ok: true, items: FE, execUrl: '', label: { w: 50, h: 50, dpi: 203 } });
 const RPC = {
   ws_bootstrap: () => ({ ok: true, user: ME, toastSec: 1, needSign: false, docs: { day: D, signs: 1 }, fire: { counts: { ok: 0, bad: 0, wait: 0, miss: 0, total: 0 }, window: { start: 1, end: 5 }, day: 14, ym: D.slice(0, 7) } }),
-  ws_next_work_get: a => Object.assign({ ok: true, defaultDate: T, workDay: D }, nwData(a.p_date || T)),
+  ws_next_work_get: a => {
+    const dt = a.p_date || T;
+    const dates = Object.keys(NW).filter(k => NW[k] && NW[k].rows && NW[k].rows.length).sort().reverse();
+    const prevDate = dates.filter(k => k < dt)[0] || '';
+    return Object.assign({ ok: true, defaultDate: T, workDay: D, prevDate, dates }, nwData(dt));
+  },
   ws_next_work_save: a => {
     const cur = nwData(a.p_date);
     if (a.p_ver !== cur.ver) return Object.assign({ ok: false, conflict: true, error: cur.by + '님이 먼저 고쳤어요. 새 내용을 불러왔습니다.' }, cur);
@@ -195,14 +201,14 @@ const FAKE = `window.supabase = { createClient() {
     auth: { async getSession() { return { data: { session: { user: { email: 'team@avenuel-fm.app' } } } }; }, async signOut() { return {}; } },
     async rpc(fn, args) { const r = await post('/rpc/' + fn, args); return r.err ? { data: null, error: { message: r.err } } : { data: r.data, error: null }; },
     storage: { from() { return {
-      async upload(p, blob) { await post('/upload', { p, type: blob.type, size: blob.size }); return { error: null }; },
+      async upload(p, blob) { const r = await post('/upload', { p, type: blob.type, size: blob.size }); return r.err ? { error: { message: r.err } } : { error: null }; },
       getPublicUrl(p) { return { data: { publicUrl: location.origin + '/storage/v1/object/public/ws-files/' + p } }; } }; } }
   };
 } };`;
-const H2P = "window.html2pdf=function(){const o={set(){return o},from(){return o},outputPdf(){return Promise.resolve('data:application/pdf;filename=generated.pdf;base64,'+btoa('%PDF-1.4 '+'x'.repeat(300)))}};return o};";
+const H2P = "window.html2pdf=function(){const o={set(){return o},from(el){window.__pdfHtml=el&&el.innerHTML||'';return o},outputPdf(){return Promise.resolve('data:application/pdf;filename=generated.pdf;base64,'+btoa('%PDF-1.4 '+'x'.repeat(300)))}};return o};";
 // 앱 안 PDF 보기 시험용 pdf.js 흉내: %PDF 로 시작하는 자료면 2쪽, 아니면 읽기 실패
 const PDFJS_FAKE = "window.pdfjsLib={GlobalWorkerOptions:{},getDocument(src){window.PV_SRC=src;const ok=src.data&&src.data[0]===37&&src.data[1]===80;return{promise:ok?Promise.resolve({numPages:2,getPage:async i=>({getViewport:({scale})=>({width:842*scale,height:595*scale}),render:({canvasContext})=>{canvasContext.fillRect(0,0,20,20);window.PV_DRAWN=(window.PV_DRAWN||0)+1;return{promise:Promise.resolve()}}})}):Promise.reject(new Error('Invalid PDF structure'))}}};";
-let AC_ASKED = '', WX_ASKED = '', AC_N = 0, AC_DELAY = 0, GAS_PDF = [];
+let AC_ASKED = '', WX_ASKED = '', AC_N = 0, AC_DELAY = 0, AC_FAIL = false, GAS_PDF = [], UP_FAIL_ONCE = 0;
 const srv = http.createServer((req, res) => {
   let body = ''; req.on('data', d => body += d); req.on('end', () => {
     const u = new URL(req.url, 'http://x');
@@ -213,12 +219,13 @@ const srv = http.createServer((req, res) => {
       if (a.p_token !== TK && !/^ws_(check_|eh_view)/.test(fn)) return j({ err: 'LOGIN' });   // QR 점검·필증 보기는 표 없이
       if (fn === 'ws_log_ac') {   // 공조기·에어커튼 가동시간 (19_climate.sql, 결정 194) — 늦게 와도 일지가 먼저 보이는지
         AC_N++; AC_ASKED = fn + ' ' + a.p_day + ' ' + a.p_prev;
+        if (AC_FAIL) return setTimeout(() => j({ data: { ok: false, error: '일시 오류' } }), AC_DELAY);
         const k = n => ({ name: n, total: 2, entered: 1, off: 0, groups: [['1층', [3.5, null]]], c: { d: 3.5, m: 10, y: 100 }, p: { d: 2, m: 9, y: 90 } });
         return setTimeout(() => j({ data: { ok: true, day: a.p_day, ac: { hvac: k('공조기'), curtain: k('에어커튼') } } }), AC_DELAY);
       }
       try { return j({ data: RPC[fn](a) }); } catch (e) { return j({ err: e.message }); }
     }
-    if (u.pathname === '/upload') { UPLOADS.push(JSON.parse(body)); return j({}); }
+    if (u.pathname === '/upload') { if (UP_FAIL_ONCE > 0 && --UP_FAIL_ONCE === 0) return j({ err: '네트워크 오류' }); UPLOADS.push(JSON.parse(body)); return j({}); }
     if (/^\/storage\/v1\/object\/public\/ws-files\/.+\.pdf$/.test(u.pathname)) {   // 버킷 공개 PDF (없는 것은 404)
       if (/missing/.test(u.pathname)) { res.statusCode = 404; return res.end(); }
       res.setHeader('content-type', 'application/pdf'); return res.end(Buffer.from('%PDF-1.4 bucket ' + 'x'.repeat(100)));
@@ -248,6 +255,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
       return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(good ? { ok: true, name: 'a.pdf', b64: Buffer.from('%PDF-1.4 drive').toString('base64') } : { ok: false, error: '볼 수 없는 파일입니다' }) });
     }
     if (u.searchParams.get('api') === 'air') return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, station: '송파구', at: '13:00', pm10: { now: '31', grade: '보통', am: '보통', pm: '좋음' }, pm25: { now: '23', grade: '보통', am: '한때나쁨', pm: '좋음' }, o3: { now: '0.001', grade: '좋음', am: '보통', pm: '보통' } }) });
+    if (u.searchParams.get('wx') === '1') { WX_NONE = false; WX_AHU = u.searchParams.get('day'); return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":true}' }); }   // 공조기 화면 날씨 읽기
     WX_ASKED = u.searchParams.get('api') + ' ' + u.searchParams.get('day');   // ?api=logac = 날씨 빠진 날 채우기만 (기다리지 않음)
     r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, day: u.searchParams.get('day') }) });
   });
@@ -268,7 +276,8 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(/저장됨/.test(await p.locator('#nwState').innerText()), '4) 화면에 「저장됨」');
   NW[T].ver = ver() + 'x'; NW[T].by = '김철수';   // 다른 사람이 먼저 고침
   await p.fill('.nwrow .f-note input', '오전'); await p.click('#nwSave');
-  ok(await toast('김철수님이 먼저 고쳤어요'), '5) 겹치면 안내하고 새 내용을 불러옴');
+  ok(await toast('김철수님이 먼저 고쳤어요') && await p.locator('#nwCfMerge').isVisible(), '5) 겹치면 안내하고 선택 창 표시');
+  await p.click('#nwCfReload');
 
   // ── TBM ──
   NW[D] = { ver: ver(), by: ME.name, rows: [{ dept: '전방파트', place: '1층', work: '등 교체', note: '' }] };
@@ -372,10 +381,32 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   const lp = ls, lu = UPLOADS.find(x => /^log_pdf\//.test(x.p));
   ok(lu && lp.p_files.pdf.path === lu.p && await p.locator('#lgBar button.pri').count() === 0, '18-19) PDF는 버킷 log_pdf/ 에, 저장 자리는 [PDF 보기]로');
   ok(await p.locator('#lgBar a', { hasText: 'PDF 보기' }).getAttribute('href') === lp.p_files.pdf.url, '20) 일지 [PDF 보기] = 버킷 주소');
+  // 공조기 로딩 중 저장 시 도착 대기 후 PDF 생성 + 실패 시 [다시 불러오기]
+  const yDay = new Date(Date.parse(D + 'T00:00:00Z') - 86400e3).toISOString().slice(0, 10);
+  AC_FAIL = true;
+  await p.evaluate(d => loadLog(d), yDay);
+  await p.locator('.lgac .acerr button:has-text("다시 불러오기")').waitFor();
+  ok(await p.locator('.lgac .acerr button:has-text("다시 불러오기")').count() === 1, '20-1) 공조기 불러오기 실패 시 [다시 불러오기] 버튼 표시');
+  AC_FAIL = false;
+  await p.click('.lgac .acerr button:has-text("다시 불러오기")');
+  await p.locator('.acb[data-ac="공조기"]').waitFor();
+  ok(await p.locator('.lgac .acerr').count() === 0, '20-2) [다시 불러오기] 클릭 → 공조기·에어커튼 가동시간 채워짐');
+  const yDay2 = new Date(Date.parse(D + 'T00:00:00Z') - 2 * 86400e3).toISOString().slice(0, 10);
+  AC_DELAY = 1200;
+  await p.evaluate(d => loadLog(d), yDay2);
+  await p.locator('.lgac .acerr').waitFor();
+  await p.fill('input.lgin[data-k="전기"]', '555');
+  const n20 = count('ws_log_save_pdf'); await p.click('#lgSave');
+  ok(await called('ws_log_save_pdf', n20) && await p.evaluate(() => /data-ac="공조기"/.test(window.__pdfHtml || '') && !/불러오는 중/.test(window.__pdfHtml || '')), '20-3) 공조기 로딩 중 [저장] 눌러도 도착 기다린 뒤 PDF 생성');
+  AC_DELAY = 0;
+  await p.evaluate(d => loadLog(d), D);
+  await p.locator('.acb[data-ac="공조기"]').waitFor();
   await p.screenshot({ path: path.join(__dirname, 'shot_sb_log.png') });
 
   // ── 공조기 환기온도 (결정 128): PC = 종이 위에 바로 ──
+  WX_NONE = true;   // 날씨가 빈 날: 화면이 구글에 읽기를 시킨 뒤 다시 받음 (A1의 습도 45%)
   await p.evaluate(() => openAhu()); await p.locator('#ahuSheet').waitFor();
+  ok(WX_AHU === D, 'A0) 날씨가 비면 ?api=logac&wx=1 로 읽게 함 ' + WX_AHU);
   const sh = await p.locator('#ahuSheet').innerText();
   ok(/에비뉴엘 AHU · 환기온도 점검일지/.test(sh) && /파트장/.test(sh) && /습도\s*45%/.test(sh) && /B3F-HVU1/.test(sh) && await p.locator('#ahuBar .back-in').count() === 1, 'A1) 공조기 PC: B4 종이 · 서명란 파트장 · 날씨·습도 자동 · 외조기 · 아래 줄 [뒤로]');
   ok(await p.locator('.hvsign img').count() === 1 && await p.locator('.hvsign td').nth(1).locator('img[alt="홍길동 서명"]').count() === 1, 'A1b) 서명란: 소장 칸에 그날 서명 그림, 파트장 칸은 빈 칸');
@@ -558,7 +589,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.locator('.rwadd input[type=file]').nth(1).setInputFiles(path.join(__dirname, 'gauge.jpg'));
   ok(await called('ws_rw_add', nr), 'R2) 사진을 고르면 바로 저장');
   const ra = last('ws_rw_add').a, ru = UPLOADS.slice(nu);
-  ok(ru.length === 1 && /^risk_photo\/\d{4}-\d{2}\/[a-z0-9]+\.jpg$/.test(ru[0].p) && ra.p_file.path === ru[0].p && ra.p_co === 'OO인테리어' && ra.p_floor === '3F' && /^[0-9a-f]{24}$/.test(ra.p_cid) && /^\d{4}-\d{2}-\d{2}$/.test(ra.p_day) && !('data' in ra),
+  ok(ru.length === 1 && /^risk_photo\/\d{4}-\d{2}\/[a-z0-9]+\.jpg$/.test(ru[0].p) && ra.p_file.path === ru[0].p && ra.p_co === 'OO인테리어' && ra.p_floor === '3F' && /^[0-9a-f]{32}$/.test(ra.p_cid) && /^\d{4}-\d{2}-\d{2}$/.test(ra.p_day) && !('data' in ra),
     'R3) 사진은 버킷 risk_photo/ 에, 업체명·위치·날짜 태그·고유 번호와 함께 ' + (ru[0] && ru[0].p));
   await p.waitForFunction(() => document.querySelectorAll('.rwt').length === 1);
   ok(/OO인테리어/.test(await p.locator('.rwcap').first().innerText()) && /3F/.test(await p.locator('.rwcap').first().innerText()), 'R4) 일자별 목록에 사진 아래 업체명·위치·시간');
@@ -567,10 +598,10 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(count('ws_rw_add') === nr + 1 && await p.locator('.rwt').count() === 1, 'R5) 같은 사진을 또 고르면 건너뜀 (두 번 저장 안 됨)');
   await p.evaluate(() => { window.__run = window.run; window.run = () => Promise.reject(new Error('Failed to fetch')); });
   await p.locator('.rwadd input[type=file]').nth(1).setInputFiles({ name: 'b.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(path.join(__dirname, 'gauge.jpg')) });
-  await p.waitForFunction(() => S.rw.pend.length === 1);
+  await p.waitForFunction(() => rwJobs().length === 1 && rwJobs()[0].tries > 0);
   ok(/올리기 대기 중 1장/.test(await p.locator('#rwPend').innerText()) && await p.locator('.rwt').count() === 1, 'R6) 통신 불량: 「올리기 대기 중 1장」 · 아직 목록에 안 들어감');
   await p.evaluate(() => { window.run = window.__run; return rwFlush(); });
-  await p.waitForFunction(() => S.rw.pend.length === 0 && document.querySelectorAll('.rwt').length === 2);
+  await p.waitForFunction(() => rwJobs().length === 0 && document.querySelectorAll('.rwt').length === 2);
   ok(await p.locator('#rwPend').innerText() === '' && count('ws_rw_add') === nr + 2, 'R7) 연결되면 자동으로 올라가고 대기 표시가 사라짐');
   await p.screenshot({ path: path.join(__dirname, 'shot_sb_rw.png'), fullPage: true });
   await p.locator('.rwim').first().click(); await p.locator('.rwv').waitFor();
@@ -581,6 +612,13 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.locator('.rwx').first().click();
   await p.waitForFunction(() => document.querySelectorAll('.rwt').length === 1);
   ok(count('ws_rw_delete') === 1, 'R11) ✕로 지움 (되묻기 뒤, 전 직원)');
+  await p.evaluate(() => { window.run = () => Promise.reject(new Error('Failed to fetch')); });
+  await p.locator('.rwadd input[type=file]').nth(1).setInputFiles({ name: 'c.jpg', mimeType: 'image/jpeg', buffer: fs.readFileSync(path.join(__dirname, 'gauge.jpg')) });
+  await p.waitForFunction(() => rwJobs().length === 1 && rwJobs()[0].tries > 0);
+  const n12 = count('ws_rw_add');
+  await p.reload(); await p.waitForFunction(() => window.WS_OFFLINE && S.user);
+  await p.evaluate(() => openRw());
+  ok(await called('ws_rw_add', n12), 'R12) 앱을 닫았다 열어도 대기 사진이 남아 자동으로 올라감');
 
 
   // ── 주간/야간 작업내역 (결정 240) ──
@@ -727,7 +765,36 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.click('.whrep >> text="엑셀 저장"'); await p.waitForFunction(() => window.XR);
   const xrr = await p.evaluate(() => window.XR);
   ok(xrr.f === "2026-11-22" && xrr.t === "2026-11-28" && xrr.n.join() === "X2" && xrr.ps.length === 2, 'W18) 주간보고: 기준일 주(일~토)·고른 파트의 작업만 엑셀 만들기에 넘김');
-  WD.length = 0;
+  // 개선 1: 사진 삭제 후 같은 파일 재등록 허용
+  await p.evaluate(() => { S.wh.d.f = whNew('d'); S.wh.d.keys = []; S.wh.d.dirty = false; render(); });
+  const xre = xjf('re1', 'same-content');
+  await p.locator('.whpc').nth(0).locator('.whbs input').setInputFiles([xre]);
+  await p.waitForFunction(() => !!S.wh.d.f.before[0]);
+  await p.locator('.whx').first().click();
+  await p.waitForFunction(() => !S.wh.d.f.before[0]);
+  await p.locator('.whpc').nth(1).locator('.whbs input').setInputFiles([xre]);
+  await p.waitForFunction(() => !!S.wh.d.f.after[0]);
+  ok(await p.evaluate(() => !!S.wh.d.f.after[0] && !S.wh.d.f.before[0]), 'W19) 사진 지운 뒤 같은 파일을 다른 칸에 다시 넣어도 중복 차단 없이 등록됨');
+  // 개선 2: 주간작업 수정 모드 배너 · 새 작업 쓰기 / 신규작성 버튼
+  await p.evaluate(() => { S.wh.d.dirty = false; });
+  await p.locator('.whrow').first().click(); await p.waitForFunction(() => S.wh.d.f.id === 'X2');
+  ok(await p.locator('.whmode').count() === 1 && /기존 작업 수정 중/.test(await p.locator('.whmode').innerText()) && await p.locator('button:has-text("신규작성")').count() === 1, 'W20) 주간작업 수정 중 배너 + 새 작업 쓰기 · 신규작성 버튼 표시');
+  await p.screenshot({ path: path.join(__dirname, 'shot_wh_edit_mode.png'), fullPage: true });
+  await p.click('.whmode button:has-text("새 작업 쓰기")'); await p.waitForFunction(() => !S.wh.d.f.id);
+  ok(await p.locator('.whmode').count() === 0 && await p.evaluate(() => !S.wh.d.f.id && !S.wh.d.dirty), 'W20a) 「새 작업 쓰기」 클릭 시 빈 양식으로 초기화');
+  // 개선 3: 대량 사진 저장 진행 상태 표시 + 실패 시 이미 올린 사진 유지 후 이어 올리기
+  await p.evaluate(() => { whTab('r'); S.wh.r.f = whNew('r'); S.wh.r.keys = []; S.wh.r.dirty = false; render(); });
+  await p.locator('.whf .whsec').first().locator('.whpc').nth(0).locator('.whbs input').setInputFiles(['p1', 'p2', 'p3'].map(n => xjf('res_' + n)));
+  await p.waitForFunction(() => S.wh.r.f.pics.filter(Boolean).length === 3);
+  await p.evaluate(() => { window._progs = []; const _orig = whState; window._whObs = new MutationObserver(() => { const t = ($('whState') || {}).innerText || ''; if (t && window._progs[window._progs.length - 1] !== t) window._progs.push(t); }); window._whObs.observe($('app'), { subtree: true, childList: true, characterData: true }); });
+  UP_FAIL_ONCE = 2; const xru0 = UPLOADS.length;
+  await p.click('#whBar .btn.pri'); await p.waitForFunction(() => !S.wh.r.busy);
+  const kept1 = await p.evaluate(() => S.wh.r.f.pics.filter(p => p && p.file).length);
+  ok(UPLOADS.length === xru0 + 1 && kept1 === 1 && await p.evaluate(() => S.wh.r.dirty), 'W21) 2번째 사진 업로드 실패 시 이미 올린 1장은 유지되고 저장 안 함 상태 유지');
+  await p.click('#whBar .btn.pri'); await p.waitForFunction(() => !S.wh.r.busy && !S.wh.r.dirty);
+  const progs = await p.evaluate(() => { window._whObs.disconnect(); return window._progs; });
+  ok(UPLOADS.length === xru0 + 3 && last('ws_dr_save').a.p_d.pics.length === 3 && progs.some(t => /사진 올리는 중 \(\d+\/\d+\)/.test(t)), 'W22) 재시도 시 앞 1장은 건너뛰고 나머지 2장만 이어 올림 + 진행 상태 표시 (' + progs.join(' -> ') + ')');
+  WD.length = 0; WR.length = 0;
   // ── 계량기 검침 (결정 414) ──
   await p.evaluate(() => go('inspect'));
   const mrows = await p.locator('.wrap.list .row').allInnerTexts(), mi = mrows.findIndex(x => /열화상/.test(x));
@@ -757,14 +824,14 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   const xw = await p.evaluate(async () => { let out; window.XLSX = { utils: { book_new: () => ({}), aoa_to_sheet: a => ({ a }), book_append_sheet: (w, s) => { w.a = s.a; } }, writeFile: (w, n) => { out = { a: w.a, n }; } }; await mtExcel(); delete window.XLSX; return out; });
   ok(/^전기검침_\d{4}-\d\d\.xlsx$/.test(xw.n) && JSON.stringify(xw.a) === JSON.stringify([['매장명', '구분', '검침값'], ['예시매장', '일반', 12512], ['예시매장', '비상', '']]), 'M4) 전기 엑셀 = 매장명·구분·검침값');
   await p.evaluate(() => openMt('water')); await p.waitForFunction(() => S.mt.kind === 'water' && S.mt.stores);
-  await p.fill('.mtn input', '예시매장');
+  await p.evaluate(() => { S.mt.stores[0].name = '예시매장'; mtTouch(0); render(); });
   for (let i = 0; i < 3; i++) await p.locator('.mtc').nth(i).locator('input.mtv[data-f=v]').fill(String(100 + i));
   const wu = UPLOADS.length;
   await p.locator('.mtc').first().locator('input[type=file]').first().setInputFiles([xjf('h2')]); await p.click('.dialog .btn.pri');
   await p.locator('.mtpad').first().scrollIntoViewIfNeeded();
   const mbx = await p.locator('.mtpad canvas.i').first().boundingBox();
   await p.mouse.move(mbx.x + 20, mbx.y + 40); await p.mouse.down(); await p.mouse.move(mbx.x + 200, mbx.y + 90, { steps: 8 }); await p.mouse.move(mbx.x + 280, mbx.y + 40, { steps: 8 }); await p.mouse.up();
-  ok(await p.evaluate(() => !!S.mt.stores[0].sign) && await p.locator('.mtdel').count() === 0 && await p.evaluate(() => !mtCard({ k: 'w01', name: 'a', meters: [], sign: null }, 0).includes('mtdel')), 'M13) 수도: 카드 안 서명칸 · 매장 추가/삭제는 매장 관리로 통합');
+  ok(await p.evaluate(() => !!S.mt.stores[0].sign) && await p.locator('.mtdel').count() === 0 && await p.locator('.mtadd').count() === 0 && await p.locator('.mth select').count() === 0 && await p.locator('.mtn-b').count() === 1 && await p.locator('.mtbrk').count() === 3 && await p.evaluate(() => !mtCard({ k: 'w01', name: 'a', meters: [], sign: null }, 0).includes('mtdel')), 'M13) 수도: 시안B 헤더·서명칸·고장 체크박스 · 계량기추가/드롭다운/매장삭제 제거');
   await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => S.mt.saved && !S.mt.dirty);
   const mw = last('ws_mt_save').a.p_d.stores[0];
   ok(UPLOADS.length === wu + 1 && !mw.signer && mw.sign.file && mw.meters.map(m => m.t).join() === '냉수,온수,환수' && mw.meters.every(m => m.photo === null), 'M5) 수도: 서명만 올리고 사진은 안 보냄');
@@ -779,6 +846,10 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(cols[0] === 'rgb(31, 95, 168)' && cols[1] === 'rgb(180, 35, 24)' && cols[2] === 'rgb(24, 32, 43)' && lowHide, 'M21) 냉수 파랑·온수 빨강·환수 검정 · 평소 전월보다 작음 숨김');
   await p.locator('.mtc').first().locator('input.mtv[data-f=prev]').fill('7');
   ok(await p.evaluate(() => !!S.mt.stores[0].sign), 'M14) 서명 뒤 빈 칸을 채우면 서명 유지');
+  ok(await p.locator('.mtc').first().locator('.mtuse b').innerText() === '93', 'M28) 금월 입력 시 사용량(금월-전월) 자동 계산 표시');
+  await p.locator('.mtc').nth(2).locator('.mtbrk input').check();
+  ok(await p.locator('.mtc').nth(2).locator('input.mtv[data-f=v]').isDisabled() && await p.locator('.mtc').nth(2).locator('.mtuse b').innerText() === '고장', 'M29) 고장 체크 시 금월 입력 비활성화 및 사용량 고장 표시');
+  await p.locator('.mtc').nth(2).locator('.mtbrk input').uncheck();
   await p.locator('.mtc').first().locator('input.mtv[data-f=v]').fill('3');
   const lowCol = await p.evaluate(() => { const el = document.querySelector('.mtc.low small.mtlow'); return el && getComputedStyle(el).display === 'block' && getComputedStyle(el).color === 'rgb(180, 35, 24)' && /전월보다 적은 값입니다/.test(el.textContent); });
   ok(await p.locator('.mtc.low').count() === 1 && lowCol, 'M17) 금월이 전월보다 작으면 빨간색 경고문구');
@@ -791,7 +862,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(await p.evaluate(() => !S.mt.stores[0].sign && S.mt.dirty), 'M7) 값을 고치면 서명을 다시 받음');
   await p.evaluate(async () => { S.mt.dirty = false; S.mt.stores = null; await mtLoad(S.mt.ym); });   // 저장 안 하고 앱이 꺼진 것처럼 다시 불러옴 (확인 창은 자동 「예」)
   ok(await p.evaluate(() => S.mt.dirty && S.mt.stores[0].meters[0].v === '999' && !S.mt.list), 'M18) 저장 전 입력을 이어서');
-  await p.click('.mts .mtadd'); await p.evaluate(() => { S.mt.kind = 'elec'; render(); });
+  await p.evaluate(() => { S.mt.kind = 'elec'; render(); });
   await p.click('text=+ 매장 추가'); await p.locator('.mtn input').nth(1).fill('남길매장');
   await p.locator('.mtdel').first().click(); await p.waitForFunction(() => !S.mt.busy && S.mt.stores.length === 1);
   const md = last('ws_mt_save').a.p_d;
@@ -833,7 +904,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.evaluate(() => { S.mt.dirty = false; go('inspect'); });
   // ── 하자점검 (결정 266) ──
   await p.evaluate(() => go('inspect'));
-  ok(/매장 하자 점검/.test(await p.locator('.wrap.list .row').last().innerText()), 'H0) 점검 그룹 맨 아래에 「매장 하자 점검」');
+  ok(/매장 하자 점검/.test(await p.locator('.wrap.list .row').nth(-2).innerText()) && /매장명 비교·수정/.test(await p.locator('.wrap.list .row').last().innerText()), 'H0) 점검 그룹 아래에 「매장 하자 점검」 · 맨 아래 「매장명 비교·수정」');
   await p.evaluate(() => openDf()); await p.waitForFunction(() => S.df && S.df.list);
   ok(await p.locator('.dfc').count() === 1 && await p.locator('.dfplus').count() === 1 && await p.locator('.dfc .dfcam input[type=file]').count() === 1 && await p.locator('.dfc .whbs input[type=file]').count() === 1 && !/사진 없음/.test(await p.locator('.dfc').innerText()), 'H1) 하자 칸 1개 + 「+」 · 현장명·하자내용 · 카메라(사진 자리 한가운데)·파일 · 「사진 없음」 글자 없음');
   const hbar = await p.locator('#dfBar .btn').allInnerTexts();
@@ -863,7 +934,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(await p.locator('#dfsm').innerText().then(x => /너무 짧/.test(x)), 'H7) 서명 안 쓰고 확인 → 막고 안내'); await p.click('.dialog .btn >> text="취소"');
   await p.evaluate(() => dfPrint()); await new Promise(r => setTimeout(r, 400));
   const hpr = await p.evaluate(() => { const t = $('print'), due = dfDue(S.df.f.day); return { pg: t.querySelectorAll('.pg').length, cells: t.querySelectorAll('.cell').length, cols: /repeat\(4,/.test(t.querySelector('.gr').getAttribute('style')) ? 4 : 0, tx: t.innerText, due, sg: t.querySelectorAll('.sgb img').length, trs: t.querySelectorAll('tr').length }; });
-  ok(hpr.pg === 1 && hpr.cells === 3 && hpr.cols === 4 && hpr.trs === 4 && /위 하자 내용을 확인했으며 기한 내 처리하겠습니다\./.test(hpr.tx) && hpr.tx.indexOf(hpr.due.slice(0, 4) + '년 ' + Number(hpr.due.slice(5, 7)) + '월 ' + Number(hpr.due.slice(8)) + '일') !== -1 && hpr.sg === 1 && /현장책임자/.test(hpr.tx) && !/시설팀 \(서명\)/.test(hpr.tx), 'H8) 인쇄: 1쪽 · 사진 4열 · 하자내용 표 · 확인 문구 · 처리 기한(작성일 +10일) · 서명 1칸(현장책임자) ' + JSON.stringify(hpr).slice(0, 160));
+  ok(hpr.pg === 1 && hpr.cells === 1 && hpr.cols === 4 && hpr.trs === 4 && !/사진 없음/.test(hpr.tx) && /No\.1 B1 기계실/.test(hpr.tx) && /위 하자 내용을 확인했으며 기한 내 처리하겠습니다\./.test(hpr.tx) && hpr.tx.indexOf(hpr.due.slice(0, 4) + '년 ' + Number(hpr.due.slice(5, 7)) + '월 ' + Number(hpr.due.slice(8)) + '일') !== -1 && hpr.sg === 1 && /현장책임자/.test(hpr.tx) && !/시설팀 \(서명\)/.test(hpr.tx), 'H8) 인쇄: 1쪽 · 사진 있는 항목만 4열(사진 없음 칸 생략) · 하자내용 표 · 확인 문구 · 처리 기한(작성일 +10일) · 서명 1칸(현장책임자) ' + JSON.stringify(hpr).slice(0, 160));
   ok(await p.evaluate(() => dfDue('2026-11-25') === '2026-12-05' && dfDue('2026-12-25') === '2027-01-04'), 'H9) 처리 기한 = 작성일 + 10일 (달·해 넘김)');
   await p.evaluate(() => { window.html2pdf = function () { const o = { set() { return o; }, from() { return o; }, outputPdf() { return Promise.resolve(new Blob(['%PDF-1.4 ' + 'x'.repeat(300)], { type: 'application/pdf' })); } }; return o; }; });
   const hs0 = count('ws_hj_save'), hu0 = UPLOADS.length;
@@ -909,7 +980,52 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.locator('.dfc').nth(3).locator('textarea').fill('도어 고장'); await p.click('#dfBar .btn.pri'); await p.waitForFunction(() => !S.df.busy && !S.df.f.id);
   const hsv = last('ws_hj_save').a.p_d;
   ok(hsv.id === 'WS-HJ-9' && hsv.items.map(x => x.n).join('|') === '국밥집|국밥집 2|국밥집 5|국밥집 3|국밥집 4' && hsv.items.every(x => x.k), 'H27) 저장 직전에도 합침 → 남이 그사이 넣은 칸도 지우지 않음 ' + hsv.items.map(x => x.n).join('|'));
+  // 끝 숫자만 다른 'B1'과 'B2'는 합쳐지지 않음 + 남이 지운 칸 되살아남 방지
+  HJ.push({ id: 'WS-HJ-B1', day: hday, due: hday, items: [{ k: 'b1k', n: 'B1', t: '누수', photo: null }], signSite: null, signFm: null, by: '남', at: '' });
+  await p.evaluate(() => dfLoad()); await p.waitForFunction(() => S.df.list.some(x => x.id === 'WS-HJ-B1'));
+  await p.locator('.dfc').first().locator('input.inp').fill('B2');
+  const b2Mate = await p.evaluate(() => dfFindMate());
+  ok(b2Mate === null, 'H27-1) 끝 숫자만 다른 B1과 B2는 같은 점검서로 합치지 않음');
+  HJ.splice(HJ.findIndex(x => x.id === 'WS-HJ-B1'), 1);
   HJ.splice(HJ.findIndex(x => x.id === 'WS-HJ-9'), 1); await p.evaluate(() => dfLoad()); await p.waitForFunction(() => S.df.list.length === 1);
+  // 개선 1~3 검증 (목록 상태 배지·새 점검서 쓰기·작성일·최근 매장 칩·동료 점검서 안내·PDF 작성자/사진 생략/쪽 나눔)
+  const hrowTx = await p.locator('.dfrow').first().innerText();
+  const hsgCols = await p.evaluate(() => getComputedStyle(document.querySelector('.dfsgs')).gridTemplateColumns.split(' ').length);
+  ok(/서명 완료/.test(hrowTx) && /D-\d+|오늘 마감|기한 지남/.test(hrowTx) && hsgCols === 1, 'H28) 목록에 서명·기한 배지 표시 · 서명 칸 1열 정렬 ' + hrowTx.replace(/\n/g, ' '));
+  await p.locator('.whrow').first().click(); await p.waitForFunction(() => !!S.df.f.id);
+  ok(await p.locator('.dfnewb').count() === 1, 'H29a) 저장된 점검서 열면 「새 점검서 쓰기」 버튼 표시');
+  await p.click('.dfnewb'); await p.waitForFunction(() => !S.df.f.id);
+  ok(await p.evaluate(() => !S.df.f.id && S.df.f.items.length === 1 && !S.df.dirty), 'H29b) 「새 점검서 쓰기」 → 빈 양식으로 돌아감');
+  await p.evaluate(() => dfSetDay('2026-11-01'));
+  ok(await p.evaluate(() => S.df.f.day === '2026-11-01') && /2026년 11월 11일/.test(await p.locator('.dfdue').innerText()), 'H30) 작성일 변경 → 처리 기한(+10일) 즉시 반영');
+  await p.evaluate(() => { S.df.f = dfNew(); S.df.dirty = false; render(); });
+  ok(await p.locator('.dfchip').count() >= 1, 'H31a) 최근 매장 칩 표시');
+  await p.locator('.dfchip').first().click();
+  ok(await p.evaluate(() => S.df.f.items[0].n === 'B1 기계실'), 'H31b) 최근 매장 칩 누르면 첫 칸 현장명 자동 입력');
+  await p.evaluate(() => { S.df.f = dfNew(); S.df.dirty = false; render(); });
+  await p.locator('.dfc').first().locator('input.inp').fill('B1기계실');
+  ok(/띄어쓰기를 맞추면/.test(await p.locator('#dfMate').innerText()), 'H31c) 같은 날 동료 점검서와 띄어쓰기 다를 때 안내 배너 표시');
+  await p.click('#dfMate .btn');
+  ok(await p.evaluate(() => S.df.f.items[0].n === 'B1 기계실') && /자동으로 합쳐집니다/.test(await p.locator('#dfMate').innerText()), 'H31d) 「맞추기」 클릭 → 매장명 통일 및 합치기 안내');
+  const nm31 = await p.evaluate(() => {
+    const keep = S.df.f, card = (n, k) => ({ k, n, t: '', photo: null });
+    S.df.f = { ...dfNew(), items: [card('국밥집 B 1', 'm1'), card('국밥집 B 1 2', 'm2'), card('국밥집 B 2', 'm3')] };
+    dfMatchName('국밥집 B1'); const a = S.df.f.items.map(x => x.n).join('|');
+    S.df.f = { ...dfNew(), items: [card('국밥집', 'r1'), card('국밥집 2', 'r2')] }; S.df.rm = [];
+    dfRm(0); const b = S.df.f.items[0].n;
+    S.df.f = keep; S.df.rm = []; S.df.dirty = false; render();
+    return a + ' / ' + b;
+  });
+  ok(nm31 === '국밥집 B1|국밥집 B1 2|국밥집 B 2 / 국밥집', 'H31e) 끝 숫자 있는 이름 맞추기 · 첫 칸을 지워도 매장명 유지 ' + nm31);
+  await p.evaluate(() => {
+    S.df.f = { id: 'WS-HJ-OTHER', day: '2026-10-01', due: '2026-10-11', by: '박담당', signSite: null,
+      items: Array.from({ length: 6 }, (_, i) => ({ k: 'long' + i, n: 'B1 매장 ' + (i + 1), t: '가나다라마바사아자차카타파하 '.repeat(14), photo: null })) };
+    dfPrint();
+  });
+  await new Promise(r => setTimeout(r, 300));
+  const hpr2 = await p.evaluate(() => ({ pg: $('print').querySelectorAll('.pg').length, gr: $('print').querySelectorAll('.gr').length, tx: $('print').innerText }));
+  ok(/작성자 박담당/.test(hpr2.tx) && hpr2.gr === 0 && hpr2.pg >= 2, 'H32) PDF/인쇄: 실제 작성자(f.by) 표기 · 사진 없으면 사진 격자 생략 · 긴 내용 자동 쪽 나눔 ' + JSON.stringify({ pg: hpr2.pg, gr: hpr2.gr }));
+  await p.evaluate(() => { S.df.f = dfNew(); S.df.dirty = false; render(); });
   await p.locator('.whrow').click(); await p.waitForFunction(() => S.df.f.id);
   await p.click('.whdel'); await p.waitForFunction(() => !S.df.f.id && S.df.list.length === 0);
   ok(HJ.length === 0 && count('ws_hj_delete') === 1, 'H15) 삭제 (되묻기 뒤) → 목록에서 사라짐');

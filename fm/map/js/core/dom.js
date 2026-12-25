@@ -42,7 +42,6 @@ var editNameInput = document.getElementById('edit-name');
 var tabTypeStore = document.getElementById('tab-type-store');
 var tabTypeUtility = document.getElementById('tab-type-utility');
 var dynamicFieldsList = document.getElementById('dynamic-fields-list');
-var editColorPicker = document.getElementById('edit-color-picker');
 var btnPopoverDelete = document.getElementById('btn-popover-delete');
 var toastEl = document.getElementById('toast');
 
@@ -70,4 +69,12 @@ var toastTimer = null;
             b.onclick = e => { e.stopPropagation(); toastEl.classList.remove('show', 'has-btn'); fn(); };   // 지도 클릭(점 찍기)으로 번지지 않게
             toastEl.appendChild(b);
             toastEl.classList.add('has-btn');
+        }
+
+        // 화면 폭 기준: 모바일(≤768px) · 태블릿(769~1024px) · 데스크탑(≥1025px)
+        function isMobileMapView() {
+            return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+        }
+        function isDesktopMapView() {
+            return typeof window === 'undefined' || !window.matchMedia || window.matchMedia('(min-width: 1025px)').matches;
         }

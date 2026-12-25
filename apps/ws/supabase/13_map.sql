@@ -80,7 +80,19 @@ begin
     'urls', (select coalesce(jsonb_object_agg(building, f), '{}'::jsonb)
              from (select building, jsonb_object_agg(code, svg_url) f from public.map_floor group by building) x),
     'bases', (select coalesce(jsonb_object_agg(k, sha), '{}'::jsonb)
-              from (select distinct on (k) k, sha from public.map_hist where k like 'lotte\_base\_svg\_%' order by k, at desc) b));
+              from (select distinct on (k) k, sha from public.map_hist where k like 'lotte\_base\_svg\_%' order by k, at desc) b),
+    'ehLithium', coalesce((
+      select jsonb_agg(jsonb_build_object('floor', floor, 'store', store_name, 'count', cnt, 'total', tot))
+      from (
+        select s.floor, s.store_name,
+               count(*) filter (where d.lithium) as cnt,
+               count(*) as tot
+        from public.eh_stores s
+        join public.eh_devices d on d.es_id = s.es_id and d.active
+        where s.active
+        group by s.floor, s.store_name
+        having count(*) filter (where d.lithium) > 0
+      ) li), '[]'::jsonb));
 end $$;
 
 -- 칸 하나 저장. p_v = null 이면 지움. p_ver = 화면이 마지막으로 본 판 ('' = 없던 칸)
