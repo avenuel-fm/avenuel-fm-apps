@@ -63,7 +63,7 @@ function renderRw() {
     '<div id="rwPend">' + rwPendHtml() + '</div>' +
     '<div class="cssec">' + (k.q ? '「' + h(k.q) + '」 검색 결과' : '최근 15일 · 이전 월별') + ' · <span id="rwN">' + (k.list ? k.list.length : '…') + '</span>장</div>' +
     '<div id="rwRes" class="card rwres">' + rwResHtml() + '</div>' +
-    '<div class="nwbar"><button class="btn" onclick="rwPrint()">' + ICON.print + '인쇄 A4</button></div></div>';
+    '<div class="nwbar" id="rwBar"><button type="button" class="btn pri" id="rwSaveB" onclick="rwSave()"' + (k.pdfBusy ? ' disabled' : '') + '>' + (k.pdfBusy ? '<span class="spin"></span>' : '저장') + '</button><button type="button" class="btn" onclick="rwPrint()">' + ICON.print + '인쇄 A4</button></div></div>';
 }
 function rwFloor(f) { const k = S.rw; k.floor = k.floor === f ? '' : f; render(); }
 function rwSearch() { const k = S.rw; k.q = k.qv.trim(); k.open = {}; loadRw(); }
@@ -167,16 +167,49 @@ function rwOpenDays() {
   mons.forEach(M => { if (isOn('m:' + M.m, false)) M.days.forEach((d, j) => { if (isOn(d.day, j === 0)) out.push(d); }); });
   return out;
 }
+function rwPrintHtml(days) {
+  const k = S.rw, total = days.reduce((s, d) => s + d.list.length, 0);
+  return '<style>@page{size:A4;margin:10mm}.rwpr{font-family:"Noto Sans KR",sans-serif;color:#000}.rwpr h1{font-size:15pt;margin:0 0 1mm}.rwpr h2{font-size:11pt;margin:4mm 0 2mm;border-bottom:.3mm solid #000}' +
+    '.rwpr .g{display:grid;grid-template-columns:repeat(4,1fr);gap:2mm}.rwpr .t{break-inside:avoid;font-size:7pt;line-height:1.3}.rwpr .b{aspect-ratio:4/3;background:#eceff3;display:flex;align-items:center;justify-content:center}.rwpr img{max-width:100%;max-height:100%;display:block}</style>' +
+    '<div class="rwpr"><h1>위험작업신청서</h1><div style="font-size:8pt">에비뉴엘 잠실점 시설팀 · ' + (k.q ? '검색: ' + h(k.q) + ' · ' : '') + '출력 ' + rwToday() + ' · ' + total + '장</div>' +
+    days.map(d => '<h2>' + rwDay(d.day) + ' (' + d.list.length + '장)</h2><div class="g">' + d.list.map(x => '<div class="t"><div class="b"><img src="' + h(x.src) + '" alt=""></div>' + (x.co ? h(x.co) : '(업체 미입력)') + (x.floor ? ' · ' + h(x.floor) : '') + ' ' + h(x.at.slice(6)) + '</div>').join('') + '</div>').join('') + '</div>';
+}
+/* 저장 = 현재 펼쳐져 있는(활성화된) 날짜의 사진을 A4 PDF 파일로 내려받기 */
+async function rwSave() {
+  const k = S.rw; if (!k || k.pdfBusy) return;
+  if (!k.list || !k.list.length) return toast('저장할 사진이 없습니다');
+  const days = rwOpenDays();
+  if (!days.length) return toast('저장할 날짜를 먼저 펼쳐 주세요');
+  k.pdfBusy = true; render();
+  const name = (days.length === 1 ? days[0].day : rwToday()) + '_위험작업신청서.pdf';
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;overflow:hidden;z-index:-1';
+  wrap.innerHTML = '<div class="rwpdf" style="width:794px;padding:28px;background:#fff;box-sizing:border-box">' + rwPrintHtml(days) + '</div>';
+  document.body.appendChild(wrap);
+  try {
+    await loadH2p();
+    const im = [...wrap.querySelectorAll('img')];
+    await Promise.all(im.map(i => i.decode ? i.decode().catch(() => {}) : null));
+    const keepY = window.scrollY; window.scrollTo(0, 0);
+    let out;
+    try {
+      out = await html2pdf().set({ margin: 0, filename: name, image: { type: 'jpeg', quality: 0.9 },
+        html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, x: 0, y: 0, windowWidth: 794 },
+        jsPDF: { unit: 'px', format: [794, 1123], orientation: 'portrait', hotfixes: ['px_scaling'] }, pagebreak: { mode: ['css'] } }).from(wrap.querySelector('.rwpdf')).outputPdf('blob');
+    } finally { window.scrollTo(0, keepY); }
+    const isBlob = out instanceof Blob, url = isBlob ? URL.createObjectURL(out) : out;
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    if (isBlob) setTimeout(() => URL.revokeObjectURL(url), 5000);
+    toast('PDF로 저장했습니다');
+  } catch (e) { toast('저장하지 못했습니다: ' + (e && e.message ? e.message : e)); }
+  finally { k.pdfBusy = false; wrap.remove(); if (S.view === 'rw') render(); }
+}
 /* 인쇄 = A4 세로. 현재 펼쳐져 있는(활성화된) 날짜의 사진만 일자별로, 한 줄 4장 */
 function rwPrint() {
   const k = S.rw; if (!k.list || !k.list.length) return toast('인쇄할 사진이 없습니다');
   const days = rwOpenDays();
   if (!days.length) return toast('인쇄할 날짜를 먼저 펼쳐 주세요');
-  const total = days.reduce((s, d) => s + d.list.length, 0);
-  $('print').innerHTML = '<style>@page{size:A4;margin:10mm}.rwpr{font-family:"Noto Sans KR",sans-serif;color:#000}.rwpr h1{font-size:15pt;margin:0 0 1mm}.rwpr h2{font-size:11pt;margin:4mm 0 2mm;border-bottom:.3mm solid #000}' +
-    '.rwpr .g{display:grid;grid-template-columns:repeat(4,1fr);gap:2mm}.rwpr .t{break-inside:avoid;font-size:7pt;line-height:1.3}.rwpr .b{aspect-ratio:4/3;background:#eceff3;display:flex;align-items:center;justify-content:center}.rwpr img{max-width:100%;max-height:100%;display:block}</style>' +
-    '<div class="rwpr"><h1>위험작업신청서</h1><div style="font-size:8pt">에비뉴엘 잠실점 시설팀 · ' + (k.q ? '검색: ' + h(k.q) + ' · ' : '') + '출력 ' + rwToday() + ' · ' + total + '장</div>' +
-    days.map(d => '<h2>' + rwDay(d.day) + ' (' + d.list.length + '장)</h2><div class="g">' + d.list.map(x => '<div class="t"><div class="b"><img src="' + h(x.src) + '" alt=""></div>' + (x.co ? h(x.co) : '(업체 미입력)') + (x.floor ? ' · ' + h(x.floor) : '') + ' ' + h(x.at.slice(6)) + '</div>').join('') + '</div>').join('') + '</div>';
+  $('print').innerHTML = rwPrintHtml(days);
   const im = [...$('print').querySelectorAll('img')];
   Promise.all(im.map(i => i.decode ? i.decode().catch(() => {}) : null)).then(() => setTimeout(() => window.print(), 100));
 }

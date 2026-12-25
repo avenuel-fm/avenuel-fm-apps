@@ -12,6 +12,7 @@ const XL = {
   '전열기 관리대장(원본)': [['No']],
   '1F': blk('1', '발렌티노', many('1F-1-', 12)).concat(blk('1', '매장명 : 아주아주긴이름의매장 알렉산드르 드 파리 월드타워', many('1F-2-', 3))).concat(blk('1', '까르띠에', [['', '라지에이터', '', '3000', '', '1층파트리더', '매장관리자', '23.02.01']])),
   'B1F': blk('B1', '고디바', [['B1F-13-1', '온수기', '', '3200W', 'FETCO', '지하1층파트리더', '매장관리자', '2019.11.30']]),
+  '6F': blk('6F', '두레', [['6F-4-1', '냉각기', '두레', '1.5kW', '', '6층파트리더', '매장관리자', '2024.0.1.13']]),
   '팝업': blk('5', '필리포 피아나', [['5F-1', '스팀다리미', '', '1600', '', '5F 파트리더', '매장관리자', '25.11.01']])
 };
 const FAKE_XLSX = 'window.__xlsxOut=[];window.XLSX={read:()=>({SheetNames:' + JSON.stringify(Object.keys(XL)) + ',Sheets:' + JSON.stringify(XL) + '}),utils:{sheet_to_json:ws=>ws,book_new:()=>({sheets:{}}),aoa_to_sheet:a=>a,book_append_sheet:(wb,ws,n)=>{wb.sheets[n]=ws;}},writeFile:(wb,fn)=>{window.__xlsxOut.push({fn,wb});}};';
@@ -38,6 +39,13 @@ const FAKE_XLSX = 'window.__xlsxOut=[];window.XLSX={read:()=>({SheetNames:' + JS
   const chk = await pc.locator('.dialog').innerText();
   ok(/합계\s+5\s+18/.test(chk), '가져오기 미리 셈: 매장 5 · 기기 18');
   ok(/새 번호 2대/.test(chk) && /B1- 1대/.test(chk), '새 번호 2 · B1F→B1 1 — ' + chk.split('\n').filter(l => /새 번호|B1-/.test(l)).join(' / '));
+  ok(/엑셀 오타 자동 보정/.test(chk) && /1곳 제외 \(기기 1대\)/.test(chk), '미리보기: 오타 자동 보정 · 6F 회색 매장 1곳 기본 제외');
+  const firstCb = pc.locator('.ehxlb input[type=checkbox]').first();
+  ok((await firstCb.getAttribute('aria-label')) === '두레 제외' && (await firstCb.isChecked()), '기본 제외 매장(두레)이 맨 위에서 체크됨');
+  await firstCb.uncheck(); await pc.waitForFunction(() => /합계\s+6\s+19/.test(document.querySelector('.dialog').innerText));
+  ok(true, '제외 체크 해제 → 합계 6곳 19대로 즉시 반영');
+  await firstCb.check(); await pc.waitForFunction(() => /합계\s+5\s+18/.test(document.querySelector('.dialog').innerText));
+  ok(true, '다시 체크 → 합계 5곳 18대로 복원');
   await pc.screenshot({ path: 'shot_eh_import.png' });
   await pc.click('#ehXb'); await pc.waitForSelector('.ehtbl');
   ok((await pc.locator('.ehsrow').count()) === 3, 'PC: 1F 매장 3곳 왼쪽 목록');
