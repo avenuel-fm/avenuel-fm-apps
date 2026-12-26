@@ -1815,6 +1815,7 @@ var GuideIndexer = (function () {
       var t = $('#f-tenant'); if (t) t.focus();
       return Promise.resolve(false);
     }
+    if (!quiet && S.planEditId) { S.planEditId = null; S.planPinSel = null; renderPlanBox(); }
     S.saving = true; S.savingLoud = !quiet; S.savingFin = !!finalize;
     if (!quiet) setSaveBusy(finalize ? 'finalize' : 'save');
     clearTimeout(S.autosaveTimer);
@@ -3961,7 +3962,7 @@ var GuideIndexer = (function () {
               var nx = pin.x / 100, ny = pin.y / 100;
               var px = rotate ? ox + (1 - ny) * dw : ox + nx * dw;
               var py = rotate ? oy + nx * dh : oy + ny * dh;
-              ctx.fillStyle = '#1E3A5F';
+              ctx.fillStyle = '#B42318';
               ctx.fillRect(px - 14, py - 14, 28, 28);
               ctx.strokeStyle = '#FFFFFF';
               ctx.lineWidth = 2;
