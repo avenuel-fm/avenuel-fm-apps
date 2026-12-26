@@ -251,7 +251,7 @@ function renderMainOps() {
       '<span><span class="op-dwchip fire">소방·매장</span> 소방예정</span></div></div>' +
     '<div class="card"><div class="card-hd op-boardhead"><span>금일 작업 예정 현황</span><span class="optag">' + boardCnt + '건</span></div>' +
       (dwBoard ? '<div class="op-bsec">도면협의 일정 (' + h(selD) + ')</div>' + dwBoard : '') +
-      (workBoard ? '<div class="op-bsec">외부업체 작업 (' + h(selD) + ')</div>' + workBoard : '') +
+      (workBoard ? '<div class="op-bsec">시설팀 업무 예정</div>' + workBoard : '') +
       (!dwBoard && !workBoard ? '<div class="strow"><span class="fname"><small>해당 날짜에 등록된 일정이 없습니다.</small></span></div>' : '') +
     '</div></div>';
 
