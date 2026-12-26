@@ -801,6 +801,45 @@ img,svg,video,canvas{max-width:100%}
 .c-wait{background:var(--white);color:var(--text-sub);border-color:var(--line)}
 .chip.blue{background:var(--tint);color:var(--navy);border-color:var(--line)}
 .btn.warn{background:var(--white);color:var(--navy);border-color:var(--navy)}
+
+/* v1.9.8: 미리보기 하단 뒤로 바 · 차수 비교 · 일정 흐름 · 도면 핀 */
+.backbar{position:sticky;bottom:0;z-index:14;background:var(--tint);border-top:1px solid var(--line);padding:var(--sp-2) var(--sp-4) calc(var(--sp-3) + env(safe-area-inset-bottom))}
+.backbar .btn{width:100%}
+
+.diff-panel{border:1px solid var(--navy);border-radius:var(--radius);padding:var(--sp-3);margin-bottom:var(--sp-4);background:var(--white)}
+.diff-head{display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+.diff-tbl{width:100%;border-collapse:collapse;font-size:var(--size-s);margin-top:var(--sp-2)}
+.diff-tbl th,.diff-tbl td{border:1px solid var(--line);padding:var(--sp-2) var(--sp-3);text-align:left;vertical-align:top}
+.diff-tbl th{background:var(--tint);font-weight:600;color:var(--navy)}
+.diff-changed td:last-child{background:var(--tint);font-weight:600}
+.note-chk-row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:var(--sp-2) 0;border-bottom:1px solid var(--line);font-size:var(--size-s)}
+.note-chk-row:last-child{border-bottom:0}
+.state-filled{display:inline-flex;align-items:center;padding:2px var(--sp-2);border-radius:var(--radius);background:var(--navy);color:var(--white);border:1px solid var(--navy);font-size:var(--size-s);font-weight:500;cursor:pointer;white-space:nowrap}
+.state-outlined{display:inline-flex;align-items:center;padding:2px var(--sp-2);border-radius:var(--radius);background:var(--white);color:var(--navy);border:1px solid var(--navy);font-size:var(--size-s);font-weight:500;cursor:pointer;white-space:nowrap}
+
+.timeline-wrap{border:1px solid var(--line);border-radius:var(--radius);padding:var(--sp-3) var(--sp-4);background:var(--tint);margin-bottom:var(--sp-3)}
+.timeline-track{display:flex;align-items:flex-start;justify-content:space-between;position:relative;gap:var(--sp-1)}
+.timeline-line{position:absolute;left:24px;right:24px;top:13px;height:2px;background:var(--navy);z-index:0}
+.tl-node{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;text-align:center;flex:1;min-width:0}
+.tl-sq{width:28px;height:28px;border-radius:var(--radius);background:var(--navy);color:var(--white);font-size:var(--size-s);font-weight:600;display:flex;align-items:center;justify-content:center;margin-bottom:var(--sp-1)}
+.tl-sq.err{background:var(--white);color:var(--error);border:2px solid var(--error)}
+.tl-name{font-size:var(--size-s);font-weight:600;color:var(--navy)}
+.tl-date{font-size:var(--size-s);color:var(--text-sub)}
+
+.plan-box{margin-top:var(--sp-4);padding-top:var(--sp-4);border-top:1px solid var(--line)}
+.plan-tools{display:flex;flex-wrap:wrap;gap:var(--sp-2);align-items:center;margin-bottom:var(--sp-3)}
+.plan-stack{display:flex;flex-direction:column;gap:var(--sp-3)}
+.plan-stage{border:1px solid var(--line);border-radius:var(--radius);background:var(--tint);position:relative;cursor:crosshair;overflow:hidden;user-select:none}
+.plan-stage img{display:block;width:100%;height:auto}
+.pin-dot{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:var(--radius);background:var(--navy);color:var(--white);border:1px solid var(--white);font-size:var(--size-s);font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+.pin-dot.active{outline:2px solid var(--navy);outline-offset:2px}
+.pin-list{display:flex;flex-direction:column;gap:var(--sp-2)}
+.pin-item{border:1px solid var(--line);border-radius:var(--radius);padding:var(--sp-2);display:flex;align-items:center;gap:var(--sp-2);background:var(--white)}
+.pin-item.active{background:var(--tint);border-color:var(--navy)}
+.pin-num{width:24px;height:24px;border-radius:var(--radius);background:var(--navy);color:var(--white);font-size:var(--size-s);font-weight:600;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.plan-print-head{font-size:13px;font-weight:600;color:#18202B;border-bottom:1px solid #18202B;padding-bottom:6px;margin-bottom:8px;flex:none}
+.plan-print-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.plan-print-body img{width:100%;height:100%;object-fit:contain;display:block}
 </style>
 <style>
 /* 어두운 화면 (결정 98): 화면만 색을 뒤집고 사진·서명·QR은 되돌림. 인쇄·저장 이미지는 그대로 흰 바탕 */

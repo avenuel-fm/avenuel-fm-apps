@@ -144,14 +144,11 @@ async def main():
         n_pages = await page.locator('#pages .page').count()
         check(overflow <= 0 and n_pages >= 2, f'1쪽 넘침 없음, 별지 포함 {n_pages}쪽')
         await p1.screenshot(path=OUT / 'v1_print_p1.png')
-        async with page.expect_download(timeout=60000) as dl:
-            await page.click('[data-act=savePdf]')
-        d = await dl.value
-        await d.save_as(OUT / 'v1_sample.pdf')
-        check((OUT / 'v1_sample.pdf').stat().st_size > 200000, 'PDF 저장 ' + d.suggested_filename)
+        check(await page.locator('[data-act=savePdf]').count() == 0, '미리보기 상단 PDF 저장 버튼 삭제')
+        check(await page.locator('.backbar [data-act=backEdit]').count() == 1, '미리보기 하단 뒤로 버튼 존재')
 
         print('2차 · 변경 표시 · 차수 삭제')
-        await page.click('[data-act=backEdit]')
+        await page.click('.backbar [data-act=backEdit]')
         await page.click('[data-act=next]'); await page.click('.dialog .main-act')
         await page.wait_for_selector('#hdrTitle:text("2차 검토")')
         check('1차 대비 변경 0개' in await page.inner_text('#nav'), '2차 생성 직후 변경 0개')

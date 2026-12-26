@@ -6,7 +6,7 @@
  */
 
 var APP = {
-  VERSION: '1.9.7',
+  VERSION: '1.9.8',
   STORE_LABEL: '잠실점 에비뉴엘',
   DOC_PREFIX: '에비뉴엘컨펌',
   ROLES: ['소장', '부소장'],
@@ -156,7 +156,9 @@ var FIELDS = [
   ['agreeLotteSig', '안전동의서_롯데담당자서명', 'sig'],
   ['agreeLotteSigDate', '안전동의서_롯데담당자서명일', 'date'],
   // 1.9.6 퇴점일 (선택 입력). 열은 맨 끝에만 추가
-  ['exitDate', '퇴점일', 'date']
+  ['exitDate', '퇴점일', 'date'],
+  // 1.9.8 도면 핀 (촬영 도면 파일ID · 핀 좌표 · 핀별 특이사항 JSON)
+  ['planPin', '도면_핀', 'long']
 ];
 
 /** 주방공사가 "없음"이면 자동으로 "해당없음"이 되는 항목 */
@@ -879,7 +881,7 @@ function apiNextRound(a, storeId) {
     var last = reviews[reviews.length - 1] || {};
     var next = {};
     FIELDS.forEach(function (f) { next[f[0]] = last[f[0]] || ''; });
-    ['notes', 'notesPhotos', 'rulesAck', 'safetySig', 'salesSig', 'respSig', 'safetySigDate', 'salesSigDate', 'respSigDate',
+    ['notes', 'notesPhotos', 'planPin', 'rulesAck', 'safetySig', 'salesSig', 'respSig', 'safetySigDate', 'salesSigDate', 'respSigDate',
       'agreeChecks', 'agreeRespSig', 'agreeRespSigDate', 'agreeLotteSig', 'agreeLotteSigDate'].forEach(function (k) { next[k] = ''; });
     next.reviewDate = todayText_();
     next.id = Utilities.getUuid();
