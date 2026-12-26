@@ -120,6 +120,7 @@ const FAKE = `window.supabase = { createClient() {
   await shot('sb_3_대시보드');
 
   await p.locator('[data-act=open]').first().click();
+  await p.locator('#specRec summary').click();
   const link = p.locator('#specRec a[data-pv]');
   await link.waitFor({ timeout: 15000 });
   ok(true, '6) 매장 열면 발송 기록에 PDF 「열기」 (data-pv)');
