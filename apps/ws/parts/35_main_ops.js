@@ -83,6 +83,20 @@ function opsGo(go) {
 }
 
 function opsCalSelect(d) { opsCalSel = d; render(); }
+function opsCalMove(delta) {
+  const curYm = (S.ops && S.ops.ym) || rwToday().slice(0, 7);
+  const [y, m] = curYm.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1 + delta, 1));
+  const nextYm = dt.getUTCFullYear() + '-' + String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const today = rwToday();
+  opsCalSel = nextYm === today.slice(0, 7) ? today : nextYm + '-01';
+  loadOpsSummary(nextYm);
+}
+function opsCalToday() {
+  const td = rwToday();
+  opsCalSel = td;
+  loadOpsSummary(td.slice(0, 7));
+}
 
 function renderOpsPanel() {
   const o = S.ops;
@@ -159,20 +173,34 @@ function renderMainOps() {
   const calList = (o && o.calendar) || [];
   const byDay = {};
   calList.forEach(ev => { (byDay[ev.day] = byDay[ev.day] || []).push(ev); });
-  const selD = opsCalSel || (o && o.day) || rwToday();
+  const todayStr = rwToday();
+  const selD = opsCalSel || (o && o.day) || todayStr;
   const selEvs = byDay[selD] || [];
   const cells = [];
-  for (let i = 0; i < firstDow; i++) cells.push('<div class="op-cald" style="background:var(--tint);cursor:default"></div>');
+  for (let i = 0; i < firstDow; i++) cells.push('<div class="op-cald empty"></div>');
   for (let d = 1; d <= lastDay; d++) {
     const ds = ym + '-' + String(d).padStart(2, '0'), evs = byDay[ds] || [];
-    cells.push('<button type="button" class="op-cald' + (ds === selD ? ' on' : '') + '" onclick="opsCalSelect(\'' + ds + '\')"><b>' + d + '</b>' +
-      (evs.length ? '<small class="' + (evs.some(x => x.type === '위험') ? 'hot' : '') + '">' + evs.length + '건</small>' : '') + '</button>');
+    const dow = (firstDow + d - 1) % 7;
+    const isToday = ds === todayStr;
+    const hasDanger = evs.some(x => x.type === '위험');
+    const cls = 'op-cald' + (dow === 0 ? ' sun' : '') + (isToday ? ' today' : '') + (ds === selD ? ' on' : '');
+    cells.push('<button type="button" class="' + cls + '" onclick="opsCalSelect(\'' + ds + '\')">' +
+      '<span class="op-caltop"><b>' + d + '</b>' + (isToday ? '<span class="op-today">오늘</span>' : '') + '</span>' +
+      (evs.length ? '<span class="op-cnt' + (hasDanger ? ' hot' : '') + '">' + evs.length + '건</span>' : '<span></span>') + '</button>');
   }
+  const tail = (7 - ((firstDow + lastDay) % 7)) % 7;
+  for (let i = 0; i < tail; i++) cells.push('<div class="op-cald empty"></div>');
   const calHtml = '<div class="op-calwrap">' +
-    '<div class="card"><div class="card-hd"><span>' + yy + '년 ' + mm + '월 외주·협력업체 작업 캘린더</span></div>' +
-      '<div class="op-cal">' + ['일', '월', '화', '수', '목', '금', '토'].map(w => '<div class="op-calh">' + w + '</div>').join('') + cells.join('') + '</div></div>' +
+    '<div class="card"><div class="card-hd"><span>' + yy + '년 ' + mm + '월 외주·협력업체 작업 캘린더</span>' +
+      '<div class="op-calnav"><button type="button" class="btn sm" onclick="opsCalMove(-1)" title="이전 달">‹</button>' +
+      '<button type="button" class="btn sm" onclick="opsCalToday()">오늘</button>' +
+      '<button type="button" class="btn sm" onclick="opsCalMove(1)" title="다음 달">›</button></div></div>' +
+      '<div class="op-cal">' + ['일', '월', '화', '수', '목', '금', '토'].map(w => '<div class="op-calh">' + w + '</div>').join('') + cells.join('') + '</div>' +
+      '<div class="op-calleg"><span><span class="op-cnt">15건</span> 일반 작업일 (테두리)</span>' +
+      '<span><span class="op-cnt hot">18건</span> 위험작업 포함 (채움)</span>' +
+      '<span><span class="op-today">오늘</span> 오늘 날짜</span></div></div>' +
     '<div class="card"><div class="card-hd"><span>' + h(selD) + ' 층별 외부 작업 현황판</span><span class="optag">' + selEvs.length + '건</span></div>' +
-      (selEvs.length ? selEvs.map(e => '<div class="strow"><span class="fname"><b>' + h(e.fl) + ' · ' + h(e.co) + '</b><small>' + h(e.desc) + '</small></span><span class="optag' + (e.type === '위험' ? ' err' : '') + '">' + h(e.type) + '</span></div>').join('')
+      (selEvs.length ? selEvs.map(e => '<div class="strow"><span class="fname"><b>' + h(e.fl) + ' · ' + h(e.co) + '</b><small>' + h(e.desc) + '</small></span><span class="optag' + (e.type === '위험' ? ' hot' : '') + '">' + h(e.type) + '</span></div>').join('')
       : '<div class="strow"><span class="fname"><small>해당 날짜에 등록된 외부 작업이 없습니다.</small></span></div>') +
     '</div></div>';
 
