@@ -102,9 +102,12 @@ function csMon(m) { S.csMon = m; S.csOpen = {}; csRedraw(); }
 function csRowHtml(s, g, date, no) {
   const pdf = g && csDayPdf(g.list), sub = no ? [s.work, s.co].filter(Boolean).join(' · ') : '';
   const round = no ? '' : ',' + Math.min.apply(null, g.list.map(c => c.round));   // 지난 점검은 첫 회차부터 (위 칸으로 다른 회차)
+  const dwList = Array.isArray(s.dwPdfs) ? s.dwPdfs.filter(x => x && x.url) : [];
   const dwPdfBtn = (no && s.live)
-    ? (s.dwPdf ? pdfBtn('sm', '도면협의서 보기', s.dwPdf, { name: s.name + '_도면협의서.pdf', sub: '공사장 점검 ›' })
-      : '<button type="button" class="btn sm" onclick="csNoDwPdf()">도면협의서 보기</button>')
+    ? (dwList.length
+      ? dwList.map(p => pdfBtn('sm', p.round ? p.round + '차 협의서' : '도면협의서 보기', p.url, { name: s.name + (p.round ? '_' + p.round + '차' : '') + '_도면협의서.pdf', sub: '공사장 점검 ›' })).join('')
+      : (s.dwPdf ? pdfBtn('sm', '도면협의서 보기', s.dwPdf, { name: s.name + '_도면협의서.pdf', sub: '공사장 점검 ›' })
+        : '<button type="button" class="btn sm" onclick="csNoDwPdf()">도면협의서 보기</button>'))
     : '';
   return '<div class="csrow"><button class="csgo" onclick="csOpen(\'' + date + '\',\'' + h(s.id) + '\'' + round + ')">' + (no ? '<span class="csno">' + no + '</span>' : '') +
     '<span class="fname"><b>' + h(s.name) + '</b>' + (sub ? '<small>' + h(sub) + '</small>' : '') +

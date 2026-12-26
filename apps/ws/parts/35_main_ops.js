@@ -237,8 +237,8 @@ function renderMainOps() {
   const boardCnt = selEvs.length + selRevs.length + selFires.length;
 
   const calHtml = '<div class="op-calwrap">' +
-    '<div class="card"><div class="card-hd"><span>외부업체 작업 현황</span>' +
-      '<div class="op-calnav"><span class="op-calym">' + yy + '년 ' + mm + '월</span><button type="button" class="btn sm" onclick="opsCalMove(-1)" title="이전 달">‹</button>' +
+    '<div class="card"><div class="card-hd"><span>' + yy + '년 ' + mm + '월</span>' +
+      '<div class="op-calnav"><button type="button" class="btn sm" onclick="opsCalMove(-1)" title="이전 달">‹</button>' +
       '<button type="button" class="btn sm" onclick="opsCalToday()">오늘</button>' +
       '<button type="button" class="btn sm" onclick="opsCalMove(1)" title="다음 달">›</button></div></div>' +
       '<div class="op-caldow">' + ['일', '월', '화', '수', '목', '금', '토'].map(w => '<div class="op-calh">' + w + '</div>').join('') + '</div>' +
@@ -249,7 +249,7 @@ function renderMainOps() {
       '<span><span class="op-legspan"><span class="op-sbox">현장명</span></span> 공사기간</span>' +
       '<span><span class="op-dwchip rev">검토·매장</span> 검토일</span>' +
       '<span><span class="op-dwchip fire">소방·매장</span> 소방예정</span></div></div>' +
-    '<div class="card"><div class="card-hd"><span>금일 작업 예정 현황</span><span class="optag">' + boardCnt + '건</span></div>' +
+    '<div class="card"><div class="card-hd"><span class="op-board-hd">금일 작업 예정 현황</span><span class="optag">' + boardCnt + '건</span></div>' +
       (dwBoard ? '<div class="op-bsec">도면협의 일정 (' + h(selD) + ')</div>' + dwBoard : '') +
       (workBoard ? '<div class="op-bsec">외부업체 작업 (' + h(selD) + ')</div>' + workBoard : '') +
       (!dwBoard && !workBoard ? '<div class="strow"><span class="fname"><small>해당 날짜에 등록된 일정이 없습니다.</small></span></div>' : '') +

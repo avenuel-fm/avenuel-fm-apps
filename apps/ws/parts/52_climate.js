@@ -649,12 +649,12 @@ function mainTodo() {
   const ahuN = Number(t.ahu) || 0, climN = Number(t.clim) || 0, hvacN = Number(t.hvac) || 0, curN = Number(t.curtain) || 0;
   if (!ahuN && !climN && !hvacN && !curN) return '';
   const b = (fn, lbl, n, unit) => n ? '<button class="btn" onclick="' + fn + '">' + lbl + ' <b>' + n + unit + '</b>' + ICON.next + '</button>' : '';
-  return '<div class="todo"><div class="todo-h">' + h(t.when || '어제') + ' 온습도 · 공조기 · 에어커튼 미입력 <small>미입력 시간을 입력바랍니다</small></div><div class="todo-b">' +
+  return '<div class="todo-wrap"><div class="todo"><div class="todo-h">' + h(t.when || '어제') + ' 온습도 · 공조기 · 에어커튼 미입력</div><div class="todo-b">' +
     b('openAhu()', 'AHU', ahuN, '대') +
     b('openClim()', '온습도', climN, '곳') +
     b("openUse('hvac', '" + t.day + "')", '공조기', hvacN, '대') +
     b("openUse('curtain', '" + t.day + "')", '에어커튼', curN, '대') +
-    '</div></div>';
+    '<span class="todo-warn">미입력 시간을 입력바랍니다</span></div></div></div>';
 }
 
 function withBack(html) { return html.replace(/<div class="(nwbar|csbar-in)"( id="\w+")?>/, m => m + '<button class="btn back-in" onclick="back()">' + ICON.back + '뒤로</button>'); }

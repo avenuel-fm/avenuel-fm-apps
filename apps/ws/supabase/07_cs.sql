@@ -43,6 +43,29 @@ begin
       'name', cs.name,
       'work', coalesce(cs.work, ''),
       'co', coalesce(cs.company, ''),
+      'dwPdfs', coalesce((
+        select jsonb_agg(jsonb_build_object('round', sub.rnd, 'url', sub.file_url, 'name', sub.file_name) order by sub.rnd, sub.created_at desc)
+          from (
+            select distinct on (coalesce((regexp_match(f.file_name, '(\d+)차'))[1]::int, 0))
+                   coalesce((regexp_match(f.file_name, '(\d+)차'))[1]::int, 0) as rnd,
+                   f.file_url,
+                   f.file_name,
+                   f.created_at
+              from public.dw_stores ds
+              join public.dw_files f on f.store_id = ds.id
+             where f.kind = 'pdf'
+               and not f.trash
+               and coalesce(f.file_url, '') <> ''
+               and (
+                 lower(regexp_replace(cs.name, '\s+', '', 'g')) = lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g'))
+                 or (coalesce(ds.data->>'tenant', '') <> '' and (
+                   lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(ds.data->>'tenant', '', 'g')) || '%'
+                   or lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g')) like '%' || lower(regexp_replace(cs.name, '\s+', '', 'g')) || '%'
+                 ))
+               )
+             order by coalesce((regexp_match(f.file_name, '(\d+)차'))[1]::int, 0), ds.updated_at desc, f.created_at desc
+          ) sub
+      ), '[]'::jsonb),
       'dwPdf', coalesce((
         select f.file_url
           from public.dw_stores ds
@@ -64,7 +87,7 @@ begin
       from public.cs_sites cs
      where cs.active;
   else
-    select coalesce(jsonb_agg(jsonb_build_object('id', cs_id, 'name', name, 'work', coalesce(work, ''), 'co', coalesce(company, ''), 'dwPdf', '') order by created_at, cs_id), '[]'::jsonb) into res
+    select coalesce(jsonb_agg(jsonb_build_object('id', cs_id, 'name', name, 'work', coalesce(work, ''), 'co', coalesce(company, ''), 'dwPdfs', '[]'::jsonb, 'dwPdf', '') order by created_at, cs_id), '[]'::jsonb) into res
       from public.cs_sites where active;
   end if;
   return res;
