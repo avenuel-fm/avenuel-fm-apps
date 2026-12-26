@@ -64,7 +64,7 @@ begin
                  or (coalesce(cs.dw_store_id, '') = '' and (
                    lower(regexp_replace(cs.name, '\s+', '', 'g')) = lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g'))
                    or (coalesce(ds.data->>'tenant', '') <> '' and (
-                     lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(ds.data->>'tenant', '', 'g')) || '%'
+                     lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(ds.data->>'tenant', '\s+', '', 'g')) || '%'
                      or lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g')) like '%' || lower(regexp_replace(cs.name, '\s+', '', 'g')) || '%'
                    ))
                  ))
@@ -84,7 +84,7 @@ begin
              or (coalesce(cs.dw_store_id, '') = '' and (
                lower(regexp_replace(cs.name, '\s+', '', 'g')) = lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g'))
                or (coalesce(ds.data->>'tenant', '') <> '' and (
-                 lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(ds.data->>'tenant', '', 'g')) || '%'
+                 lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(ds.data->>'tenant', '\s+', '', 'g')) || '%'
                  or lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g')) like '%' || lower(regexp_replace(cs.name, '\s+', '', 'g')) || '%'
                ))
              ))
