@@ -49,6 +49,7 @@ declare
   ym_end date := (date_trunc('month', ym_start) + interval '1 month - 1 day')::date;
   last_tue date := ym_end - ((extract(dow from ym_end)::int - 2 + 7) % 7);
   cs_cnt int := 0;
+  cs_bad int := 0;
   cfg_items jsonb;
   ho_day record;
   ho_night record;
@@ -61,6 +62,7 @@ declare
   dw_sched jsonb := '[]'::jsonb;
 begin
   select count(*)::int into cs_cnt from public.cs_sites where active = true;
+  select coalesce(sum(coalesce(n_bad, 0)), 0)::int into cs_bad from public.cs_checks where not deleted and check_day = wd;
 
   select items into cfg_items from public.ws_handover_cfg where id = 1;
   if cfg_items is null or jsonb_typeof(cfg_items) <> 'array' or jsonb_array_length(cfg_items) = 0 then
@@ -245,6 +247,7 @@ begin
     'day', wd,
     'ym', v_ym,
     'csCount', cs_cnt,
+    'csBad', cs_bad,
     'handover', jsonb_build_object(
       'cfg', cfg_items,
       'stats', jsonb_build_object('dayWork', cnt_day, 'nightWork', cnt_night, 'risk', cnt_risk, 'defect', cnt_df, 'popup', cnt_pop),

@@ -57,17 +57,18 @@ async def main():
         check(await page.locator('#inspect .dwarn').count() == 0, '날짜가 맞으면 경고 사라짐')
         await page.fill('#f-openDate', (TODAY + datetime.timedelta(days=60)).isoformat())  # 고정 날짜가 「7일 내 오픈」 집계에 들어가지 않게
 
-        # 전화 하이픈 · 이메일 검사
-        await page.fill('#f-ownerCompany', '발주 주식회사'); await page.fill('#f-ownerName', '김담당')
-        await page.click('#f-ownerTel'); await page.keyboard.type('01098765432')
-        check(await page.input_value('#f-ownerTel') == '010-9876-5432', '전화번호 자동 하이픈 010-9876-5432')
-        await page.fill('#f-ownerEmail', 'owner@example')
-        await page.click('#f-contractorCompany')
-        check(await page.locator('[data-err=ownerEmail]').is_visible(), '이메일 형식 오류 표시')
-        await page.fill('#f-ownerEmail', 'owner@example.com')
-        check(not await page.locator('[data-err=ownerEmail]').is_visible(), '이메일 고치면 오류 사라짐')
+        # 전화 하이픈 · 이메일 검사 (시공업체 단독)
+        check(await page.locator('#f-ownerCompany').count() == 0, '발주처 입력칸 삭제 확인')
         await page.fill('#f-contractorCompany', '시공 주식회사'); await page.fill('#f-contractorName', '이소장')
-        await page.click('#f-contractorTel'); await page.keyboard.type('01012345678')
+        await page.click('#f-contractorTel'); await page.keyboard.type('01098765432')
+        check(await page.input_value('#f-contractorTel') == '010-9876-5432', '전화번호 자동 하이픈 010-9876-5432')
+        await page.fill('#f-contractorEmail', 'con@example')
+        await page.click('#f-contractorCompany')
+        check(await page.locator('[data-err=contractorEmail]').is_visible(), '이메일 형식 오류 표시')
+        await page.fill('#f-contractorEmail', 'con@example.com')
+        check(not await page.locator('[data-err=contractorEmail]').is_visible(), '이메일 고치면 오류 사라짐')
+        await page.click('[data-act=toggleDrawer]')
+        check(await page.locator('#editRow.drawer-open').count() == 1, '작성 진행 드로어 꼭지 버튼으로 열림')
 
         for k, v in [('ceiling', '신설'), ('floor', '재사용'), ('wall', '신설'),
                      ('broadcast', '설치'), ('wanbi', '비해당'), ('tempPartition', '설치'), ('shutter', '있음'), ('smokeCurtain', '없음'), ('controller', '있음'), ('preFR', '있음'), ('postFR', '없음'),
@@ -178,8 +179,8 @@ async def main():
         await page.click('[data-act=new]')
         await page.wait_for_selector('#f-tenant')
         await page.fill('#f-tenant', '오픈임박 매장'); await page.fill('#f-openDate', SOON); await page.fill('#f-periodEnd', (TODAY + datetime.timedelta(days=3)).isoformat()); await page.click('#fireSug button')
-        await page.fill('#f-ownerCompany', '발주 주식회사'); await page.dispatch_event('#f-ownerCompany', 'change')
-        check(await page.input_value('#f-ownerName') == '김담당' and await page.input_value('#f-ownerTel') == '010-9876-5432', '업체명 고르면 이전 담당자·연락처 자동 입력')
+        await page.fill('#f-contractorCompany', '시공 주식회사'); await page.dispatch_event('#f-contractorCompany', 'change')
+        check(await page.input_value('#f-contractorName') == '이소장' and await page.input_value('#f-contractorTel') == '010-9876-5432', '업체명 고르면 이전 담당자·연락처 자동 입력')
         await page.click('.tb-actions [data-act=save]')
         await page.wait_for_selector('#hdrDoc:text-matches("에비뉴엘컨펌_002_")')
 

@@ -12,8 +12,29 @@ function renderMain() {
       '<button type="button" class="btn sm" id="btnBioPromptLater" onclick="bioDismissPrompt()">나중에</button></div>'
     : '';
   const csN = S.ops && typeof S.ops.csCount === 'number' ? S.ops.csCount : null;
+  const csBad = S.ops && typeof S.ops.csBad === 'number' ? S.ops.csBad : 0;
+  const todayStr = (S.ops && S.ops.day) || (typeof rwToday === 'function' ? rwToday() : new Date().toISOString().slice(0, 10));
+  const dayNum = Number(String(todayStr).slice(8, 10));
+  const csAlerts = [];
+  if (dayNum >= 1 && dayNum <= 5 && !menuOff('inspect') && !menuOff('inspect.fire') && c) {
+    csAlerts.push({ tag: '소화기', cls: 'hot', text: '정기점검 기간 (매월 1~5일) · ' + (c.ok + c.bad) + ' / ' + c.total + '대 완료', go: '점검 이동 ›', act: "window.go('fire')" });
+  }
+  const dwSched = (S.ops && Array.isArray(S.ops.dwSchedules)) ? S.ops.dwSchedules : [];
+  dwSched.forEach(s => {
+    if (s.fire === todayStr) csAlerts.push({ tag: '소방점검', cls: '', text: (s.name || s.tenant || '현장') + ' · 금일 소방점검 예정일', go: '확인 ›', act: 'openCs()' });
+    if (s.end === todayStr && !s.done) csAlerts.push({ tag: '준공예정', cls: 'dash', text: (s.name || s.tenant || '현장') + ' · 금일 준공 예정일 (공사종료)', go: '확인 ›', act: 'openCs()' });
+  });
+  const csAlertBox = csAlerts.length
+    ? '<div class="cs-alert-box">' + csAlerts.map(a =>
+        '<button type="button" class="cs-alert-item" onclick="' + a.act + '"><span class="cs-alert-l">' +
+        '<span class="optag' + (a.cls ? ' ' + a.cls : '') + '">' + a.tag + '</span>' +
+        '<span class="cs-alert-txt">' + h(a.text) + '</span></span>' +
+        '<span class="cs-alert-go">' + a.go + '</span></button>').join('') + '</div>'
+    : '';
   const csBtn = (menuOff('inspect') || menuOff('inspect.cs')) ? '' :
-    '<div class="cs-quick-row"><button type="button" class="cs-quick" onclick="openCs()"><span class="cs-quick-l">' + ICON.hat + '금일 공사장 점검</span><span class="optag">' + (csN != null ? csN + '곳 ›' : '바로가기 ›') + '</span></button></div>';
+    '<div class="cs-quick-row"><button type="button" class="cs-quick" onclick="openCs()"><span class="cs-quick-l">' + ICON.hat + '금일 공사장 점검</span>' +
+    '<span class="cs-quick-r">' + (csBad > 0 ? '<span class="optag hot">미흡 ' + csBad + '</span>' : '') + '<span class="optag">' + (csN != null ? csN + '곳 ›' : '바로가기 ›') + '</span></span></button>' +
+    csAlertBox + '</div>';
   const gearSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
   return topbar('잠실점 에비뉴엘 · ' + today, '업무지원') + '<div class="wrap" style="display:flex;flex-direction:column;gap:var(--sp-3)">' +
     '<div class="verbar"><span><b>Test ver</b>' + (S.ver ? ' v' + h(S.ver) : '') + '</span><button type="button" class="verbar-gear" id="btnOpenSet" onclick="openSet()" title="환경설정" aria-label="환경설정">' + gearSvg + '</button></div>' +
