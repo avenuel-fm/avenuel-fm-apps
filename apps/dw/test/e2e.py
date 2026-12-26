@@ -146,9 +146,11 @@ async def main():
         await p1.screenshot(path=OUT / 'v1_print_p1.png')
         check(await page.locator('[data-act=savePdf]').count() == 0, '미리보기 상단 PDF 저장 버튼 삭제')
         check(await page.locator('.backbar [data-act=backEdit]').count() == 1, '미리보기 하단 뒤로 버튼 존재')
+        await page.go_back()
+        await page.wait_for_selector('#hdrTitle')
+        check(await page.locator('#hdrTitle').is_visible(), '브라우저 뒤로가기 시 미리보기 → 검토서 편집으로 이동')
 
         print('2차 · 변경 표시 · 차수 삭제')
-        await page.click('.backbar [data-act=backEdit]')
         await page.click('[data-act=next]'); await page.click('.dialog .main-act')
         await page.wait_for_selector('#hdrTitle:text("2차 검토")')
         check('1차 대비 변경 0개' in await page.inner_text('#nav'), '2차 생성 직후 변경 0개')
