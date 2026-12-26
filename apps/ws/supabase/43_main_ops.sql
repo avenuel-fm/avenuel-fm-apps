@@ -60,6 +60,7 @@ declare
   top5 jsonb := '[]'::jsonb;
   cal jsonb := '[]'::jsonb;
   dw_sched jsonb := '[]'::jsonb;
+  ho_hist jsonb := '[]'::jsonb;
 begin
   select count(*)::int into cs_cnt from public.cs_sites where active = true;
   select coalesce(sum(coalesce(n_bad, 0)), 0)::int into cs_bad from public.cs_checks where not deleted and check_day = wd;
@@ -242,6 +243,16 @@ begin
        );
   end if;
 
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'day', work_day::text,
+    'shift', shift,
+    'memo', coalesce(memo, ''),
+    'ackedBy', coalesce(acked_by, ''),
+    'ackedAt', coalesce(to_char(acked_at at time zone 'Asia/Seoul', 'HH24:MI'), '')
+  ) order by work_day desc, shift asc), '[]'::jsonb) into ho_hist
+    from public.ws_handover_log
+   where work_day >= wd - 30;
+
   return jsonb_build_object(
     'ok', true,
     'day', wd,
@@ -252,7 +263,8 @@ begin
       'cfg', cfg_items,
       'stats', jsonb_build_object('dayWork', cnt_day, 'nightWork', cnt_night, 'risk', cnt_risk, 'defect', cnt_df, 'popup', cnt_pop),
       'day', jsonb_build_object('memo', coalesce(ho_day.memo, ''), 'ackedBy', coalesce(ho_day.acked_by, ''), 'ackedAt', coalesce(to_char(ho_day.acked_at at time zone 'Asia/Seoul', 'HH24:MI'), '')),
-      'night', jsonb_build_object('memo', coalesce(ho_night.memo, ''), 'ackedBy', coalesce(ho_night.acked_by, ''), 'ackedAt', coalesce(to_char(ho_night.acked_at at time zone 'Asia/Seoul', 'HH24:MI'), ''))
+      'night', jsonb_build_object('memo', coalesce(ho_night.memo, ''), 'ackedBy', coalesce(ho_night.acked_by, ''), 'ackedAt', coalesce(to_char(ho_night.acked_at at time zone 'Asia/Seoul', 'HH24:MI'), '')),
+      'history', ho_hist
     ),
     'anomalies', anomalies,
     'monthClose', jsonb_build_object(
@@ -274,13 +286,13 @@ declare
   d date := coalesce(public.ws_date(p_day), public.ws_work_day());
   sh text := case when p_shift = '야간' then '야간' else '주간' end;
 begin
-  if p_cfg is not null and jsonb_typeof(p_cfg) = 'array' then
+  if p_cfg is not null and jsonb_typeof(p_cfg) = 'array' and me.role in ('소장', '부소장', '파트장') then
     insert into public.ws_handover_cfg (id, items, updated_by, updated_at)
     values (1, p_cfg, me.name, now())
     on conflict (id) do update set items = excluded.items, updated_by = excluded.updated_by, updated_at = now();
   end if;
   insert into public.ws_handover_log (work_day, shift, memo, acked_by, acked_at)
-  values (d, sh, left(coalesce(p_memo, ''), 1000), case when p_ack then me.name else '' end, case when p_ack then now() else null end)
+  values (d, sh, left(coalesce(p_memo, ''), 8000), case when p_ack then me.name else '' end, case when p_ack then now() else null end)
   on conflict (work_day, shift) do update
     set memo = excluded.memo,
         acked_by = case when p_ack then me.name else public.ws_handover_log.acked_by end,
