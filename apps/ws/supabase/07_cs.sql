@@ -32,10 +32,43 @@ returns jsonb language sql stable security definer set search_path = public as $
 $$;
 
 create or replace function public.ws_cs_sites_()
-returns jsonb language sql stable security definer set search_path = public as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', cs_id, 'name', name, 'work', coalesce(work, ''), 'co', coalesce(company, '')) order by created_at, cs_id), '[]'::jsonb)
-  from public.cs_sites where active;
-$$;
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  has_dw boolean := to_regclass('public.dw_stores') is not null and to_regclass('public.dw_files') is not null;
+  res jsonb;
+begin
+  if has_dw then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', cs.cs_id,
+      'name', cs.name,
+      'work', coalesce(cs.work, ''),
+      'co', coalesce(cs.company, ''),
+      'dwPdf', coalesce((
+        select f.file_url
+          from public.dw_stores ds
+          join public.dw_files f on f.store_id = ds.id
+         where f.kind = 'pdf'
+           and not f.trash
+           and coalesce(f.file_url, '') <> ''
+           and (
+             lower(regexp_replace(cs.name, '\s+', '', 'g')) = lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g'))
+             or (coalesce(ds.data->>'tenant', '') <> '' and (
+               lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(ds.data->>'tenant', '', 'g')) || '%'
+               or lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g')) like '%' || lower(regexp_replace(cs.name, '\s+', '', 'g')) || '%'
+             ))
+           )
+         order by ds.updated_at desc, f.created_at desc
+         limit 1
+      ), '')
+    ) order by cs.created_at, cs.cs_id), '[]'::jsonb) into res
+      from public.cs_sites cs
+     where cs.active;
+  else
+    select coalesce(jsonb_agg(jsonb_build_object('id', cs_id, 'name', name, 'work', coalesce(work, ''), 'co', coalesce(company, ''), 'dwPdf', '') order by created_at, cs_id), '[]'::jsonb) into res
+      from public.cs_sites where active;
+  end if;
+  return res;
+end $$;
 
 -- 점검 한 줄 (Code.gs csCheckOut_ — 항목은 안 보냄)
 create or replace function public.ws_cs_check_out(r public.cs_checks)

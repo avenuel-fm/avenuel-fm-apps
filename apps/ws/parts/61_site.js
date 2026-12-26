@@ -45,7 +45,6 @@ function renderCs() {
   return topbar('점검 ›', '공사장 점검') + '<div class="wrap list">' +
     '<div class="card cshd"><div style="display:flex;align-items:center;gap:var(--sp-2)"><div style="flex:1;min-width:0"><b>' + csDay(r.day) + ' 공사장 점검</b><small>현장 ' + sites.length + '곳 · 하루 2번 (오후점검 · 퇴실점검)</small></div>' +
     (bad ? '<span class="cschip bad">미흡 ' + bad + '건</span>' : '') + '</div><div class="csrsum">' + sum + '</div></div>' +
-    '<div class="cssec">오늘 점검할 현장<label class="cssrch"><input id="csQ" type="search" enterkeyhint="search" placeholder="현장명·업체·날짜 검색" aria-label="현장명·업체·날짜 검색" value="' + h(S.csQ || '') + '" oninput="csSearch(this.value)"></label></div>' +
     '<div id="csRes" class="list">' + csResHtml() + '</div></div>';
 }
 function csSitesToday() {
@@ -103,11 +102,20 @@ function csMon(m) { S.csMon = m; S.csOpen = {}; csRedraw(); }
 function csRowHtml(s, g, date, no) {
   const pdf = g && csDayPdf(g.list), sub = no ? [s.work, s.co].filter(Boolean).join(' · ') : '';
   const round = no ? '' : ',' + Math.min.apply(null, g.list.map(c => c.round));   // 지난 점검은 첫 회차부터 (위 칸으로 다른 회차)
+  const dwPdfBtn = (no && s.live)
+    ? (s.dwPdf ? pdfBtn('sm', '도면협의서 보기', s.dwPdf, { name: s.name + '_도면협의서.pdf', sub: '공사장 점검 ›' })
+      : '<button type="button" class="btn sm" onclick="csNoDwPdf()">도면협의서 보기</button>')
+    : '';
   return '<div class="csrow"><button class="csgo" onclick="csOpen(\'' + date + '\',\'' + h(s.id) + '\'' + round + ')">' + (no ? '<span class="csno">' + no + '</span>' : '') +
     '<span class="fname"><b>' + h(s.name) + '</b>' + (sub ? '<small>' + h(sub) + '</small>' : '') +
     '<span class="csrd">' + csRds(g && g.r[3]).map(n => csRdChip(g && g.r[n], n)).join('') + '</span></span></button>' +
+    dwPdfBtn +
     (pdf ? pdfBtn('sm', 'PDF', pdf.url, { name: date + '_공사장점검-' + s.name + '.pdf', sub: '공사장 점검 ›' }) : '') +
     (no && s.live ? '<button class="btn sm ehmore" onclick="csSiteMenu(\'' + h(s.id) + '\')" aria-label="' + h(s.name) + ' 고치기·공사 완료">⋯</button>' : '') + '</div>';
+}
+function csNoDwPdf() {
+  dialog('<h3 class="ehdh">안내</h3><p class="ehdp">해당 현장의 도면협의서 PDF가 아직 생성되지 않았습니다.<br>도면협의앱에서 협의서 PDF를 먼저 생성한 뒤 다시 확인해 주세요.</p>' +
+    '<div class="ehda"><button type="button" class="btn big pri" style="flex:1" onclick="closeDialog()">확인</button></div>');
 }
 function csSiteOpen(id) {
   const s = (id && S.cs.sites.find(x => x.id === id)) || { name: '', work: '', co: '' };

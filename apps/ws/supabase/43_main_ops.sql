@@ -56,6 +56,7 @@ declare
   m_water int := 0; m_elec int := 0; m_ahu int := 0; m_eh int := 0;
   top5 jsonb := '[]'::jsonb;
   cal jsonb := '[]'::jsonb;
+  dw_sched jsonb := '[]'::jsonb;
 begin
   select count(*)::int into cs_cnt from public.cs_sites where active = true;
 
@@ -186,6 +187,33 @@ begin
        where work_date between ym_start and ym_end
     ) c;
 
+  -- 도면협의앱 매장별 일정 (공사기간 · 검토일 · 소방 점검 예정일)
+  if to_regclass('public.dw_stores') is not null then
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'id', s.id,
+      'name', btrim(coalesce(s.data->>'location', '') || ' ' || coalesce(s.data->>'tenant', '')),
+      'tenant', coalesce(s.data->>'tenant', ''),
+      'location', coalesce(s.data->>'location', ''),
+      'co', coalesce(s.data->>'contractor', ''),
+      'start', coalesce(s.data->>'periodStart', ''),
+      'end', coalesce(s.data->>'periodEnd', ''),
+      'review', coalesce(s.data->>'lastReviewDate', ''),
+      'fire', coalesce(s.data->>'fireCheckDate', '')
+    ) order by coalesce(s.data->>'periodStart', s.data->>'lastReviewDate', s.data->>'fireCheckDate', ''), s.seq), '[]'::jsonb) into dw_sched
+      from public.dw_stores s
+     where coalesce(s.data->>'tenant', '') <> ''
+       and (
+         (coalesce(s.data->>'periodStart', '') ~ '^\d{4}-\d{2}-\d{2}$'
+          and coalesce(s.data->>'periodEnd', s.data->>'periodStart', '') ~ '^\d{4}-\d{2}-\d{2}$'
+          and (s.data->>'periodStart')::date <= ym_end
+          and coalesce(nullif(s.data->>'periodEnd', ''), s.data->>'periodStart')::date >= ym_start)
+         or (coalesce(s.data->>'lastReviewDate', '') ~ '^\d{4}-\d{2}-\d{2}$'
+             and (s.data->>'lastReviewDate')::date between ym_start and ym_end)
+         or (coalesce(s.data->>'fireCheckDate', '') ~ '^\d{4}-\d{2}-\d{2}$'
+             and (s.data->>'fireCheckDate')::date between ym_start and ym_end)
+       );
+  end if;
+
   return jsonb_build_object(
     'ok', true,
     'day', wd,
@@ -205,7 +233,8 @@ begin
       'water', m_water, 'elec', m_elec, 'ahu', m_ahu, 'eh', m_eh
     ),
     'repeatTop5', top5,
-    'calendar', cal
+    'calendar', cal,
+    'dwSchedules', dw_sched
   );
 end $$;
 

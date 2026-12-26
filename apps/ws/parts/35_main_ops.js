@@ -165,43 +165,94 @@ function renderMainOps() {
     '<button type="button" class="opbtn' + (opsActive === 'repeat' ? ' on' : '') + '" onclick="opsToggle(\'repeat\')"><span><b>반복고장</b><small>90일 TOP 5</small></span><span class="optag">조회</span></button>' +
     '</div>';
 
-  // 8번 외주·협력업체 캘린더 & 당일 현황판
+  // 8번 외부업체 작업 현황 캘린더 & 금일 작업 예정 현황
   const ym = (o && o.ym) || rwToday().slice(0, 7);
   const [yy, mm] = ym.split('-').map(Number);
   const firstDow = new Date(Date.UTC(yy, mm - 1, 1)).getUTCDay();
   const lastDay = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
   const calList = (o && o.calendar) || [];
+  const dwList = (o && o.dwSchedules) || [];
   const byDay = {};
   calList.forEach(ev => { (byDay[ev.day] = byDay[ev.day] || []).push(ev); });
   const todayStr = rwToday();
   const selD = opsCalSel || (o && o.day) || todayStr;
   const selEvs = byDay[selD] || [];
-  const cells = [];
-  for (let i = 0; i < firstDow; i++) cells.push('<div class="op-cald empty"></div>');
-  for (let d = 1; d <= lastDay; d++) {
-    const ds = ym + '-' + String(d).padStart(2, '0'), evs = byDay[ds] || [];
-    const dow = (firstDow + d - 1) % 7;
-    const isToday = ds === todayStr;
-    const hasDanger = evs.some(x => x.type === '위험');
-    const cls = 'op-cald' + (dow === 0 ? ' sun' : '') + (isToday ? ' today' : '') + (ds === selD ? ' on' : '');
-    cells.push('<button type="button" class="' + cls + '" onclick="opsCalSelect(\'' + ds + '\')">' +
-      '<span class="op-caltop"><b>' + d + '</b>' + (isToday ? '<span class="op-today">오늘</span>' : '') + '</span>' +
-      (evs.length ? '<span class="op-cnt' + (hasDanger ? ' hot' : '') + '">' + evs.length + '건</span>' : '<span></span>') + '</button>');
+
+  const slots = [];
+  for (let i = 0; i < firstDow; i++) slots.push(null);
+  for (let d = 1; d <= lastDay; d++) slots.push(d);
+  while (slots.length % 7 !== 0) slots.push(null);
+
+  const weekRows = [];
+  for (let i = 0; i < slots.length; i += 7) {
+    const wk = slots.slice(i, i + 7);
+    const daysHtml = wk.map((d, idx) => {
+      if (!d) return '<div class="op-cald empty"></div>';
+      const ds = ym + '-' + String(d).padStart(2, '0'), evs = byDay[ds] || [];
+      const isToday = ds === todayStr, hasDanger = evs.some(x => x.type === '위험');
+      const revs = dwList.filter(s => s.review === ds);
+      const fires = dwList.filter(s => s.fire === ds);
+      const badges = [
+        evs.length ? '<span class="op-cnt' + (hasDanger ? ' hot' : '') + '">' + evs.length + '건</span>' : '',
+        ...revs.map(s => '<span class="op-dwchip rev" title="도면협의 검토일">검토·' + h(s.tenant || s.name) + '</span>'),
+        ...fires.map(s => '<span class="op-dwchip fire" title="소방 점검 예정일">소방·' + h(s.tenant || s.name) + '</span>')
+      ].filter(Boolean).join('');
+      const cls = 'op-cald' + (idx === 0 ? ' sun' : '') + (isToday ? ' today' : '') + (ds === selD ? ' on' : '');
+      return '<button type="button" class="' + cls + '" onclick="opsCalSelect(\'' + ds + '\')">' +
+        '<span class="op-caltop"><b>' + d + '</b>' + (isToday ? '<span class="op-today">오늘</span>' : '') + '</span>' +
+        '<span class="op-cbadges">' + badges + '</span></button>';
+    }).join('');
+
+    const valid = wk.filter(Boolean);
+    const wMinStr = ym + '-' + String(valid[0]).padStart(2, '0');
+    const wMaxStr = ym + '-' + String(valid[valid.length - 1]).padStart(2, '0');
+    const spans = dwList.filter(s => s.start && (s.end || s.start) >= wMinStr && s.start <= wMaxStr);
+    const lanesHtml = spans.length ? '<div class="op-lanes">' + spans.map(s => {
+      const sStart = s.start < wMinStr ? wMinStr : s.start;
+      const sEndRaw = s.end || s.start;
+      const sEnd = sEndRaw > wMaxStr ? wMaxStr : sEndRaw;
+      const d1 = Number(sStart.slice(8, 10)), d2 = Number(sEnd.slice(8, 10));
+      const c1 = wk.indexOf(d1) + 1, c2 = wk.indexOf(d2) + 1;
+      if (c1 < 1 || c2 < c1) return '';
+      const contL = s.start < wMinStr, contR = sEndRaw > wMaxStr;
+      return '<div class="op-lane"><button type="button" class="op-span" onclick="openCs()" style="grid-column:' + c1 + ' / span ' + (c2 - c1 + 1) + '" title="' + h(s.name) + ' 공사기간 (' + h(s.start) + '~' + h(sEndRaw) + ')">' +
+        '<span class="op-sline' + (contL ? ' cont-l' : '') + (contR ? ' cont-r' : '') + '"></span>' +
+        (contL ? '' : '<span class="op-scap-l"></span>') +
+        (contR ? '' : '<span class="op-scap-r"></span>') +
+        '<span class="op-sbox">' + h(s.name) + '</span></button></div>';
+    }).join('') + '</div>' : '';
+
+    weekRows.push('<div class="op-calw"><div class="op-caldays">' + daysHtml + '</div>' + lanesHtml + '</div>');
   }
-  const tail = (7 - ((firstDow + lastDay) % 7)) % 7;
-  for (let i = 0; i < tail; i++) cells.push('<div class="op-cald empty"></div>');
+
+  const selRevs = dwList.filter(s => s.review === selD);
+  const selFires = dwList.filter(s => s.fire === selD);
+  const selWorks = dwList.filter(s => s.start && selD >= s.start && selD <= (s.end || s.start));
+  const dwBoard = [
+    ...selRevs.map(s => '<div class="strow"><span class="fname"><b>' + h(s.name) + '</b><small>도면협의 검토일' + (s.co ? ' · ' + h(s.co) : '') + '</small></span><span class="op-dwchip rev">검토일</span></div>'),
+    ...selFires.map(s => '<div class="strow"><span class="fname"><b>' + h(s.name) + '</b><small>소방 점검 예정일' + (s.co ? ' · ' + h(s.co) : '') + '</small></span><span class="op-dwchip fire">소방예정</span></div>'),
+    ...selWorks.map(s => '<div class="strow"><span class="fname"><b>' + h(s.name) + '</b><small>공사기간 (' + h(s.start) + '~' + h(s.end || s.start) + ')' + (s.co ? ' · ' + h(s.co) : '') + '</small></span><span class="optag">공사중</span></div>')
+  ].join('');
+  const workBoard = selEvs.map(e => '<div class="strow"><span class="fname"><b>' + h(e.fl) + ' · ' + h(e.co) + '</b><small>' + h(e.desc) + '</small></span><span class="optag' + (e.type === '위험' ? ' hot' : '') + '">' + h(e.type) + '</span></div>').join('');
+  const boardCnt = selEvs.length + selRevs.length + selFires.length;
+
   const calHtml = '<div class="op-calwrap">' +
-    '<div class="card"><div class="card-hd"><span>' + yy + '년 ' + mm + '월 외주·협력업체 작업 캘린더</span>' +
-      '<div class="op-calnav"><button type="button" class="btn sm" onclick="opsCalMove(-1)" title="이전 달">‹</button>' +
+    '<div class="card"><div class="card-hd"><span>외부업체 작업 현황</span>' +
+      '<div class="op-calnav"><span class="op-calym">' + yy + '년 ' + mm + '월</span><button type="button" class="btn sm" onclick="opsCalMove(-1)" title="이전 달">‹</button>' +
       '<button type="button" class="btn sm" onclick="opsCalToday()">오늘</button>' +
       '<button type="button" class="btn sm" onclick="opsCalMove(1)" title="다음 달">›</button></div></div>' +
-      '<div class="op-cal">' + ['일', '월', '화', '수', '목', '금', '토'].map(w => '<div class="op-calh">' + w + '</div>').join('') + cells.join('') + '</div>' +
-      '<div class="op-calleg"><span><span class="op-cnt">15건</span> 일반 작업일 (테두리)</span>' +
-      '<span><span class="op-cnt hot">18건</span> 위험작업 포함 (채움)</span>' +
-      '<span><span class="op-today">오늘</span> 오늘 날짜</span></div></div>' +
-    '<div class="card"><div class="card-hd"><span>' + h(selD) + ' 층별 외부 작업 현황판</span><span class="optag">' + selEvs.length + '건</span></div>' +
-      (selEvs.length ? selEvs.map(e => '<div class="strow"><span class="fname"><b>' + h(e.fl) + ' · ' + h(e.co) + '</b><small>' + h(e.desc) + '</small></span><span class="optag' + (e.type === '위험' ? ' hot' : '') + '">' + h(e.type) + '</span></div>').join('')
-      : '<div class="strow"><span class="fname"><small>해당 날짜에 등록된 외부 작업이 없습니다.</small></span></div>') +
+      '<div class="op-caldow">' + ['일', '월', '화', '수', '목', '금', '토'].map(w => '<div class="op-calh">' + w + '</div>').join('') + '</div>' +
+      weekRows.join('') +
+      '<div class="op-calleg"><span><span class="op-cnt">15건</span> 일반</span>' +
+      '<span><span class="op-cnt hot">18건</span> 위험포함</span>' +
+      '<span><span class="op-today">오늘</span> 오늘</span>' +
+      '<span><span class="op-legspan"><span class="op-sbox">현장명</span></span> 공사기간</span>' +
+      '<span><span class="op-dwchip rev">검토·매장</span> 검토일</span>' +
+      '<span><span class="op-dwchip fire">소방·매장</span> 소방예정</span></div></div>' +
+    '<div class="card"><div class="card-hd"><span>금일 작업 예정 현황</span><span class="optag">' + boardCnt + '건</span></div>' +
+      (dwBoard ? '<div class="op-bsec">도면협의 일정 (' + h(selD) + ')</div>' + dwBoard : '') +
+      (workBoard ? '<div class="op-bsec">외부업체 작업 (' + h(selD) + ')</div>' + workBoard : '') +
+      (!dwBoard && !workBoard ? '<div class="strow"><span class="fname"><small>해당 날짜에 등록된 일정이 없습니다.</small></span></div>' : '') +
     '</div></div>';
 
   return opsBtns + renderOpsPanel() + calHtml;
