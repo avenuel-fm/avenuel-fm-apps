@@ -1,0 +1,247 @@
+-- ============================================================================
+-- 업무지원(WS) 메인 통합 운영 (1·4·6·7·8번)
+--   · 교대 인수인계 (주간/야간 + 항목 편집)
+--   · 이상 징후 자동 교차 감지기 (확인 처리)
+--   · 월말 결산 보고서 (매월 마지막 주 화요일 오픈)
+--   · 최근 90일 반복 고장 TOP 5 & 타임라인
+--   · 외주·협력업체 작업 캘린더 & 당일 층별 현황판
+-- ============================================================================
+
+create table if not exists public.ws_handover_cfg (
+  id         int primary key default 1,
+  items      jsonb not null default '[]'::jsonb,
+  updated_by text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table public.ws_handover_cfg enable row level security;
+revoke all on public.ws_handover_cfg from anon, authenticated;
+
+create table if not exists public.ws_handover_log (
+  work_day date not null,
+  shift    text not null check (shift in ('주간', '야간')),
+  memo     text not null default '',
+  acked_by text not null default '',
+  acked_at timestamptz,
+  primary key (work_day, shift)
+);
+alter table public.ws_handover_log enable row level security;
+revoke all on public.ws_handover_log from anon, authenticated;
+
+create table if not exists public.ws_anomaly_ack (
+  ack_date date not null,
+  item_key text not null,
+  acked_by text not null default '',
+  acked_at timestamptz not null default now(),
+  primary key (ack_date, item_key)
+);
+alter table public.ws_anomaly_ack enable row level security;
+revoke all on public.ws_anomaly_ack from anon, authenticated;
+
+create or replace function public.ws_ops_summary(p_token text, p_ym text default '')
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  me public.staff := public.ws_auth(p_token);
+  wd date := public.ws_work_day();
+  v_ym text := case when coalesce(p_ym, '') ~ '^\d{4}-(0[1-9]|1[0-2])$' then p_ym else to_char(wd, 'YYYY-MM') end;
+  ym_start date := to_date(v_ym || '-01', 'YYYY-MM-DD');
+  ym_end date := (date_trunc('month', ym_start) + interval '1 month - 1 day')::date;
+  last_tue date := ym_end - ((extract(dow from ym_end)::int - 2 + 7) % 7);
+  cs_cnt int := 0;
+  cfg_items jsonb;
+  ho_day record;
+  ho_night record;
+  cnt_day int := 0; cnt_night int := 0; cnt_risk int := 0; cnt_df int := 0; cnt_pop int := 0;
+  anomalies jsonb := '[]'::jsonb;
+  a1 jsonb; a2 jsonb; a3 jsonb; a4 jsonb;
+  m_water int := 0; m_elec int := 0; m_ahu int := 0; m_eh int := 0;
+  top5 jsonb := '[]'::jsonb;
+  cal jsonb := '[]'::jsonb;
+begin
+  select count(*)::int into cs_cnt from public.cs_sites where active = true;
+
+  select items into cfg_items from public.ws_handover_cfg where id = 1;
+  if cfg_items is null or jsonb_typeof(cfg_items) <> 'array' or jsonb_array_length(cfg_items) = 0 then
+    cfg_items := jsonb_build_array(
+      jsonb_build_object('id', 'work', 'name', '주·야간 작업내역', 'on', true),
+      jsonb_build_object('id', 'risk', 'name', '위험작업신청서', 'on', true),
+      jsonb_build_object('id', 'defect', 'name', '미처리 하자 점검', 'on', true),
+      jsonb_build_object('id', 'eh', 'name', 'POPUP 필증 기한', 'on', true),
+      jsonb_build_object('id', 'memo', 'name', '직접 전달 메모', 'on', true)
+    );
+  end if;
+
+  select * into ho_day from public.ws_handover_log where work_day = wd and shift = '주간';
+  select * into ho_night from public.ws_handover_log where work_day = wd and shift = '야간';
+  select count(*)::int into cnt_day from public.dw_day where work_day = wd and not deleted;
+  select count(*)::int into cnt_night from public.dw_night where work_day = wd and not deleted;
+  select count(*)::int into cnt_risk from public.rw_photos where photo_day = wd and not deleted;
+  select count(*)::int into cnt_df from public.dw_defect where not deleted and due_day >= wd and due_day <= wd + 3;
+  select count(*)::int into cnt_pop from public.eh_stores where active = true and floor = 'POPUP' and popup_end is not null and popup_end between wd and wd + 3;
+
+  -- 4번 이상 징후 (당일 확인 완료된 건 제외)
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'key', 'clim:' || r.floor || ':' || r.zone,
+    'cat', '온습도 이상',
+    'txt', r.floor || ' ' || r.zone || ' 불쾌지수 ' || round(r.di::numeric, 1) || ' (불쾌)',
+    'go', 'clim',
+    'err', true
+  )), '[]'::jsonb) into a1
+    from (
+      select distinct on (floor, zone) floor, zone, di
+        from public.climate_record
+       where log_date = wd and di >= 78
+       order by floor, zone, measured_at desc
+    ) r
+   where not exists (select 1 from public.ws_anomaly_ack a where a.ack_date = wd and a.item_key = 'clim:' || r.floor || ':' || r.zone);
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'key', 'mt:' || coalesce(s->>'k', '') || ':' || coalesce(m->>'k', ''),
+    'cat', '계량기 고장',
+    'txt', coalesce(s->>'name', '매장') || ' ' || coalesce(m->>'t', '') || ' 계량기 "고장" 체크됨',
+    'go', 'meter',
+    'err', true
+  )), '[]'::jsonb) into a2
+    from (select stores from public.meter_reads where kind = 'water' order by ym desc limit 1) mr,
+         jsonb_array_elements(mr.stores) s,
+         jsonb_array_elements(s->'meters') m
+   where coalesce((m->>'broken')::boolean, false) = true
+     and not exists (select 1 from public.ws_anomaly_ack a where a.ack_date = wd and a.item_key = 'mt:' || coalesce(s->>'k', '') || ':' || coalesce(m->>'k', ''));
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'key', 'eh:' || es_id,
+    'cat', '기한 임박',
+    'txt', 'POPUP ' || store_name || ' 전열필증 만료 (' || to_char(popup_end, 'YYYY-MM-DD') || ')',
+    'go', 'eh',
+    'err', false
+  )), '[]'::jsonb) into a3
+    from public.eh_stores
+   where active = true and floor = 'POPUP' and popup_end is not null and popup_end <= wd + 3
+     and not exists (select 1 from public.ws_anomaly_ack a where a.ack_date = wd and a.item_key = 'eh:' || es_id);
+
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'key', 'df:' || hj_id,
+    'cat', '하자 기한',
+    'txt', coalesce(items->0->>'n', '매장') || ' 하자 처리기한 임박 (' || to_char(due_day, 'MM-DD') || ')',
+    'go', 'df',
+    'err', false
+  )), '[]'::jsonb) into a4
+    from public.dw_defect
+   where not deleted and due_day between wd and wd + 2
+     and not exists (select 1 from public.ws_anomaly_ack a where a.ack_date = wd and a.item_key = 'df:' || hj_id);
+
+  anomalies := a1 || a2 || a3 || a4;
+
+  -- 6번 월말 결산 (매월 마지막 주 화요일 오픈)
+  select coalesce((select jsonb_array_length(mr2.stores) from public.meter_reads mr2 where mr2.kind = 'water' and mr2.ym = v_ym), 0) into m_water;
+  select coalesce((select jsonb_array_length(mr3.stores) from public.meter_reads mr3 where mr3.kind = 'elec' and mr3.ym = v_ym), 0) into m_elec;
+  select count(*)::int into m_ahu from public.ahu_temp where log_date between ym_start and ym_end;
+  select count(*)::int into m_eh from public.eh_devices where active = true;
+
+  -- 7번 최근 90일 반복 고장 TOP 5
+  select coalesce(jsonb_agg(jsonb_build_object('name', name, 'cnt', cnt, 'logs', logs) order by cnt desc, name), '[]'::jsonb) into top5
+    from (
+      with ev as (
+        select coalesce(nullif(btrim(floor), ''), '공통') as loc,
+               to_char(work_day, 'MM/DD') || ' [주간] ' || left(coalesce(content, ''), 45) as line,
+               work_day
+          from public.dw_day
+         where not deleted and work_day >= wd - 90
+        union all
+        select coalesce(nullif(btrim(company), ''), nullif(btrim(floor), ''), '야간') as loc,
+               to_char(work_day, 'MM/DD') || ' [야간] ' || left(coalesce(content, ''), 45) as line,
+               work_day
+          from public.dw_night
+         where not deleted and work_day >= wd - 90
+        union all
+        select coalesce(nullif(btrim(items->0->>'n'), ''), '매장') as loc,
+               to_char(work_day, 'MM/DD') || ' [하자] ' || left(coalesce(items->0->>'t', ''), 45) as line,
+               work_day
+          from public.dw_defect
+         where not deleted and work_day >= wd - 90
+      )
+      select loc as name, count(*)::int as cnt,
+             (array_to_json(array(select line from ev e2 where e2.loc = ev.loc order by work_day desc limit 5)))::jsonb as logs
+        from ev
+       group by loc
+       order by cnt desc, loc
+       limit 5
+    ) t;
+
+  -- 8번 외주·협력업체 캘린더 (해당 월)
+  select coalesce(jsonb_agg(jsonb_build_object('day', d, 'fl', fl, 'co', co, 'type', tp, 'desc', ds) order by d, tp), '[]'::jsonb) into cal
+    from (
+      select to_char(photo_day, 'YYYY-MM-DD') as d, coalesce(nullif(floor, ''), '전층') as fl,
+             coalesce(nullif(company, ''), '협력업체') as co, '위험' as tp, '위험작업신청서' as ds
+        from public.rw_photos
+       where not deleted and photo_day between ym_start and ym_end
+      union all
+      select to_char(work_day, 'YYYY-MM-DD') as d, coalesce(nullif(floor, ''), '전층') as fl,
+             coalesce(nullif(company, ''), '야간업체') as co, '야간' as tp, left(coalesce(content, ''), 40) as ds
+        from public.dw_night
+       where not deleted and work_day between ym_start and ym_end
+      union all
+      select to_char(work_date, 'YYYY-MM-DD') as d, coalesce(nullif(place, ''), '미정') as fl,
+             coalesce(nullif(dept, ''), '예정') as co, '예정' as tp, left(coalesce(work, ''), 40) as ds
+        from public.next_work
+       where work_date between ym_start and ym_end
+    ) c;
+
+  return jsonb_build_object(
+    'ok', true,
+    'day', wd,
+    'ym', v_ym,
+    'csCount', cs_cnt,
+    'handover', jsonb_build_object(
+      'cfg', cfg_items,
+      'stats', jsonb_build_object('dayWork', cnt_day, 'nightWork', cnt_night, 'risk', cnt_risk, 'defect', cnt_df, 'popup', cnt_pop),
+      'day', jsonb_build_object('memo', coalesce(ho_day.memo, ''), 'ackedBy', coalesce(ho_day.acked_by, ''), 'ackedAt', coalesce(to_char(ho_day.acked_at at time zone 'Asia/Seoul', 'HH24:MI'), '')),
+      'night', jsonb_build_object('memo', coalesce(ho_night.memo, ''), 'ackedBy', coalesce(ho_night.acked_by, ''), 'ackedAt', coalesce(to_char(ho_night.acked_at at time zone 'Asia/Seoul', 'HH24:MI'), ''))
+    ),
+    'anomalies', anomalies,
+    'monthClose', jsonb_build_object(
+      'ym', v_ym,
+      'openDate', to_char(last_tue, 'YYYY-MM-DD'),
+      'isOpen', wd >= last_tue,
+      'water', m_water, 'elec', m_elec, 'ahu', m_ahu, 'eh', m_eh
+    ),
+    'repeatTop5', top5,
+    'calendar', cal
+  );
+end $$;
+
+create or replace function public.ws_handover_save(p_token text, p_day text, p_shift text, p_memo text, p_ack boolean default false, p_cfg jsonb default null)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare
+  me public.staff := public.ws_auth(p_token);
+  d date := coalesce(public.ws_date(p_day), public.ws_work_day());
+  sh text := case when p_shift = '야간' then '야간' else '주간' end;
+begin
+  if p_cfg is not null and jsonb_typeof(p_cfg) = 'array' then
+    insert into public.ws_handover_cfg (id, items, updated_by, updated_at)
+    values (1, p_cfg, me.name, now())
+    on conflict (id) do update set items = excluded.items, updated_by = excluded.updated_by, updated_at = now();
+  end if;
+  insert into public.ws_handover_log (work_day, shift, memo, acked_by, acked_at)
+  values (d, sh, left(coalesce(p_memo, ''), 1000), case when p_ack then me.name else '' end, case when p_ack then now() else null end)
+  on conflict (work_day, shift) do update
+    set memo = excluded.memo,
+        acked_by = case when p_ack then me.name else public.ws_handover_log.acked_by end,
+        acked_at = case when p_ack then now() else public.ws_handover_log.acked_at end;
+  return jsonb_build_object('ok', true);
+end $$;
+
+create or replace function public.ws_anomaly_ack(p_token text, p_key text)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare
+  me public.staff := public.ws_auth(p_token);
+  wd date := public.ws_work_day();
+begin
+  if coalesce(btrim(p_key), '') = '' then return jsonb_build_object('ok', false, 'error', '항목 키가 없습니다'); end if;
+  insert into public.ws_anomaly_ack (ack_date, item_key, acked_by, acked_at)
+  values (wd, left(p_key, 120), me.name, now())
+  on conflict (ack_date, item_key) do update set acked_by = excluded.acked_by, acked_at = now();
+  return jsonb_build_object('ok', true);
+end $$;
+
+revoke all on function public.ws_ops_summary(text, text), public.ws_handover_save(text, text, text, text, boolean, jsonb), public.ws_anomaly_ack(text, text) from public, anon, authenticated;
+grant execute on function public.ws_ops_summary(text, text), public.ws_handover_save(text, text, text, text, boolean, jsonb), public.ws_anomaly_ack(text, text) to authenticated;

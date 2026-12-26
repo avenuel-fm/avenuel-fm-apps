@@ -3,28 +3,29 @@ function renderMain() {
   const u = S.user;
   const today = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' });
   const c = S.fire ? S.fire.counts : null;
-  const soon = (b = '작업중', sm = '준비 중', ico = ICON.soon) => '<button class="tile soon" disabled><span class="ico">' + ico + '</span><b>' + b + '</b><small>' + sm + '</small></button>';
+  const soon = (b = '작업중', sm = '준비 중', ico = ICON.soon) => '<button class="tile soon" disabled><span class="ico">' + ico + '</span><span class="ttx"><b>' + b + '</b><small>' + sm + '</small></span></button>';
   // 노출현황에서 끈 칸: 소장 포함 모든 인원의 메인 화면에서 숨김
-  const t = (key, label, sub, ico) => menuOff(key) ? '' : '<button class="tile" onclick="tile(\'' + key + '\')"><span class="ico">' + ico + '</span><b>' + label + '</b><small>' + sub + '</small></button>';
+  const t = (key, label, sub, ico) => menuOff(key) ? '' : '<button class="tile" onclick="tile(\'' + key + '\')"><span class="ico">' + ico + '</span><span class="ttx"><b>' + label + '</b><small>' + sub + '</small></span></button>';
   const bioCard = (typeof isMobileBioCapable === 'function' && isMobileBioCapable() && S.bioPrompt && u && !bioHasLocal(u.staff_id))
     ? '<div class="card strow" id="bioPromptCard" style="border:1px solid var(--blue)"><span class="fname"><b>이 휴대폰에 지문 로그인 등록</b><small>다음부터 PIN 대신 지문으로 바로 로그인할 수 있습니다.</small></span>' +
       '<button type="button" class="btn sm pri" id="btnBioPromptReg" onclick="bioRegisterNow()">지문 등록</button>' +
       '<button type="button" class="btn sm" id="btnBioPromptLater" onclick="bioDismissPrompt()">나중에</button></div>'
     : '';
+  const csN = S.ops && typeof S.ops.csCount === 'number' ? S.ops.csCount : null;
+  const csBtn = (menuOff('inspect') || menuOff('inspect.cs')) ? '' :
+    '<button type="button" class="cs-quick" onclick="openCs()"><span class="cs-quick-l">' + ICON.hat + '금일 공사장 점검</span><span class="cs-quick-r">' + (csN != null ? '진행 현장 ' + csN + '곳 · ' : '') + '바로가기 ›</span></button>';
   return topbar('잠실점 에비뉴엘 · ' + today, '업무지원') + '<div class="wrap" style="display:flex;flex-direction:column;gap:var(--sp-3)">' +
-    '<div class="banner b-gray">이 버전은 테스트판 입니다.' + (S.ver ? ' <b>v' + h(S.ver) + '</b>' : '') + '</div>' +
+    '<div class="verbar"><span><b>Test ver</b>' + (S.ver ? ' v' + h(S.ver) : '') + '</span><button class="btn sm" id="btnOpenSet" onclick="openSet()">환경설정</button></div>' +
     bioCard +
     '<div class="grid6">' +
     t('docs', '서류작업', 'TBM' + (S.docs ? ' · 오늘 서명 ' + S.docs.signs + '명' : ' · 명일 작업 예정'), ICON.docs) +
-    soon() +
     t('inspect', '점검', c ? '소화기 ' + (c.ok + c.bad) + ' / ' + c.total + '대' : '소화기 점검', ICON.inspect) +
     t('spec', '시방서 검색', '도면협의 지침 찾기', ICON.search) +
-    (menuOff('mat') ? '' : soon('자재현황', '준비중', ICON.box)) +   // 자재현황 자리 (노출현황에서 끄기 가능)
     t('map', '지도', '에비뉴엘 도면', ICON.map) +
     t('cad', 'CAD', '도면 보기 · 올리기', ICON.cad) +   // CAD (WS_CAD.md): 전 직원 열람·업로드. 환경설정에서 끄기 가능 (결정 210)
-    '</div>' + mainTodo() +
-    '<div class="mainfoot"><button class="btn theme-btn" onclick="toggleTheme()">' + themeLabel() + '</button>' +
-    '<button class="btn" id="btnOpenSet" onclick="openSet()">환경설정</button></div>' +
+    (menuOff('mat') ? '' : soon('자재현황', '준비중', ICON.box)) +
+    soon() +
+    '</div>' + csBtn + mainTodo() + (typeof renderMainOps === 'function' ? renderMainOps() : '') +
     '</div>';
 }
 /* ── 지도 (결정 130): 도면 앱(fm/map)을 이 화면 안에 띄움 → 주소창은 업무지원 그대로. 자료는 PIN 로그인 표로만 (supabase/13_map.sql) ── */

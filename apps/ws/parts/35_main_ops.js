@@ -1,0 +1,180 @@
+/* ── 메인 통합 운영 (1·4·6·7·8번): 교대 인수인계 · 이상징후 유무 · 월말 결산 · 반복고장 · 외주 작업 캘린더 ── */
+let opsActive = null;   // 'handover' | 'anomaly' | 'month' | 'repeat' | null
+let opsShift = '주간';
+let opsHoEdit = false;
+let opsCalSel = '';
+
+async function loadOpsSummary(ym) {
+  if (!window.WS_API || !S.token || !S.user) return;
+  try {
+    const r = await run('opsSummary', S.token, ym || '');
+    if (r && r.ok) {
+      S.ops = r;
+      if (!opsCalSel) opsCalSel = r.day || rwToday();
+      if (S.view === 'main') render();
+    }
+  } catch (e) {}
+}
+
+function opsToggle(k) {
+  const o = S.ops;
+  if (k === 'month' && o && o.monthClose && !o.monthClose.isOpen) {
+    return toast('월말 결산은 매월 마지막 주 화요일(' + o.monthClose.openDate + ')에 열립니다');
+  }
+  opsActive = opsActive === k ? null : k;
+  render();
+}
+
+function opsHoShift(sh) { opsShift = sh; render(); }
+function opsHoEditToggle() { opsHoEdit = !opsHoEdit; render(); }
+function opsHoToggleItem(i) {
+  const cfg = S.ops && S.ops.handover && S.ops.handover.cfg;
+  if (!cfg || !cfg[i]) return;
+  cfg[i].on = !cfg[i].on;
+  render();
+}
+function opsHoDel(i) {
+  const cfg = S.ops && S.ops.handover && S.ops.handover.cfg;
+  if (!cfg) return;
+  cfg.splice(i, 1);
+  render();
+}
+function opsHoAdd() {
+  const inp = $('opsHoNew'), nm = inp ? inp.value.trim() : '';
+  if (!nm) return toast('추가할 항목 이름을 입력해 주세요');
+  const cfg = S.ops && S.ops.handover && S.ops.handover.cfg;
+  if (!cfg) return;
+  cfg.push({ id: 'c' + Date.now(), name: nm, on: true });
+  if (inp) inp.value = '';
+  render();
+}
+async function opsHoSave(ack) {
+  const o = S.ops; if (!o || !o.handover || !window.WS_API || !S.token) return;
+  const memo = ($('opsHoMemo') && $('opsHoMemo').value) || '';
+  try {
+    const r = await run('handoverSave', S.token, { day: o.day, shift: opsShift, memo, ack: !!ack, cfg: o.handover.cfg });
+    if (r && r.ok) {
+      toast(ack ? opsShift + ' 인수인계를 확인했습니다' : '인수인계 내용을 저장했습니다');
+      opsHoEdit = false;
+      await loadOpsSummary(o.ym);
+    }
+  } catch (e) { toast('저장 실패: ' + (e && e.message ? e.message : e)); }
+}
+
+async function opsAckAnomaly(key) {
+  if (!window.WS_API || !S.token) return;
+  try {
+    const r = await run('anomalyAck', S.token, key);
+    if (r && r.ok && S.ops && Array.isArray(S.ops.anomalies)) {
+      S.ops.anomalies = S.ops.anomalies.filter(x => x.key !== key);
+      toast('확인 처리했습니다');
+      render();
+    }
+  } catch (e) { toast('확인 처리 실패'); }
+}
+
+function opsGo(go) {
+  if (go === 'clim') openClim();
+  else if (go === 'meter') openMeter();
+  else if (go === 'eh') openEh();
+  else if (go === 'df') openDf();
+  else if (go === 'ahu') openAhu();
+  else if (go === 'fire') window.go('fire');
+}
+
+function opsCalSelect(d) { opsCalSel = d; render(); }
+
+function renderOpsPanel() {
+  const o = S.ops;
+  if (!o || !opsActive) return '';
+  if (opsActive === 'handover') {
+    const ho = o.handover || {}, cfg = ho.cfg || [], st = ho.stats || {};
+    const cur = opsShift === '야간' ? (ho.night || {}) : (ho.day || {});
+    const autoText = {
+      work: opsShift === '주간' ? '금일 주간작업 ' + (st.dayWork || 0) + '건 등록' : '금일 야간작업 ' + (st.nightWork || 0) + '건 등록',
+      risk: '금일 위험작업신청서 ' + (st.risk || 0) + '건',
+      defect: '3일 이내 처리기한 임박 하자 ' + (st.defect || 0) + '건',
+      eh: '3일 이내 만료 예정 POPUP 필증 ' + (st.popup || 0) + '곳',
+      memo: cur.memo || '등록된 전달 메모 없음'
+    };
+    const editBox = opsHoEdit
+      ? '<div class="card" style="margin-bottom:var(--sp-2)"><div class="card-hd"><span>브리핑 항목 편집 (추가 · 삭제 · 표시)</span></div>' +
+        cfg.map((x, i) => '<div class="strow"><span class="fname"><b>' + h(x.name) + '</b></span><button type="button" class="btn sm ' + (x.on ? 'pri' : '') + '" onclick="opsHoToggleItem(' + i + ')">' + (x.on ? '포함' : '제외') + '</button><button type="button" class="btn sm warn" onclick="opsHoDel(' + i + ')">삭제</button></div>').join('') +
+        '<div class="strow"><input class="inp" id="opsHoNew" placeholder="새 브리핑 항목 이름" maxlength="30"><button type="button" class="btn sm pri" onclick="opsHoAdd()">+ 추가</button></div></div>'
+      : '';
+    return '<div class="card"><div class="card-hd"><span>교대 인수인계 (' + h(o.day) + ')</span><div style="display:flex;gap:6px;align-items:center">' +
+      '<div class="seg"><button type="button" class="' + (opsShift === '주간' ? 'on' : '') + '" onclick="opsHoShift(\'주간\')">주간</button><button type="button" class="' + (opsShift === '야간' ? 'on' : '') + '" onclick="opsHoShift(\'야간\')">야간</button></div>' +
+      '<button type="button" class="btn sm" onclick="opsHoEditToggle()">' + (opsHoEdit ? '편집 닫기' : '항목 편집') + '</button></div></div>' +
+      '<div style="padding:var(--sp-2) var(--sp-3)">' + editBox +
+      cfg.filter(x => x.on).map(x => '<div class="strow"><span class="fname"><b>' + h(x.name) + '</b><small>' + h(autoText[x.id] || '직접 추가 항목') + '</small></span></div>').join('') +
+      '<div style="margin-top:var(--sp-2);display:flex;gap:6px;flex-wrap:wrap"><input class="inp" id="opsHoMemo" style="flex:1;min-width:180px" placeholder="' + opsShift + ' 전달 메모 입력" value="' + h(cur.memo || '') + '">' +
+      '<button type="button" class="btn sm" onclick="opsHoSave(false)">메모 저장</button>' +
+      '<button type="button" class="btn sm pri" onclick="opsHoSave(true)">' + (cur.ackedBy ? h(cur.ackedBy) + ' 확인(' + h(cur.ackedAt) + ')' : opsShift + ' 인수인계 확인') + '</button></div></div></div>';
+  }
+  if (opsActive === 'anomaly') {
+    const list = o.anomalies || [];
+    return '<div class="card"><div class="card-hd"><span>오늘 확인이 필요한 이상 징후 (' + list.length + '건)</span></div>' +
+      (list.length ? list.map(a => '<div class="strow"><span class="fname"><b><span class="optag' + (a.err ? ' err' : '') + '">' + h(a.cat) + '</span> ' + h(a.txt) + '</b></span>' +
+        '<button type="button" class="btn sm" onclick="opsGo(\'' + a.go + '\')">보기 ›</button>' +
+        '<button type="button" class="btn sm pri" onclick="opsAckAnomaly(\'' + h(a.key) + '\')">확인함</button></div>').join('')
+      : '<div class="strow"><span class="fname"><small>현재 확인이 필요한 이상 징후가 없습니다.</small></span></div>') + '</div>';
+  }
+  if (opsActive === 'month') {
+    const mc = o.monthClose || {};
+    return '<div class="card"><div class="card-hd"><span>' + h(mc.ym || '') + ' 월말 결산 보고서</span><span class="optag">매월 마지막 주 화요일 오픈</span></div>' +
+      '<div class="strow"><span class="fname"><b>수도계량기 검침표 (PDF)</b><small>저장 매장 ' + (mc.water || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'water\')">열기 ›</button></div>' +
+      '<div class="strow"><span class="fname"><b>전기계량기 검침 (엑셀)</b><small>저장 매장 ' + (mc.elec || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'elec\')">열기 ›</button></div>' +
+      '<div class="strow"><span class="fname"><b>AHU·온습도·공조기 리포트</b><small>이번 달 AHU 기록 ' + (mc.ahu || 0) + '일</small></span><button type="button" class="btn sm" onclick="openRep(\'hvac\')">열기 ›</button></div>' +
+      '<div class="strow"><span class="fname"><b>전열기기 관리대장 (엑셀)</b><small>등록 기기 ' + (mc.eh || 0) + '대</small></span><button type="button" class="btn sm" onclick="openEh()">열기 ›</button></div></div>';
+  }
+  if (opsActive === 'repeat') {
+    const top = o.repeatTop5 || [];
+    return '<div class="card"><div class="card-hd"><span>최근 90일 반복 고장·작업 TOP 5</span></div>' +
+      (top.length ? top.map((x, i) => '<div class="strow" style="align-items:flex-start"><span class="fname"><b>' + (i + 1) + '. ' + h(x.name) + ' (' + x.cnt + '건)</b><small>' + (x.logs || []).map(h).join('<br>') + '</small></span></div>').join('')
+      : '<div class="strow"><span class="fname"><small>최근 90일 기록이 없습니다.</small></span></div>') + '</div>';
+  }
+  return '';
+}
+
+function renderMainOps() {
+  if (!window.WS_API) return '';
+  const o = S.ops;
+  const anoN = o && Array.isArray(o.anomalies) ? o.anomalies.length : 0;
+  const mc = (o && o.monthClose) || {};
+  const mcLocked = o ? !mc.isOpen : true;
+  const mcBadge = mcLocked ? '<span class="optag lock">' + h((mc.openDate || '마지막주 화').slice(5)) + '</span>' : '<span class="optag">오픈됨</span>';
+
+  const opsBtns = '<div class="ops4">' +
+    '<button type="button" class="opbtn' + (opsActive === 'handover' ? ' on' : '') + '" onclick="opsToggle(\'handover\')"><span><b>교대 인수인계</b><small>주·야간 브리핑</small></span><span class="optag">오늘</span></button>' +
+    '<button type="button" class="opbtn' + (opsActive === 'anomaly' ? ' on' : '') + '" onclick="opsToggle(\'anomaly\')"><span><b>이상징후 유무</b><small>교차 감지 알림</small></span><span class="optag' + (anoN ? ' err' : '') + '">' + anoN + '건</span></button>' +
+    '<button type="button" class="opbtn' + (opsActive === 'month' ? ' on' : '') + (mcLocked ? ' locked' : '') + '" onclick="opsToggle(\'month\')"><span><b>월말 결산</b><small>마지막 주 화요일</small></span>' + mcBadge + '</button>' +
+    '<button type="button" class="opbtn' + (opsActive === 'repeat' ? ' on' : '') + '" onclick="opsToggle(\'repeat\')"><span><b>반복고장</b><small>90일 TOP 5</small></span><span class="optag">조회</span></button>' +
+    '</div>';
+
+  // 8번 외주·협력업체 캘린더 & 당일 현황판
+  const ym = (o && o.ym) || rwToday().slice(0, 7);
+  const [yy, mm] = ym.split('-').map(Number);
+  const firstDow = new Date(Date.UTC(yy, mm - 1, 1)).getUTCDay();
+  const lastDay = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+  const calList = (o && o.calendar) || [];
+  const byDay = {};
+  calList.forEach(ev => { (byDay[ev.day] = byDay[ev.day] || []).push(ev); });
+  const selD = opsCalSel || (o && o.day) || rwToday();
+  const selEvs = byDay[selD] || [];
+  const cells = [];
+  for (let i = 0; i < firstDow; i++) cells.push('<div class="op-cald" style="background:var(--tint);cursor:default"></div>');
+  for (let d = 1; d <= lastDay; d++) {
+    const ds = ym + '-' + String(d).padStart(2, '0'), evs = byDay[ds] || [];
+    cells.push('<button type="button" class="op-cald' + (ds === selD ? ' on' : '') + '" onclick="opsCalSelect(\'' + ds + '\')"><b>' + d + '</b>' +
+      (evs.length ? '<small class="' + (evs.some(x => x.type === '위험') ? 'hot' : '') + '">' + evs.length + '건</small>' : '') + '</button>');
+  }
+  const calHtml = '<div class="op-calwrap">' +
+    '<div class="card"><div class="card-hd"><span>' + yy + '년 ' + mm + '월 외주·협력업체 작업 캘린더</span></div>' +
+      '<div class="op-cal">' + ['일', '월', '화', '수', '목', '금', '토'].map(w => '<div class="op-calh">' + w + '</div>').join('') + cells.join('') + '</div></div>' +
+    '<div class="card"><div class="card-hd"><span>' + h(selD) + ' 층별 외부 작업 현황판</span><span class="optag">' + selEvs.length + '건</span></div>' +
+      (selEvs.length ? selEvs.map(e => '<div class="strow"><span class="fname"><b>' + h(e.fl) + ' · ' + h(e.co) + '</b><small>' + h(e.desc) + '</small></span><span class="optag' + (e.type === '위험' ? ' err' : '') + '">' + h(e.type) + '</span></div>').join('')
+      : '<div class="strow"><span class="fname"><small>해당 날짜에 등록된 외부 작업이 없습니다.</small></span></div>') +
+    '</div></div>';
+
+  return opsBtns + renderOpsPanel() + calHtml;
+}
