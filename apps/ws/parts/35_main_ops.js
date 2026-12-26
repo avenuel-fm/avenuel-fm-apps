@@ -215,7 +215,7 @@ function renderMainOps() {
       const c1 = wk.indexOf(d1) + 1, c2 = wk.indexOf(d2) + 1;
       if (c1 < 1 || c2 < c1) return '';
       const contL = s.start < wMinStr, contR = sEndRaw > wMaxStr;
-      return '<div class="op-lane"><button type="button" class="op-span" onclick="openCs()" style="grid-column:' + c1 + ' / span ' + (c2 - c1 + 1) + '" title="' + h(s.name) + ' 공사기간 (' + h(s.start) + '~' + h(sEndRaw) + ')">' +
+      return '<div class="op-lane"><button type="button" class="op-span' + (s.done ? ' done' : '') + '" onclick="openCs()" style="grid-column:' + c1 + ' / span ' + (c2 - c1 + 1) + '" title="' + h(s.name) + ' 공사기간 (' + h(s.start) + '~' + h(sEndRaw) + ')' + (s.done ? ' · 공사완료' : '') + '">' +
         '<span class="op-sline' + (contL ? ' cont-l' : '') + (contR ? ' cont-r' : '') + '"></span>' +
         (contL ? '' : '<span class="op-scap-l"></span>') +
         (contR ? '' : '<span class="op-scap-r"></span>') +
@@ -237,7 +237,7 @@ function renderMainOps() {
   const boardCnt = selEvs.length + selRevs.length + selFires.length;
 
   const calHtml = '<div class="op-calwrap">' +
-    '<div class="card"><div class="card-hd"><span>' + yy + '년 ' + mm + '월</span>' +
+    '<div class="card"><div class="card-hd op-calhead"><span>' + yy + '년 ' + mm + '월</span>' +
       '<div class="op-calnav"><button type="button" class="btn sm" onclick="opsCalMove(-1)" title="이전 달">‹</button>' +
       '<button type="button" class="btn sm" onclick="opsCalToday()">오늘</button>' +
       '<button type="button" class="btn sm" onclick="opsCalMove(1)" title="다음 달">›</button></div></div>' +
@@ -247,6 +247,7 @@ function renderMainOps() {
       '<span><span class="op-cnt hot">18건</span> 위험포함</span>' +
       '<span><span class="op-today">오늘</span> 오늘</span>' +
       '<span><span class="op-legspan"><span class="op-sbox">현장명</span></span> 공사기간</span>' +
+      '<span><span class="op-legspan done"><span class="op-sbox">완료</span></span> 공사완료</span>' +
       '<span><span class="op-dwchip rev">검토·매장</span> 검토일</span>' +
       '<span><span class="op-dwchip fire">소방·매장</span> 소방예정</span></div></div>' +
     '<div class="card"><div class="card-hd"><span class="op-board-hd">금일 작업 예정 현황</span><span class="optag">' + boardCnt + '건</span></div>' +

@@ -7,6 +7,8 @@
 --   · 외주·협력업체 작업 캘린더 & 당일 층별 현황판
 -- ============================================================================
 
+alter table public.cs_sites add column if not exists dw_store_id text not null default '';
+
 create table if not exists public.ws_handover_cfg (
   id         int primary key default 1,
   items      jsonb not null default '[]'::jsonb,
@@ -198,7 +200,31 @@ begin
       'start', coalesce(s.data->>'periodStart', ''),
       'end', coalesce(s.data->>'periodEnd', ''),
       'review', coalesce(s.data->>'lastReviewDate', ''),
-      'fire', coalesce(s.data->>'fireCheckDate', '')
+      'fire', coalesce(s.data->>'fireCheckDate', ''),
+      'done', (
+        exists (
+          select 1 from public.cs_sites cs
+           where not cs.active
+             and (
+               cs.dw_store_id = s.id
+               or (coalesce(cs.dw_store_id, '') = '' and (
+                 lower(regexp_replace(cs.name, '\s+', '', 'g')) = lower(regexp_replace(coalesce(s.data->>'location', '') || coalesce(s.data->>'tenant', ''), '\s+', '', 'g'))
+                 or (coalesce(s.data->>'tenant', '') <> '' and lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(s.data->>'tenant', '', 'g')) || '%')
+               ))
+             )
+        )
+        and not exists (
+          select 1 from public.cs_sites cs
+           where cs.active
+             and (
+               cs.dw_store_id = s.id
+               or (coalesce(cs.dw_store_id, '') = '' and (
+                 lower(regexp_replace(cs.name, '\s+', '', 'g')) = lower(regexp_replace(coalesce(s.data->>'location', '') || coalesce(s.data->>'tenant', ''), '\s+', '', 'g'))
+                 or (coalesce(s.data->>'tenant', '') <> '' and lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(s.data->>'tenant', '', 'g')) || '%')
+               ))
+             )
+        )
+      )
     ) order by coalesce(s.data->>'periodStart', s.data->>'lastReviewDate', s.data->>'fireCheckDate', ''), s.seq), '[]'::jsonb) into dw_sched
       from public.dw_stores s
      where coalesce(s.data->>'tenant', '') <> ''

@@ -31,6 +31,8 @@ returns jsonb language sql stable security definer set search_path = public as $
   select coalesce(jsonb_agg(jsonb_build_object('t', item, 'd', coalesce(descr, ''), 'use', in_check) order by seq), '[]'::jsonb) from public.cs_items where active and item <> '';
 $$;
 
+alter table public.cs_sites add column if not exists dw_store_id text not null default '';
+
 create or replace function public.ws_cs_sites_()
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
@@ -43,6 +45,7 @@ begin
       'name', cs.name,
       'work', coalesce(cs.work, ''),
       'co', coalesce(cs.company, ''),
+      'dwId', coalesce(cs.dw_store_id, ''),
       'dwPdfs', coalesce((
         select jsonb_agg(jsonb_build_object('round', sub.rnd, 'url', sub.file_url, 'name', sub.file_name) order by sub.rnd, sub.created_at desc)
           from (
@@ -57,10 +60,13 @@ begin
                and not f.trash
                and coalesce(f.file_url, '') <> ''
                and (
-                 lower(regexp_replace(cs.name, '\s+', '', 'g')) = lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g'))
-                 or (coalesce(ds.data->>'tenant', '') <> '' and (
-                   lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(ds.data->>'tenant', '', 'g')) || '%'
-                   or lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g')) like '%' || lower(regexp_replace(cs.name, '\s+', '', 'g')) || '%'
+                 (coalesce(cs.dw_store_id, '') <> '' and ds.id = cs.dw_store_id)
+                 or (coalesce(cs.dw_store_id, '') = '' and (
+                   lower(regexp_replace(cs.name, '\s+', '', 'g')) = lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g'))
+                   or (coalesce(ds.data->>'tenant', '') <> '' and (
+                     lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(ds.data->>'tenant', '', 'g')) || '%'
+                     or lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g')) like '%' || lower(regexp_replace(cs.name, '\s+', '', 'g')) || '%'
+                   ))
                  ))
                )
              order by coalesce((regexp_match(f.file_name, '(\d+)차'))[1]::int, 0), ds.updated_at desc, f.created_at desc
@@ -74,10 +80,13 @@ begin
            and not f.trash
            and coalesce(f.file_url, '') <> ''
            and (
-             lower(regexp_replace(cs.name, '\s+', '', 'g')) = lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g'))
-             or (coalesce(ds.data->>'tenant', '') <> '' and (
-               lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(ds.data->>'tenant', '', 'g')) || '%'
-               or lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g')) like '%' || lower(regexp_replace(cs.name, '\s+', '', 'g')) || '%'
+             (coalesce(cs.dw_store_id, '') <> '' and ds.id = cs.dw_store_id)
+             or (coalesce(cs.dw_store_id, '') = '' and (
+               lower(regexp_replace(cs.name, '\s+', '', 'g')) = lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g'))
+               or (coalesce(ds.data->>'tenant', '') <> '' and (
+                 lower(regexp_replace(cs.name, '\s+', '', 'g')) like '%' || lower(regexp_replace(ds.data->>'tenant', '', 'g')) || '%'
+                 or lower(regexp_replace(coalesce(ds.data->>'location', '') || coalesce(ds.data->>'tenant', ''), '\s+', '', 'g')) like '%' || lower(regexp_replace(cs.name, '\s+', '', 'g')) || '%'
+               ))
              ))
            )
          order by ds.updated_at desc, f.created_at desc
@@ -87,9 +96,33 @@ begin
       from public.cs_sites cs
      where cs.active;
   else
-    select coalesce(jsonb_agg(jsonb_build_object('id', cs_id, 'name', name, 'work', coalesce(work, ''), 'co', coalesce(company, ''), 'dwPdfs', '[]'::jsonb, 'dwPdf', '') order by created_at, cs_id), '[]'::jsonb) into res
+    select coalesce(jsonb_agg(jsonb_build_object('id', cs_id, 'name', name, 'work', coalesce(work, ''), 'co', coalesce(company, ''), 'dwId', coalesce(dw_store_id, ''), 'dwPdfs', '[]'::jsonb, 'dwPdf', '') order by created_at, cs_id), '[]'::jsonb) into res
       from public.cs_sites where active;
   end if;
+  return res;
+end $$;
+
+create or replace function public.ws_cs_dw_stores_()
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare
+  has_dw boolean := to_regclass('public.dw_stores') is not null;
+  has_files boolean := to_regclass('public.dw_files') is not null;
+  res jsonb := '[]'::jsonb;
+begin
+  if not has_dw then return res; end if;
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', d.id,
+    'docNo', coalesce(d.data->>'docNo', ''),
+    'tenant', coalesce(d.data->>'tenant', ''),
+    'location', coalesce(d.data->>'location', ''),
+    'name', btrim(coalesce(d.data->>'location', '') || ' ' || coalesce(d.data->>'tenant', '')),
+    'co', coalesce(d.data->>'contractor', ''),
+    'start', coalesce(d.data->>'periodStart', ''),
+    'end', coalesce(d.data->>'periodEnd', ''),
+    'status', coalesce(d.data->>'status', ''),
+    'pdfCnt', case when has_files then (select count(*)::int from public.dw_files f where f.store_id = d.id and f.kind = 'pdf' and not f.trash and coalesce(f.file_url, '') <> '') else 0 end
+  ) order by d.updated_at desc, d.seq desc), '[]'::jsonb) into res
+    from (select * from public.dw_stores where coalesce(data->>'tenant', '') <> '' order by updated_at desc, seq desc limit 100) d;
   return res;
 end $$;
 
@@ -118,7 +151,7 @@ declare
   me public.staff := public.ws_auth(p_token);
   d date := public.ws_work_day();
 begin
-  return jsonb_build_object('ok', true, 'day', d::text, 'admin', public.ws_cs_admin(me), 'items', public.ws_cs_items_(), 'sites', public.ws_cs_sites_(),
+  return jsonb_build_object('ok', true, 'day', d::text, 'admin', public.ws_cs_admin(me), 'items', public.ws_cs_items_(), 'sites', public.ws_cs_sites_(), 'dwStores', public.ws_cs_dw_stores_(),
     'today', coalesce((select jsonb_agg(public.ws_cs_check_out(c) order by c.ck_id) from public.cs_checks c where not c.deleted and c.check_day = d), '[]'::jsonb),
     'past', coalesce((select jsonb_agg(public.ws_cs_check_out(c) order by c.check_day desc, c.ck_id) from public.cs_checks c where not c.deleted and c.check_day < d), '[]'::jsonb));
 end $$;
@@ -132,6 +165,8 @@ declare
   v_work text := public.ws_clean(p_d->>'work', 30);
   v_co text := public.ws_clean(p_d->>'co', 30);
   v_id text := coalesce(p_d->>'id', '');
+  v_has_dw boolean := p_d ? 'dwId';
+  v_dw text := public.ws_clean(p_d->>'dwId', 60);
 begin
   if v_name = '' then return jsonb_build_object('ok', false, 'error', '현장 이름을 넣어 주세요. (예: 5F 리모와)'); end if;
   perform pg_advisory_xact_lock(hashtext('ws_cs_site'));
@@ -142,11 +177,11 @@ begin
     return jsonb_build_object('ok', false, 'error', '「' || v_name || '」 현장이 이미 있습니다.');
   end if;
   if v_id <> '' then
-    update public.cs_sites set name = v_name, work = v_work, company = v_co where cs_id = v_id;
+    update public.cs_sites set name = v_name, work = v_work, company = v_co, dw_store_id = case when v_has_dw then v_dw else dw_store_id end where cs_id = v_id;
     perform public.ws_log(me.name, '공사 현장 고침', v_id, v_name);
   else
     v_id := public.ws_next_id('CS', array(select cs_id from public.cs_sites));
-    insert into public.cs_sites (cs_id, name, work, company, active, created_at, created_by) values (v_id, v_name, v_work, v_co, true, clock_timestamp(), me.name);
+    insert into public.cs_sites (cs_id, name, work, company, dw_store_id, active, created_at, created_by) values (v_id, v_name, v_work, v_co, v_dw, true, clock_timestamp(), me.name);
     perform public.ws_log(me.name, '공사 현장 추가', v_id, v_name);
   end if;
   return jsonb_build_object('ok', true, 'sites', public.ws_cs_sites_());
