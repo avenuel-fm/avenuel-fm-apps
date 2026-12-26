@@ -251,7 +251,7 @@ begin
     'ackedAt', coalesce(to_char(acked_at at time zone 'Asia/Seoul', 'HH24:MI'), '')
   ) order by work_day desc, shift asc), '[]'::jsonb) into ho_hist
     from public.ws_handover_log
-   where work_day >= wd - 30;
+   where work_day >= wd - 365;
 
   return jsonb_build_object(
     'ok', true,
