@@ -24,7 +24,7 @@ async function loadOpsSummary(ym) {
 function opsToggle(k) {
   const o = S.ops;
   if (k === 'month' && o && o.monthClose && !o.monthClose.isOpen) {
-    return toast('월말 결산은 매월 마지막 주 화요일(' + o.monthClose.openDate + ')에 열립니다');
+    return toast('월말 결산은 매월 말일 4일 전(' + o.monthClose.openDate + ')부터 말일 23:59까지 열립니다');
   }
   opsActive = opsActive === k ? null : k;
   render();
@@ -269,11 +269,11 @@ function renderOpsPanel() {
   }
   if (opsActive === 'month') {
     const mc = o.monthClose || {};
-    return '<div class="card"><div class="card-hd"><span>' + h(mc.ym || '') + ' 월말 결산 보고서</span><span class="optag">매월 마지막 주 화요일 오픈</span></div>' +
+    const mcRange = mc.openDate ? (h(mc.openDate.slice(5)) + ' ~ ' + h((mc.closeDate || '').slice(5)) + ' 23:59') : '말일 4일 전 ~ 말일 23:59';
+    return '<div class="card"><div class="card-hd"><span>' + h(mc.ym || '') + ' 월말 결산 보고서</span><span class="optag">' + mcRange + '</span></div>' +
       '<div class="strow"><span class="fname"><b>수도계량기 검침표 (PDF)</b><small>저장 매장 ' + (mc.water || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'water\')">열기 ›</button></div>' +
       '<div class="strow"><span class="fname"><b>전기계량기 검침 (엑셀)</b><small>저장 매장 ' + (mc.elec || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'elec\')">열기 ›</button></div>' +
-      '<div class="strow"><span class="fname"><b>AHU·온습도·공조기 리포트</b><small>이번 달 AHU 기록 ' + (mc.ahu || 0) + '일</small></span><button type="button" class="btn sm" onclick="openRep(\'hvac\')">열기 ›</button></div>' +
-      '<div class="strow"><span class="fname"><b>전열기기 관리대장 (엑셀)</b><small>등록 기기 ' + (mc.eh || 0) + '대</small></span><button type="button" class="btn sm" onclick="openEh()">열기 ›</button></div></div>';
+      '<div class="strow"><span class="fname"><b>AHU·온습도·공조기 리포트</b><small>이번 달 AHU 기록 ' + (mc.ahu || 0) + '일</small></span><button type="button" class="btn sm" onclick="openRep(\'hvac\')">열기 ›</button></div></div>';
   }
   if (opsActive === 'repeat') {
     const top = o.repeatTop5 || [];
@@ -295,7 +295,7 @@ function renderMainOps() {
   const opsBtns = '<div class="ops4">' +
     '<button type="button" class="opbtn' + (opsActive === 'handover' ? ' on' : '') + '" onclick="opsToggle(\'handover\')"><span><b>교대 인수인계</b><small>주·야간 브리핑</small></span><span class="optag">오늘</span></button>' +
     '<button type="button" class="opbtn' + (opsActive === 'anomaly' ? ' on' : '') + '" onclick="opsToggle(\'anomaly\')"><span><b>이상징후 유무</b><small>교차 감지 알림</small></span><span class="optag' + (anoN ? ' err' : '') + '">' + anoN + '건</span></button>' +
-    '<button type="button" class="opbtn' + (opsActive === 'month' ? ' on' : '') + (mcLocked ? ' locked' : '') + '" onclick="opsToggle(\'month\')"><span><b>월말 결산</b><small>마지막 주 화요일</small></span>' + mcBadge + '</button>' +
+    '<button type="button" class="opbtn' + (opsActive === 'month' ? ' on' : '') + (mcLocked ? ' locked' : '') + '" onclick="opsToggle(\'month\')"><span><b>월말 결산</b><small>말일 4일 전~말일</small></span>' + mcBadge + '</button>' +
     '<button type="button" class="opbtn' + (opsActive === 'repeat' ? ' on' : '') + '" onclick="opsToggle(\'repeat\')"><span><b>반복고장</b><small>90일 TOP 5</small></span><span class="optag">조회</span></button>' +
     '</div>';
 

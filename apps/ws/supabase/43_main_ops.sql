@@ -43,15 +43,53 @@ alter table public.ws_anomaly_ack add column if not exists txt text not null def
 alter table public.ws_anomaly_ack enable row level security;
 revoke all on public.ws_anomaly_ack from anon, authenticated;
 
+-- 기존 기록 중 분류·내용이 비어 있는 항목 백필 (mt: / eh: / df: / clim:)
+update public.ws_anomaly_ack a
+   set cat = case
+               when a.cat <> '' then a.cat
+               when a.item_key like 'mt:%' then '계량기 고장'
+               when a.item_key like 'eh:%' then '기한 임박'
+               when a.item_key like 'df:%' then '하자 기한'
+               when a.item_key like 'clim:%' then '온습도 이상'
+               else a.cat
+             end,
+       txt = case
+               when a.txt <> '' then a.txt
+               when a.item_key like 'mt:%' then coalesce(
+                 (select coalesce(s->>'name', '매장') || ' ' || coalesce(m->>'t', '') || ' 계량기 "고장" 체크됨'
+                    from (select stores from public.meter_reads where kind = 'water' order by ym desc limit 1) mr,
+                         jsonb_array_elements(mr.stores) s,
+                         jsonb_array_elements(s->'meters') m
+                   where coalesce(s->>'k', '') = split_part(a.item_key, ':', 2)
+                     and coalesce(m->>'k', '') = split_part(a.item_key, ':', 3)
+                   limit 1),
+                 '계량기 "고장" 체크됨 (' || split_part(a.item_key, ':', 2) || ')')
+               when a.item_key like 'eh:%' then coalesce(
+                 (select 'POPUP ' || store_name || ' 전열필증 만료' || coalesce(' (' || to_char(popup_end, 'YYYY-MM-DD') || ')', '')
+                    from public.eh_stores where es_id = split_part(a.item_key, ':', 2) limit 1),
+                 'POPUP 전열필증 만료 (' || split_part(a.item_key, ':', 2) || ')')
+               when a.item_key like 'df:%' then coalesce(
+                 (select coalesce(items->0->>'n', '매장') || ' 하자 처리기한 임박' || coalesce(' (' || to_char(due_day, 'MM-DD') || ')', '')
+                    from public.dw_defect where hj_id = split_part(a.item_key, ':', 2) limit 1),
+                 '하자 처리기한 임박 (' || split_part(a.item_key, ':', 2) || ')')
+               when a.item_key like 'clim:%' then split_part(a.item_key, ':', 2) || ' ' || split_part(a.item_key, ':', 3) || ' 불쾌지수 이상'
+               else a.txt
+             end
+ where a.cat = '' or a.txt = '';
+
 create or replace function public.ws_ops_summary(p_token text, p_ym text default '')
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
   me public.staff := public.ws_auth(p_token);
   wd date := public.ws_work_day();
+  kst_today date := (now() at time zone 'Asia/Seoul')::date;
+  mc_ym text := to_char(kst_today, 'YYYY-MM');
+  mc_start date := date_trunc('month', kst_today)::date;
+  mc_end date := (date_trunc('month', kst_today) + interval '1 month - 1 day')::date;
+  mc_open date := mc_end - 4;
   v_ym text := case when coalesce(p_ym, '') ~ '^\d{4}-(0[1-9]|1[0-2])$' then p_ym else to_char(wd, 'YYYY-MM') end;
   ym_start date := to_date(v_ym || '-01', 'YYYY-MM-DD');
   ym_end date := (date_trunc('month', ym_start) + interval '1 month - 1 day')::date;
-  last_tue date := ym_end - ((extract(dow from ym_end)::int - 2 + 7) % 7);
   cs_cnt int := 0;
   cs_bad int := 0;
   cfg_items jsonb;
@@ -142,10 +180,10 @@ begin
 
   anomalies := a1 || a2 || a3 || a4;
 
-  -- 6번 월말 결산 (매월 마지막 주 화요일 오픈)
-  select coalesce((select jsonb_array_length(mr2.stores) from public.meter_reads mr2 where mr2.kind = 'water' and mr2.ym = v_ym), 0) into m_water;
-  select coalesce((select jsonb_array_length(mr3.stores) from public.meter_reads mr3 where mr3.kind = 'elec' and mr3.ym = v_ym), 0) into m_elec;
-  select count(*)::int into m_ahu from public.ahu_temp where log_date between ym_start and ym_end;
+  -- 6번 월말 결산 (매월 말일 4일 전 00:00 ~ 말일 23:59 자동 오픈)
+  select coalesce((select jsonb_array_length(mr2.stores) from public.meter_reads mr2 where mr2.kind = 'water' and mr2.ym = mc_ym), 0) into m_water;
+  select coalesce((select jsonb_array_length(mr3.stores) from public.meter_reads mr3 where mr3.kind = 'elec' and mr3.ym = mc_ym), 0) into m_elec;
+  select count(*)::int into m_ahu from public.ahu_temp where log_date between mc_start and mc_end;
   select count(*)::int into m_eh from public.eh_devices where active = true;
 
   -- 7번 최근 90일 반복 고장 TOP 5
@@ -254,15 +292,43 @@ begin
    where work_day >= wd - 365;
 
   select coalesce(jsonb_agg(jsonb_build_object(
-    'day', ack_date::text,
-    'key', item_key,
-    'cat', coalesce(cat, ''),
-    'txt', coalesce(txt, ''),
-    'ackedBy', coalesce(acked_by, ''),
-    'ackedAt', coalesce(to_char(acked_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI'), '')
-  ) order by acked_at desc, ack_date desc), '[]'::jsonb) into ano_hist
-    from public.ws_anomaly_ack
-   where ack_date >= wd - 180;
+    'day', a.ack_date::text,
+    'key', a.item_key,
+    'cat', case
+             when coalesce(a.cat, '') <> '' then a.cat
+             when a.item_key like 'mt:%' then '계량기 고장'
+             when a.item_key like 'eh:%' then '기한 임박'
+             when a.item_key like 'df:%' then '하자 기한'
+             when a.item_key like 'clim:%' then '온습도 이상'
+             else ''
+           end,
+    'txt', case
+             when coalesce(a.txt, '') <> '' then a.txt
+             when a.item_key like 'mt:%' then coalesce(
+               (select coalesce(s->>'name', '매장') || ' ' || coalesce(m->>'t', '') || ' 계량기 "고장" 체크됨'
+                  from (select stores from public.meter_reads where kind = 'water' order by ym desc limit 1) mr,
+                       jsonb_array_elements(mr.stores) s,
+                       jsonb_array_elements(s->'meters') m
+                 where coalesce(s->>'k', '') = split_part(a.item_key, ':', 2)
+                   and coalesce(m->>'k', '') = split_part(a.item_key, ':', 3)
+                 limit 1),
+               '계량기 "고장" 체크됨 (' || split_part(a.item_key, ':', 2) || ')')
+             when a.item_key like 'eh:%' then coalesce(
+               (select 'POPUP ' || store_name || ' 전열필증 만료' || coalesce(' (' || to_char(popup_end, 'YYYY-MM-DD') || ')', '')
+                  from public.eh_stores where es_id = split_part(a.item_key, ':', 2) limit 1),
+               'POPUP 전열필증 만료 (' || split_part(a.item_key, ':', 2) || ')')
+             when a.item_key like 'df:%' then coalesce(
+               (select coalesce(items->0->>'n', '매장') || ' 하자 처리기한 임박' || coalesce(' (' || to_char(due_day, 'MM-DD') || ')', '')
+                  from public.dw_defect where hj_id = split_part(a.item_key, ':', 2) limit 1),
+               '하자 처리기한 임박 (' || split_part(a.item_key, ':', 2) || ')')
+             when a.item_key like 'clim:%' then split_part(a.item_key, ':', 2) || ' ' || split_part(a.item_key, ':', 3) || ' 불쾌지수 이상'
+             else a.item_key
+           end,
+    'ackedBy', coalesce(a.acked_by, ''),
+    'ackedAt', coalesce(to_char(a.acked_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI'), '')
+  ) order by a.acked_at desc, a.ack_date desc), '[]'::jsonb) into ano_hist
+    from public.ws_anomaly_ack a
+   where a.ack_date >= wd - 180;
 
   return jsonb_build_object(
     'ok', true,
@@ -280,9 +346,10 @@ begin
     'anomalies', anomalies,
     'anomalyHistory', ano_hist,
     'monthClose', jsonb_build_object(
-      'ym', v_ym,
-      'openDate', to_char(last_tue, 'YYYY-MM-DD'),
-      'isOpen', wd >= last_tue,
+      'ym', mc_ym,
+      'openDate', to_char(mc_open, 'YYYY-MM-DD'),
+      'closeDate', to_char(mc_end, 'YYYY-MM-DD'),
+      'isOpen', (kst_today >= mc_open and kst_today <= mc_end),
       'water', m_water, 'elec', m_elec, 'ahu', m_ahu, 'eh', m_eh
     ),
     'repeatTop5', top5,
@@ -320,10 +387,44 @@ declare
   me public.staff := public.ws_auth(p_token);
   wd date := public.ws_work_day();
   now_ts timestamptz := now();
+  v_cat text := left(coalesce(p_cat, ''), 60);
+  v_txt text := left(coalesce(p_txt, ''), 300);
 begin
   if coalesce(btrim(p_key), '') = '' then return jsonb_build_object('ok', false, 'error', '항목 키가 없습니다'); end if;
+  if v_cat = '' then
+    v_cat := case
+               when p_key like 'mt:%' then '계량기 고장'
+               when p_key like 'eh:%' then '기한 임박'
+               when p_key like 'df:%' then '하자 기한'
+               when p_key like 'clim:%' then '온습도 이상'
+               else ''
+             end;
+  end if;
+  if v_txt = '' then
+    v_txt := left(case
+               when p_key like 'mt:%' then coalesce(
+                 (select coalesce(s->>'name', '매장') || ' ' || coalesce(m->>'t', '') || ' 계량기 "고장" 체크됨'
+                    from (select stores from public.meter_reads where kind = 'water' order by ym desc limit 1) mr,
+                         jsonb_array_elements(mr.stores) s,
+                         jsonb_array_elements(s->'meters') m
+                   where coalesce(s->>'k', '') = split_part(p_key, ':', 2)
+                     and coalesce(m->>'k', '') = split_part(p_key, ':', 3)
+                   limit 1),
+                 '계량기 "고장" 체크됨')
+               when p_key like 'eh:%' then coalesce(
+                 (select 'POPUP ' || store_name || ' 전열필증 만료' || coalesce(' (' || to_char(popup_end, 'YYYY-MM-DD') || ')', '')
+                    from public.eh_stores where es_id = split_part(p_key, ':', 2) limit 1),
+                 'POPUP 전열필증 만료')
+               when p_key like 'df:%' then coalesce(
+                 (select coalesce(items->0->>'n', '매장') || ' 하자 처리기한 임박' || coalesce(' (' || to_char(due_day, 'MM-DD') || ')', '')
+                    from public.dw_defect where hj_id = split_part(p_key, ':', 2) limit 1),
+                 '하자 처리기한 임박')
+               when p_key like 'clim:%' then split_part(p_key, ':', 2) || ' ' || split_part(p_key, ':', 3) || ' 불쾌지수 이상'
+               else ''
+             end, 300);
+  end if;
   insert into public.ws_anomaly_ack (ack_date, item_key, cat, txt, acked_by, acked_at)
-  values (wd, left(p_key, 120), left(coalesce(p_cat, ''), 60), left(coalesce(p_txt, ''), 300), me.name, now_ts)
+  values (wd, left(p_key, 120), v_cat, v_txt, me.name, now_ts)
   on conflict (ack_date, item_key) do update
     set cat = case when excluded.cat <> '' then excluded.cat else public.ws_anomaly_ack.cat end,
         txt = case when excluded.txt <> '' then excluded.txt else public.ws_anomaly_ack.txt end,
@@ -332,6 +433,8 @@ begin
   return jsonb_build_object(
     'ok', true,
     'day', wd::text,
+    'cat', v_cat,
+    'txt', v_txt,
     'ackedBy', me.name,
     'ackedAt', to_char(now_ts at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')
   );

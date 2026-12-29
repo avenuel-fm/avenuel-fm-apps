@@ -1231,6 +1231,10 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ops1 = await call('ws_ops_summary', [tk, '']);
   ok(!(ops1.anomalies || []).some(x => x.key === 'eh:ES1'), '이상징후: 다음 날에도 확인 완료 항목 재노출 안 됨');
   ok((ops1.anomalyHistory || []).some(x => x.key === 'eh:ES1' && x.ackedBy === '홍길동' && x.txt.includes('팝업매장')), '이상징후 이력: 확인자·내용 조회됨');
+  await q("insert into ws_anomaly_ack (ack_date, item_key, cat, txt, acked_by) values ($1, 'eh:ES1', '', '', '김철수') on conflict (ack_date, item_key) do update set cat = '', txt = ''", [D]);
+  ops1 = await call('ws_ops_summary', [tk, '']);
+  ok((ops1.anomalyHistory || []).some(x => x.key === 'eh:ES1' && x.cat === '기한 임박' && x.txt.includes('팝업매장')), '이상징후 과거 빈 이력도 원본 내용으로 복원됨');
+  ok(ops1.monthClose && ops1.monthClose.openDate && ops1.monthClose.closeDate && ((new Date(ops1.monthClose.closeDate) - new Date(ops1.monthClose.openDate)) / 86400000) === 4, '월말 결산: 말일 4일 전 ~ 말일 일정 계산');
 
   await db.exec(SQL('44_no_device_reg.sql')); await db.exec(SQL('44_no_device_reg.sql'));
   ok((await as('anon', 'select ws_login_names() r'))[0].r.ok === true, '무메일 접속: anon 으로 ws_login_names 호출 가능');
