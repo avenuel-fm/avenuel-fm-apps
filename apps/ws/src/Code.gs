@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.3.5', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.3.6', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -328,12 +328,17 @@ function bossOnly_(token) {
   if (me['역할'] !== '소장') throw new Error('환경설정은 소장만 쓸 수 있습니다.');
   return me;
 }
+function staffAdmin_(token) {
+  const me = auth_(token);
+  if (['소장', '부소장', '관리자'].indexOf(me['역할']) === -1) throw new Error('직원 관리는 소장·부소장·관리자만 쓸 수 있습니다.');
+  return me;
+}
 function staffOut_() {
   return readTable_('직원').rows.filter(function (s) { return s['사용여부'] !== 'N'; }).map(userOut_);
 }
 function toastSec_() { const v = Number(setting_('알림표시초')); return v >= 0.5 && v <= 10 ? v : 2.6; }
 function adminStaff(token) {
-  bossOnly_(token);
+  staffAdmin_(token);
   return { ok: true, staff: staffOut_(), toastSec: toastSec_() };
 }
 const MENU_KEYS_ = ['docs', 'inspect', 'spec', 'map', 'cad', 'mat', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.storecmp'];   // 노출현황 켜기·끄기 — 설정 시트 「메인메뉴끄기」
@@ -354,7 +359,7 @@ function adminSetToast(token, sec) {
   return { ok: true, toastSec: sec };
 }
 function adminStaffSave(token, d) {
-  const me = bossOnly_(token);
+  const me = staffAdmin_(token);
   d = d || {};
   if (!d.staff_id) {
     const r = addStaff_(d.name, d.pin, d.part, d.role, me['이름']);
@@ -380,11 +385,11 @@ function adminStaffSave(token, d) {
   return { ok: true, staff: staffOut_() };
 }
 function adminStaffPin(token, staffId, pin) {
-  const me = bossOnly_(token);
+  const me = staffAdmin_(token);
   return changePin_(String(staffId || ''), pin, me['이름']);
 }
 function adminStaffRemove(token, staffId) {
-  const me = bossOnly_(token);
+  const me = staffAdmin_(token);
   if (staffId === me['staff_id']) return { ok: false, error: '내 계정은 지울 수 없습니다.' };
   const r = removeStaff_(String(staffId || ''), me['이름']);
   return r.ok ? { ok: true, staff: staffOut_() } : r;

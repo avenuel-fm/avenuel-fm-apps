@@ -32,10 +32,14 @@ revoke all on public.ws_handover_log from anon, authenticated;
 create table if not exists public.ws_anomaly_ack (
   ack_date date not null,
   item_key text not null,
+  cat      text not null default '',
+  txt      text not null default '',
   acked_by text not null default '',
   acked_at timestamptz not null default now(),
   primary key (ack_date, item_key)
 );
+alter table public.ws_anomaly_ack add column if not exists cat text not null default '';
+alter table public.ws_anomaly_ack add column if not exists txt text not null default '';
 alter table public.ws_anomaly_ack enable row level security;
 revoke all on public.ws_anomaly_ack from anon, authenticated;
 
@@ -61,6 +65,7 @@ declare
   cal jsonb := '[]'::jsonb;
   dw_sched jsonb := '[]'::jsonb;
   ho_hist jsonb := '[]'::jsonb;
+  ano_hist jsonb := '[]'::jsonb;
 begin
   select count(*)::int into cs_cnt from public.cs_sites where active = true;
   select coalesce(sum(coalesce(n_bad, 0)), 0)::int into cs_bad from public.cs_checks where not deleted and check_day = wd;
@@ -111,7 +116,7 @@ begin
          jsonb_array_elements(mr.stores) s,
          jsonb_array_elements(s->'meters') m
    where coalesce((m->>'broken')::boolean, false) = true
-     and not exists (select 1 from public.ws_anomaly_ack a where a.ack_date = wd and a.item_key = 'mt:' || coalesce(s->>'k', '') || ':' || coalesce(m->>'k', ''));
+     and not exists (select 1 from public.ws_anomaly_ack a where a.item_key = 'mt:' || coalesce(s->>'k', '') || ':' || coalesce(m->>'k', ''));
 
   select coalesce(jsonb_agg(jsonb_build_object(
     'key', 'eh:' || es_id,
@@ -122,7 +127,7 @@ begin
   )), '[]'::jsonb) into a3
     from public.eh_stores
    where active = true and floor = 'POPUP' and popup_end is not null and popup_end <= wd + 3
-     and not exists (select 1 from public.ws_anomaly_ack a where a.ack_date = wd and a.item_key = 'eh:' || es_id);
+     and not exists (select 1 from public.ws_anomaly_ack a where a.item_key = 'eh:' || es_id);
 
   select coalesce(jsonb_agg(jsonb_build_object(
     'key', 'df:' || hj_id,
@@ -133,7 +138,7 @@ begin
   )), '[]'::jsonb) into a4
     from public.dw_defect
    where not deleted and due_day between wd and wd + 2
-     and not exists (select 1 from public.ws_anomaly_ack a where a.ack_date = wd and a.item_key = 'df:' || hj_id);
+     and not exists (select 1 from public.ws_anomaly_ack a where a.item_key = 'df:' || hj_id);
 
   anomalies := a1 || a2 || a3 || a4;
 
@@ -173,14 +178,9 @@ begin
        limit 5
     ) t;
 
-  -- 8번 외주·협력업체 캘린더 (해당 월)
+  -- 8번 외주·협력업체 캘린더 (해당 월, 위험작업신청서 제외)
   select coalesce(jsonb_agg(jsonb_build_object('day', d, 'fl', fl, 'co', co, 'type', tp, 'desc', ds) order by d, tp), '[]'::jsonb) into cal
     from (
-      select to_char(photo_day, 'YYYY-MM-DD') as d, coalesce(nullif(floor, ''), '전층') as fl,
-             coalesce(nullif(company, ''), '협력업체') as co, '위험' as tp, '위험작업신청서' as ds
-        from public.rw_photos
-       where not deleted and photo_day between ym_start and ym_end
-      union all
       select to_char(work_day, 'YYYY-MM-DD') as d, coalesce(nullif(floor, ''), '전층') as fl,
              coalesce(nullif(company, ''), '야간업체') as co, '야간' as tp, left(coalesce(content, ''), 40) as ds
         from public.dw_night
@@ -253,6 +253,17 @@ begin
     from public.ws_handover_log
    where work_day >= wd - 365;
 
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'day', ack_date::text,
+    'key', item_key,
+    'cat', coalesce(cat, ''),
+    'txt', coalesce(txt, ''),
+    'ackedBy', coalesce(acked_by, ''),
+    'ackedAt', coalesce(to_char(acked_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI'), '')
+  ) order by acked_at desc, ack_date desc), '[]'::jsonb) into ano_hist
+    from public.ws_anomaly_ack
+   where ack_date >= wd - 180;
+
   return jsonb_build_object(
     'ok', true,
     'day', wd,
@@ -267,6 +278,7 @@ begin
       'history', ho_hist
     ),
     'anomalies', anomalies,
+    'anomalyHistory', ano_hist,
     'monthClose', jsonb_build_object(
       'ym', v_ym,
       'openDate', to_char(last_tue, 'YYYY-MM-DD'),
@@ -300,18 +312,30 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
-create or replace function public.ws_anomaly_ack(p_token text, p_key text)
+drop function if exists public.ws_anomaly_ack(text, text);
+
+create or replace function public.ws_anomaly_ack(p_token text, p_key text, p_cat text default '', p_txt text default '')
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare
   me public.staff := public.ws_auth(p_token);
   wd date := public.ws_work_day();
+  now_ts timestamptz := now();
 begin
   if coalesce(btrim(p_key), '') = '' then return jsonb_build_object('ok', false, 'error', '항목 키가 없습니다'); end if;
-  insert into public.ws_anomaly_ack (ack_date, item_key, acked_by, acked_at)
-  values (wd, left(p_key, 120), me.name, now())
-  on conflict (ack_date, item_key) do update set acked_by = excluded.acked_by, acked_at = now();
-  return jsonb_build_object('ok', true);
+  insert into public.ws_anomaly_ack (ack_date, item_key, cat, txt, acked_by, acked_at)
+  values (wd, left(p_key, 120), left(coalesce(p_cat, ''), 60), left(coalesce(p_txt, ''), 300), me.name, now_ts)
+  on conflict (ack_date, item_key) do update
+    set cat = case when excluded.cat <> '' then excluded.cat else public.ws_anomaly_ack.cat end,
+        txt = case when excluded.txt <> '' then excluded.txt else public.ws_anomaly_ack.txt end,
+        acked_by = excluded.acked_by,
+        acked_at = now_ts;
+  return jsonb_build_object(
+    'ok', true,
+    'day', wd::text,
+    'ackedBy', me.name,
+    'ackedAt', to_char(now_ts at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI')
+  );
 end $$;
 
-revoke all on function public.ws_ops_summary(text, text), public.ws_handover_save(text, text, text, text, boolean, jsonb), public.ws_anomaly_ack(text, text) from public, anon, authenticated;
-grant execute on function public.ws_ops_summary(text, text), public.ws_handover_save(text, text, text, text, boolean, jsonb), public.ws_anomaly_ack(text, text) to authenticated;
+revoke all on function public.ws_ops_summary(text, text), public.ws_handover_save(text, text, text, text, boolean, jsonb), public.ws_anomaly_ack(text, text, text, text) from public, anon, authenticated;
+grant execute on function public.ws_ops_summary(text, text), public.ws_handover_save(text, text, text, text, boolean, jsonb), public.ws_anomaly_ack(text, text, text, text) to authenticated, anon;

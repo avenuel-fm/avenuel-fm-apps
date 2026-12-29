@@ -35,6 +35,7 @@ function tile(k) { if (k === 'inspect') go('inspect'); else if (k === 'docs') go
 /* ── 환경설정 (소장만, 결정 102): 알림 시간, 직원 추가·편집·삭제·PIN ── */
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 파트 「관리」 고정 (결정 138)
 function isBoss() { return !!S.user && S.user.role === '소장'; }
+function canManageStaff() { return !!S.user && ['소장', '부소장', '관리자'].includes(S.user.role); }
 let setBkTimer = null;
 function setBkStop() { if (setBkTimer) { clearInterval(setBkTimer); setBkTimer = null; } }
 function fmtEta(sec) {
@@ -56,17 +57,18 @@ async function refreshSetBackup() {
 }
 async function openSet() {
   setBkStop();
-  if (!isBoss()) { S.set = { basicOnly: true }; go('set'); return; }
+  if (!canManageStaff()) { S.set = { basicOnly: true }; go('set'); return; }
   S.set = null; go('set');
   try {
     const r = await call('adminStaff'); if (!r.ok) { toast(r.error); return back(); }
-    if (window.WS_API) {
+    if (!isBoss()) { r.staffOnly = true; }
+    else if (window.WS_API) {
       const [k, sm, pr] = await Promise.all([call('riskGet').catch(() => null), run('storageSummary').catch(() => null), run('archiveProgressGet', S.token).catch(() => null)]);
       r.riskN = k && k.ok ? k.rows.length : null;
       r.summary = sm && sm.ok ? sm : null;
       r.progress = pr && pr.ok ? pr : null;
       if (r.progress && r.progress.running) setBkTimer = setInterval(refreshSetBackup, 5000);
-    }   // 위험성 목록·저장소 요약·백업 진행률은 Supabase 판에서만
+    }   // 위험성 목록·저장소 요약·백업 진행률은 Supabase 판(소장만)
     S.set = r; if (S.view === 'set') render();
   } catch (e) {}
 }
@@ -113,12 +115,15 @@ function renderSet() {
     ? '<h3 class="sth" style="margin-top:var(--sp-2)">지문 로그인</h3><div class="card strow"><span class="fname"><b>' + (bioHasLocal(S.user.staff_id) ? '이 휴대폰에 등록됨' : '미등록') + '</b><small>모바일에서만 사용 · PC는 PIN 입력만 지원</small></span>' +
       (bioHasLocal(S.user.staff_id) ? '<button class="btn sm warn" id="btnSetBioRemove" onclick="bioRemoveNow()">지문 해제</button>' : '<button class="btn sm pri" id="btnSetBioReg" onclick="bioRegisterNow()">지문 등록</button>') + '</div>'
     : '';
-  const devHtml = (window.WS_API && S.device)
-    ? '<h3 class="sth" style="margin-top:var(--sp-2)">이 기기</h3><div class="card strow"><span class="fname"><b>등록된 계정</b><small>' + h(S.device.email) + (S.device.at ? ' · ' + Number(S.device.at.slice(5, 7)) + '월 ' + Number(S.device.at.slice(8, 10)) + '일 등록' : '') + '</small></span>' +
-      '<button class="btn sm warn" id="btnSetDeviceOff" onclick="deviceOff()">기기 등록 풀기</button></div><small class="devnote">풀면 이 기기에서는 다시 기기 등록을 해야 합니다. 잃어버리거나 바꾼 기기는 관리자에게 알려 주세요.</small>'
-    : '';
   if (r.basicOnly) {
-    return topbar('업무지원 ›', '환경설정') + '<div class="wrap list">' + kwHtml + offHtml + bioHtml + devHtml + '</div>';
+    return topbar('업무지원 ›', '환경설정') + '<div class="wrap list">' + kwHtml + offHtml + bioHtml + '</div>';
+  }
+  const staffHtml = '<div style="display:flex;align-items:center;margin-top:var(--sp-2)"><h3 class="sth" style="flex:1">직원 ' + r.staff.length + '명</h3><button class="btn sm pri" onclick="staffDlg()">+ 직원 추가</button></div>' +
+    '<div class="card">' + r.staff.map(x => '<div class="strow"><span class="fname"><b>' + h(x.name) + '</b><small>' + h(x.part) + ' · ' + h(x.role) + ' · ' + h(x.staff_id) + '</small></span>' +
+      '<button class="btn sm" onclick="staffDlg(\'' + x.staff_id + '\')">편집</button><button class="btn sm" onclick="staffPinDlg(\'' + x.staff_id + '\')">PIN 변경</button>' +
+      (x.staff_id === S.user.staff_id ? '' : '<button class="btn sm warn" onclick="staffDel(\'' + x.staff_id + '\')">삭제</button>') + '</div>').join('') + '</div>';
+  if (r.staffOnly) {
+    return topbar('업무지원 ›', '환경설정') + '<div class="wrap list">' + kwHtml + staffHtml + offHtml + bioHtml + '</div>';
   }
   return topbar('업무지원 ›', '환경설정') + '<div class="wrap list">' +
     '<h3 class="sth">알림 표시 시간</h3><div class="card" style="padding:var(--sp-3) var(--sp-4)"><small style="color:var(--muted)">저장·동기화가 끝나면 아래에 뜨는 알림이 보이는 시간입니다. 알림이 여러 개면 0.5초 쉬고 다음 알림을 보여 줍니다.</small>' +
@@ -127,10 +132,7 @@ function renderSet() {
     (window.WS_API ? '<h3 class="sth" style="margin-top:var(--sp-2)">TBM 위험성 목록</h3><div class="card strow"><span class="fname"><b>위험성 목록' + (r.riskN != null ? ' ' + r.riskN + '줄' : '') + '</b><small>TBM 작업 내용의 낱말로 위험요인·개선조치를 고르는 표</small></span><button class="btn sm pri" onclick="openRisk()">고치기</button></div>' : '') +
     '<h3 class="sth" style="margin-top:var(--sp-2)">노출현황</h3><div class="card">' + menuSetHtml() +
     '</div><small style="color:var(--muted);line-height:1.6">메뉴 이름을 누르면 하위 메뉴가 펼쳐집니다. 꺼짐으로 설정된 메뉴는 <b>소장을 포함한 모든 인원</b>의 메인 화면과 하위 목록에서 보이지 않으며, 윗 메뉴를 끄면 하위 메뉴도 모두 숨겨집니다.</small>' +
-    '<div style="display:flex;align-items:center;margin-top:var(--sp-2)"><h3 class="sth" style="flex:1">직원 ' + r.staff.length + '명</h3><button class="btn sm pri" onclick="staffDlg()">+ 직원 추가</button></div>' +
-    '<div class="card">' + r.staff.map(x => '<div class="strow"><span class="fname"><b>' + h(x.name) + '</b><small>' + h(x.part) + ' · ' + h(x.role) + ' · ' + h(x.staff_id) + '</small></span>' +
-      '<button class="btn sm" onclick="staffDlg(\'' + x.staff_id + '\')">편집</button><button class="btn sm" onclick="staffPinDlg(\'' + x.staff_id + '\')">PIN 변경</button>' +
-      (x.staff_id === S.user.staff_id ? '' : '<button class="btn sm warn" onclick="staffDel(\'' + x.staff_id + '\')">삭제</button>') + '</div>').join('') + '</div>' +
+    staffHtml +
     offHtml + bioHtml +
     ((window.WS_API && isBoss()) ? (() => {
       const pr = r.progress, running = !!(pr && pr.running);
@@ -157,7 +159,7 @@ function renderSet() {
         (r.summary && r.summary.lastBackupAt ? '<br>마지막 백업: ' + h(r.summary.lastBackupAt) : '') + '</small></span>' +
         '<button class="btn sm ' + (running ? 'warn' : 'pri') + '" id="' + (running ? 'btnSetBackupStop' : 'btnSetBackupNow') + '" onclick="' + (running ? 'stopManualBackup()' : 'runManualBackup()') + '">' + (running ? '백업 중단' : '즉시 백업') + '</button></div>' + progBox + '</div>';
     })() : '') +
-    devHtml + '</div>';
+    '</div>';
 }
 /* ── TBM 위험성 목록 편집 (Supabase 이관 3-6, 시안 docs/시안/WS-Supabase_위험성목록) — 목록 전체를 한 번에 저장 ── */
 async function openRisk() {

@@ -7,6 +7,7 @@ let opsHoHistFilter = '전체';
 let opsHoHistQ = '';
 let opsHoMonths = {};
 let opsCalSel = '';
+let opsAnoHist = false;
 
 async function loadOpsSummary(ym) {
   if (!window.WS_API || !S.token || !S.user) return;
@@ -113,12 +114,26 @@ async function opsHoSave(ack) {
   } catch (e) { toast('저장 실패: ' + (e && e.message ? e.message : e)); }
 }
 
+function opsAnoHistToggle() { opsAnoHist = !opsAnoHist; render(); }
+
 async function opsAckAnomaly(key) {
   if (!window.WS_API || !S.token) return;
+  const item = (S.ops && Array.isArray(S.ops.anomalies)) ? S.ops.anomalies.find(x => x.key === key) : null;
+  const cat = item ? item.cat : '';
+  const txt = item ? item.txt : '';
   try {
-    const r = await run('anomalyAck', S.token, key);
-    if (r && r.ok && S.ops && Array.isArray(S.ops.anomalies)) {
-      S.ops.anomalies = S.ops.anomalies.filter(x => x.key !== key);
+    const r = await run('anomalyAck', S.token, key, cat, txt);
+    if (r && r.ok && S.ops) {
+      if (Array.isArray(S.ops.anomalies)) S.ops.anomalies = S.ops.anomalies.filter(x => x.key !== key);
+      if (!Array.isArray(S.ops.anomalyHistory)) S.ops.anomalyHistory = [];
+      S.ops.anomalyHistory.unshift({
+        day: r.day || S.ops.day || rwToday(),
+        key,
+        cat,
+        txt,
+        ackedBy: r.ackedBy || (S.user && S.user.name) || '',
+        ackedAt: r.ackedAt || ''
+      });
       toast('확인 처리했습니다');
       render();
     }
@@ -233,7 +248,20 @@ function renderOpsPanel() {
   }
   if (opsActive === 'anomaly') {
     const list = o.anomalies || [];
-    return '<div class="card"><div class="card-hd"><span>오늘 확인이 필요한 이상 징후 (' + list.length + '건)</span></div>' +
+    const hist = Array.isArray(o.anomalyHistory) ? o.anomalyHistory : [];
+    if (opsAnoHist) {
+      const pendingRows = list.map(a => '<div class="strow"><span class="fname"><b><span class="optag' + (a.err ? ' err' : '') + '">' + h(a.cat) + '</span> ' + h(a.txt) + '</b><small>발생일 ' + h(o.day || '') + '</small></span>' +
+        '<span class="optag lock">미확인</span>' +
+        '<button type="button" class="btn sm pri" onclick="opsAckAnomaly(\'' + h(a.key) + '\')">확인함</button></div>').join('');
+      const histRows = hist.map(x => '<div class="strow"><span class="fname"><b>' + (x.cat ? '<span class="optag">' + h(x.cat) + '</span> ' : '') + h(x.txt || x.key) + '</b>' +
+        '<small>일자 ' + h(x.day) + (x.ackedAt ? ' · 확인시각 ' + h(x.ackedAt) : '') + '</small></span>' +
+        '<span class="optag hot">' + h(x.ackedBy || '-') + ' 확인</span></div>').join('');
+      return '<div class="card"><div class="card-hd"><span>이상징후 전체 리스트</span>' +
+        '<button type="button" class="btn sm" onclick="opsAnoHistToggle()">‹ 미확인 목록</button></div>' +
+        (pendingRows || histRows ? pendingRows + histRows : '<div class="strow"><span class="fname"><small>기록된 이상징후가 없습니다.</small></span></div>') + '</div>';
+    }
+    return '<div class="card"><div class="card-hd"><span>오늘 확인이 필요한 이상 징후 (' + list.length + '건)</span>' +
+      '<button type="button" class="btn sm" onclick="opsAnoHistToggle()">이상징후 리스트 보기</button></div>' +
       (list.length ? list.map(a => '<div class="strow"><span class="fname"><b><span class="optag' + (a.err ? ' err' : '') + '">' + h(a.cat) + '</span> ' + h(a.txt) + '</b></span>' +
         '<button type="button" class="btn sm" onclick="opsGo(\'' + a.go + '\')">보기 ›</button>' +
         '<button type="button" class="btn sm pri" onclick="opsAckAnomaly(\'' + h(a.key) + '\')">확인함</button></div>').join('')
@@ -276,7 +304,7 @@ function renderMainOps() {
   const [yy, mm] = ym.split('-').map(Number);
   const firstDow = new Date(Date.UTC(yy, mm - 1, 1)).getUTCDay();
   const lastDay = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
-  const calList = (o && o.calendar) || [];
+  const calList = ((o && o.calendar) || []).filter(ev => ev.type !== '위험');
   const dwList = (o && o.dwSchedules) || [];
   const byDay = {};
   calList.forEach(ev => { (byDay[ev.day] = byDay[ev.day] || []).push(ev); });
@@ -350,12 +378,11 @@ function renderMainOps() {
       '<div class="op-caldow">' + ['일', '월', '화', '수', '목', '금', '토'].map(w => '<div class="op-calh">' + w + '</div>').join('') + '</div>' +
       weekRows.join('') +
       '<div class="op-calleg"><span><span class="op-cnt">15건</span> 일반</span>' +
-      '<span><span class="op-cnt hot">18건</span> 위험포함</span>' +
       '<span><span class="op-today">오늘</span> 오늘</span>' +
       '<span><span class="op-legspan"><span class="op-sbox">현장명</span></span> 공사기간</span>' +
       '<span><span class="op-dwchip rev">검토·매장</span> 검토일</span>' +
       '<span><span class="op-dwchip fire">소방·매장</span> 소방예정</span></div></div>' +
-    '<div class="card"><div class="card-hd op-boardhead"><span>금일 작업 예정 현황</span><span class="optag">' + boardCnt + '건</span></div>' +
+    '<div class="card"><div class="card-hd op-boardhead"><span>금일 작업 예정 현황</span></div>' +
       (dwBoard ? '<div class="op-bsec">도면협의 일정 (' + h(selD) + ')</div>' + dwBoard : '') +
       (workBoard ? '<div class="op-bsec">시설팀 업무 예정</div>' + workBoard : '') +
       (!dwBoard && !workBoard ? '<div class="strow"><span class="fname"><small>해당 날짜에 등록된 일정이 없습니다.</small></span></div>' : '') +

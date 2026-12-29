@@ -551,7 +551,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(true, '08_settings.sql 실행됨 (두 번)');
   ok(/permission denied/.test(await asErr('anon', "select ws_admin_staff('x')")), '비로그인: 환경설정 못 부름');
   ok(/permission denied/.test(await asErr('authenticated', 'select ws_staff_out()')), '로그인 기기: 도우미(ws_staff_out) 못 부름');
-  ok(/소장만/.test(await asErr('authenticated', 'select ws_admin_staff($1)', [kk])), '직원 기기 → 「소장만」');
+  ok(/소장·부소장·관리자만/.test(await asErr('authenticated', 'select ws_admin_staff($1)', [kk])), '직원 기기 → 「소장·부소장·관리자만」');
   ok(/소장만/.test(await asErr('authenticated', "select ws_risk_save($1, '[]')", [kk])), '위험성 목록: 직원은 못 고침');
   let ad = await call('ws_admin_staff', [tk]);
   ok(ad.ok && ad.staff.length === 3 && ad.staff[0].staff_id === 'S001' && ad.toastSec === 2.6 && ad.staff[0].pin_hash === undefined, '직원 목록 3명 (PIN 정보는 안 보냄), 알림 기본 2.6초');
@@ -1205,6 +1205,38 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(/row-level security/.test(await up36(60)), 'QR 올리기: 하루 60개 넘으면 막음');
   ok((await one("select ws_pad0('7', 3, '0') || ',' || ws_pad0('1000', 3, '0') v")).v === '007,1000', '번호 채우기: 1000은 잘리지 않음');
   ok((await one("select count(*)::int n from pg_proc where proname like 'ws\\_%' and proname not in ('ws_pad0', 'ws_pad3') and prosrc ~ 'lpad\\('")).n === 0, '함수에 남은 lpad 없음');
+
+  // 43) 메인 통합 운영 + 이상징후 이력 + 44) 메일 기기등록 없이 접속 + 직원관리(소장·부소장·관리자)
+  await db.exec(SQL('25_risk.sql'));
+  await db.exec(SQL('26_workhist.sql'));
+  await db.exec(SQL('27_defect.sql'));
+  await db.exec(SQL('29_meter.sql'));
+  await db.exec(SQL('43_main_ops.sql')); await db.exec(SQL('43_main_ops.sql'));
+  await q("update staff set role = '부소장' where staff_id = 'S002'");
+  const vice = await login('5678', 'v1', 'https://x/sign/v.png', 'sign/2026-11/v.png', 'S002');
+  ok((await call('ws_admin_staff', [vice.token])).ok === true, '부소장도 직원 관리 조회 가능');
+  await q("update staff set role = '관리자' where staff_id = 'S002'");
+  ok((await call('ws_admin_staff', [vice.token])).ok === true, '관리자도 직원 관리 조회 가능');
+  await q("update staff set role = '직원' where staff_id = 'S002'");
+  ok(/소장·부소장·관리자만/.test(await asErr('authenticated', 'select ws_admin_staff($1)', [vice.token])), '일반 직원은 직원 관리 거절');
+
+  await q("insert into rw_photos (rk_id, photo_day, company, floor, file_id) values ('RW1', $1, '테스트업체', '1F', (select id from files limit 1))", [D]);
+  await q("insert into eh_stores (es_id, floor, store_name, popup_end, active) values ('ES1', 'POPUP', '팝업매장', $1::date + 1, true)", [D]);
+  let ops1 = await call('ws_ops_summary', [tk, '']);
+  ok(ops1.ok && !(ops1.calendar || []).some(x => x.type === '위험'), '메인 캘린더: 위험작업신청서 제외됨');
+  ok((ops1.anomalies || []).some(x => x.key === 'eh:ES1'), '이상징후: 확인 전 POPUP 만료 노출');
+  const ackRes = await call('ws_anomaly_ack', [tk, 'eh:ES1', '기한 임박', 'POPUP 팝업매장 전열필증 만료']);
+  ok(ackRes.ok && ackRes.ackedBy === '홍길동', '이상징후 확인: 확인자 기록');
+  await q("update ws_anomaly_ack set ack_date = ack_date - 1 where item_key = 'eh:ES1'");
+  ops1 = await call('ws_ops_summary', [tk, '']);
+  ok(!(ops1.anomalies || []).some(x => x.key === 'eh:ES1'), '이상징후: 다음 날에도 확인 완료 항목 재노출 안 됨');
+  ok((ops1.anomalyHistory || []).some(x => x.key === 'eh:ES1' && x.ackedBy === '홍길동' && x.txt.includes('팝업매장')), '이상징후 이력: 확인자·내용 조회됨');
+
+  await db.exec(SQL('44_no_device_reg.sql')); await db.exec(SQL('44_no_device_reg.sql'));
+  ok((await as('anon', 'select ws_login_names() r'))[0].r.ok === true, '무메일 접속: anon 으로 ws_login_names 호출 가능');
+  ok((await as('anon', 'select ws_bootstrap($1) r', [tk]))[0].r.ok === true, '무메일 접속: anon 으로 ws_bootstrap 호출 가능');
+  ok(/permission denied/.test(await asErr('anon', 'select * from staff')), '무메일 접속 후에도 anon 의 staff 표 직접 접근 차단 유지');
+  ok(/permission denied/.test(await asErr('anon', "select ws_auth('x')")), '무메일 접속 후에도 anon 의 ws_auth 직접 호출 차단 유지');
 
   await db.close();
   console.log(fail ? '\nSQL 시험 실패 ' + fail + '개' : '\nSQL 시험 통과');

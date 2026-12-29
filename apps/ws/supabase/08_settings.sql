@@ -17,6 +17,14 @@ begin
   return me;
 end $$;
 
+create or replace function public.ws_staff_admin(p_token text)
+returns public.staff language plpgsql stable security definer set search_path = public as $$
+declare me public.staff := public.ws_auth(p_token);
+begin
+  if me.role not in ('소장', '부소장', '관리자') then raise exception '직원 관리는 소장·부소장·관리자만 쓸 수 있습니다.'; end if;
+  return me;
+end $$;
+
 create or replace function public.ws_staff_out()
 returns jsonb language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('staff_id', staff_id, 'name', name, 'part', coalesce(part, ''), 'role', role) order by staff_id), '[]'::jsonb)
@@ -39,7 +47,7 @@ $$;
 create or replace function public.ws_admin_staff(p_token text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 begin
-  perform public.ws_boss(p_token);
+  perform public.ws_staff_admin(p_token);
   return jsonb_build_object('ok', true, 'staff', public.ws_staff_out(), 'toastSec', public.ws_toast_sec());
 end $$;
 
@@ -57,7 +65,7 @@ end $$;
 create or replace function public.ws_admin_staff_save(p_token text, p_d jsonb)
 returns jsonb language plpgsql volatile security definer set search_path = public, extensions as $$
 declare
-  me public.staff := public.ws_boss(p_token);
+  me public.staff := public.ws_staff_admin(p_token);
   v_id text := btrim(coalesce(p_d->>'staff_id', ''));
   v_name text := btrim(coalesce(p_d->>'name', ''));
   v_part text := btrim(coalesce(p_d->>'part', ''));
@@ -97,7 +105,7 @@ end $$;
 create or replace function public.ws_admin_staff_pin(p_token text, p_staff_id text, p_pin text)
 returns jsonb language plpgsql volatile security definer set search_path = public, extensions as $$
 declare
-  me public.staff := public.ws_boss(p_token);
+  me public.staff := public.ws_staff_admin(p_token);
   v_pin text := btrim(coalesce(p_pin, ''));
   salt text := encode(gen_random_bytes(8), 'hex');
   v_name text;
@@ -117,7 +125,7 @@ end $$;
 create or replace function public.ws_admin_staff_remove(p_token text, p_staff_id text)
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare
-  me public.staff := public.ws_boss(p_token);
+  me public.staff := public.ws_staff_admin(p_token);
   s public.staff;
 begin
   if p_staff_id = me.staff_id then return jsonb_build_object('ok', false, 'error', '내 계정은 지울 수 없습니다.'); end if;
@@ -184,7 +192,7 @@ $$;
 -- ---------------------------------------------------------------------------
 -- 권한: 도우미는 막음. 로그인 기기 7개 (안에서 소장만)
 -- ---------------------------------------------------------------------------
-revoke all on function public.ws_boss(text), public.ws_staff_out(), public.ws_toast_sec(), public.ws_pin_taken(text, text), public.ws_admin_staff(text),
+revoke all on function public.ws_boss(text), public.ws_staff_admin(text), public.ws_staff_out(), public.ws_toast_sec(), public.ws_pin_taken(text, text), public.ws_admin_staff(text),
   public.ws_admin_set_toast(text, numeric), public.ws_admin_staff_save(text, jsonb), public.ws_admin_staff_pin(text, text, text), public.ws_admin_staff_remove(text, text),
   public.ws_risk_rows_(), public.ws_risk_get(text), public.ws_risk_save(text, jsonb), public.ws_risk_fix(jsonb, int)
   from public, anon, authenticated;
