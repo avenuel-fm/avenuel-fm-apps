@@ -43,7 +43,7 @@ const run = (fn, ...args) => fetch('http://localhost:' + (process.env.WS_TEST_PO
   }
   ok(await p.locator('.csrow').count() === 2 && await p.locator('.csrd .wait').count() === 4 && /하루 2번 \(오후점검 · 퇴실점검\)/.test(await p.locator('.cshd').innerText()), '현장 2곳 · 오후점검·퇴실점검 모두 전');
   ok(/^\d+월 \d+일 \(.\) 공사장 점검$/.test(await p.locator('.cshd b').first().innerText()) && !/순찰/.test(await p.locator('.cshd').innerText()), '제목: 「…일 (요일) 공사장 점검」');
-  { // 검색: 「오늘 점검할 현장」 오른쪽 칸. 글자 칸은 그대로 두고 목록만 바뀜
+  if (await p.locator('#csQ').count()) { // 검색: 「오늘 점검할 현장」 오른쪽 칸. 글자 칸은 그대로 두고 목록만 바뀜
     const y = await p.evaluate(() => { const s = document.querySelector('.cssec'), i = document.getElementById('csQ'); const c = e => { const r = e.getBoundingClientRect(); return r.top + r.height / 2; }; return [c(s), c(i), i.getBoundingClientRect().left]; });
     ok(Math.abs(y[1] - y[0]) < 10 && y[2] > 100, '검색창은 「오늘 점검할 현장」 오른쪽 같은 줄');
     const q = async v => { await p.fill('#csQ', v); };
@@ -55,6 +55,24 @@ const run = (fn, ...args) => fetch('http://localhost:' + (process.env.WS_TEST_PO
     await q(''); ok(await p.locator('.csrow').count() === 2, '검색 지우면 다시 2곳');
   }
   ok(await p.locator('.csbtns button:has-text("새 공사 현장 추가") + button:has-text("공사 완료")').count() === 1 && await p.locator('.csbtns button:has-text("기본 항목 고치기 (2 / 9)")').count() === 1, '[새 공사 현장 추가] 옆에 [공사 완료], 아래 줄에 [기본 항목 고치기 (2 / 9)]');
+  { // 모바일 2단 정렬 + 최초 연결 전만 「도면협의 연결」 표시 + ⋯ 메뉴에 「연결 변경」
+    const row0 = p.locator('.csrow').first();
+    const lay = await row0.evaluate(el => {
+      const top = el.querySelector('.csrow-top').getBoundingClientRect();
+      const acts = el.querySelector('.csrow-acts').getBoundingClientRect();
+      const name = el.querySelector('.fname b').getBoundingClientRect();
+      return { below: acts.top >= top.bottom - 1, nameW: name.width };
+    });
+    ok(lay.below && lay.nameW > 120, '모바일 목록: 도면협의서·연결 버튼은 아래쪽 배치, 매장명 가로 폭 확보');
+    ok(await row0.locator('.csrow-acts button:has-text("도면협의 연결")').count() === 1, '미연결 현장: 목록 아래쪽에 「도면협의 연결」 표시');
+    await row0.locator('.ehmore').click(); await p.waitForSelector('.ehda');
+    ok(await p.locator('.ehda button:has-text("고치기")').count() === 1 && await p.locator('.ehda button:has-text("연결 변경")').count() === 1 && await p.locator('.ehda button:has-text("공사 완료")').count() === 1, '⋯ 메뉴: 고치기 · 연결 변경 · 공사 완료 3개');
+    await p.evaluate(() => closeDialog());
+    // 연결된 상태 시뮬레이션: 목록에서 연결 버튼 숨김 (모바일·PC 동일)
+    await p.evaluate(() => { S.cs.sites[0].dwId = 'dw-test-1'; S.cs.sites[0].dwPdfs = [{ round: 1, url: 'https://example.com/1.pdf' }, { round: 2, url: 'https://example.com/2.pdf' }]; render(); });
+    ok(await row0.locator('.csrow-acts button:has-text("도면협의 연결"), .csrow-acts button:has-text("연결 변경")').count() === 0 && await row0.locator('.csrow-acts a:has-text("1차 협의서")').count() === 1 && await row0.locator('.csrow-acts a:has-text("2차 협의서")').count() === 1, '연결된 현장: 목록에서 연결 버튼 숨김 · 1차/2차 협의서만 아래쪽 표시');
+    await p.evaluate(() => { delete S.cs.sites[0].dwId; delete S.cs.sites[0].dwPdfs; render(); });
+  }
   // 처음엔 「점검에 넣기」 2개만: 오후점검은 1. 정리정돈·통로 · 2. 안전수칙 위반 (나가도 줄 안 생김)
   await p.click('.csrow:has-text("5F 리모와") .csgo'); await p.waitForSelector('.csit');
   ok(await p.locator('.csit').count() === 2 && /^1\. 정리정돈·통로/.test(await p.locator('.csit h3').first().innerText()) && /^2\. 안전수칙 위반/.test(await p.locator('.csit h3').nth(1).innerText()), '오후점검 = 정리정돈·통로 · 안전수칙 위반 → 1·2번');
@@ -185,9 +203,13 @@ const run = (fn, ...args) => fetch('http://localhost:' + (process.env.WS_TEST_PO
   ok(/현장 1곳/.test(await p.locator('.cshd').innerText()), '머리 칸: 현장 1곳');
   ok(await p.locator('.csacc').count() === 1 && await p.locator('.csacc').getAttribute('aria-expanded') === 'true' && await p.locator('.csacc ~ .csrow:has-text("5F 리모와")').count() === 1 && await p.locator('.csacc ~ .csrow:has-text("5F 리모와") a:has-text("PDF")').count() === 1, '지난 점검: 오늘 날짜 아코디언(펼침)에 5F 리모와 기록·PDF 남음');
   await p.click('.csacc'); ok(await p.locator('.csacc').getAttribute('aria-expanded') === 'false' && await p.locator('.csacc ~ .csrow').count() === 0, '아코디언 누르면 접힘');
-  await p.fill('#csQ', '리모와'); await p.waitForFunction(() => /없음/.test(document.querySelector('#csRes').innerText));
-  ok(await p.locator('.csacc').count() === 1 && await p.locator('.csacc').getAttribute('aria-expanded') === 'true' && await p.locator('.csacc ~ .csrow:has-text("5F 리모와")').count() === 1, '검색: 완료한 현장도 찾아지고 찾은 날은 펼쳐짐');
-  await p.fill('#csQ', '');
+  if (await p.locator('#csQ').count()) {
+    await p.fill('#csQ', '리모와'); await p.waitForFunction(() => /없음/.test(document.querySelector('#csRes').innerText));
+    ok(await p.locator('.csacc').count() === 1 && await p.locator('.csacc').getAttribute('aria-expanded') === 'true' && await p.locator('.csacc ~ .csrow:has-text("5F 리모와")').count() === 1, '검색: 완료한 현장도 찾아지고 찾은 날은 펼쳐짐');
+    await p.fill('#csQ', '');
+  } else {
+    await p.click('.csacc');
+  }
   await p.click('.csrow:has-text("3F 메종키츠네") .ehmore'); await p.click('button:has-text("공사 완료") >> nth=-1'); await p.waitForFunction(() => !document.querySelector('.csrow .ehmore'));
   ok(await p.locator('.csbtns .csdone').isDisabled() && await p.locator('.csacc ~ .csrow').count() === 1, '⋯ 메뉴의 [공사 완료]로도 빠짐 · 현장 없으면 [공사 완료] 꺼짐');
   ok(!(await overflow(p)), '공사 완료·아코디언 · 휴대폰 가로 넘침 없음');
@@ -214,9 +236,11 @@ const run = (fn, ...args) => fetch('http://localhost:' + (process.env.WS_TEST_PO
   ok((await tabs()).join() === '12월,3월' && await p.locator('.cssub:has-text("이번 달")').count() === 0 && (await days()).join('|') === '12월 20일 (토)', '2025만 체크: 12월 · 3월 탭, 이번 달 없음');
   await p.locator('.csyr:has-text("2025년") input').click();
   ok(await p.locator('.csyr input:checked').count() === 1, '마지막 하나는 못 끔');
-  await p.fill('#csQ', '리모와'); await p.waitForFunction(() => !document.querySelector('.csyr'));
-  ok(await p.locator('.csmon').count() === 0 && await p.locator('.csacc').count() === 4 && await p.locator('.csacc.on').count() === 4, '검색하면 년도·탭 없이 전체 해에서 찾고 모두 펼침 (4일)');
-  await p.fill('#csQ', ''); await p.waitForSelector('.csyr');
+  if (await p.locator('#csQ').count()) {
+    await p.fill('#csQ', '리모와'); await p.waitForFunction(() => !document.querySelector('.csyr'));
+    ok(await p.locator('.csmon').count() === 0 && await p.locator('.csacc').count() === 4 && await p.locator('.csacc.on').count() === 4, '검색하면 년도·탭 없이 전체 해에서 찾고 모두 펼침 (4일)');
+    await p.fill('#csQ', ''); await p.waitForSelector('.csyr');
+  }
   ok(!(await overflow(p)), '년도·월 탭 · 휴대폰 가로 넘침 없음');
   await p.screenshot({ path: __dirname + '/shot_cs_year.png', fullPage: true });
 

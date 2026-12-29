@@ -30,7 +30,7 @@ returns jsonb language sql stable security definer set search_path = public as $
     'at', to_char(r.saved_at at time zone 'Asia/Seoul', 'MM/DD HH24:MI'), 'src', public.ws_file_url(r.file_id));
 $$;
 
--- 목록: 검색어(날짜·업체명·위치 글자) · 날짜 범위. 둘 다 없으면 최근 60일. 최대 600장
+-- 목록: 검색어(날짜·업체명·위치 글자) · 날짜 범위. 최대 600장 (화면에서 최근 15일 + 이전 월별 아코디언으로 표시)
 create or replace function public.ws_rw_list(p_token text, p_q text, p_from text, p_to text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
@@ -40,7 +40,6 @@ declare
   t date := public.ws_date(p_to);
 begin
   perform public.ws_menu_guard(me.role, 'docs.risk');
-  if q = '' and f is null and t is null then f := public.ws_work_day() - 60; end if;
   return jsonb_build_object('ok', true, 'admin', true, 'floors', to_jsonb(public.ws_rw_floors()),
     'list', coalesce((select jsonb_agg(public.ws_rw_out(x) order by x.photo_day desc, x.saved_at) from (
         select * from public.rw_photos p
@@ -81,6 +80,29 @@ begin
   return jsonb_build_object('ok', true, 'item', public.ws_rw_out(r));
 end $$;
 
+-- 문구(날짜·업체명·위치) 수정 (전 직원)
+create or replace function public.ws_rw_update(p_token text, p_id text, p_day text, p_co text, p_floor text)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare
+  me public.staff := public.ws_auth(p_token);
+  d date := public.ws_date(p_day);
+  co text := public.ws_clean(p_co, 30);
+  fl text := case when coalesce(p_floor, '') = any(public.ws_rw_floors()) then p_floor else '' end;
+  r public.rw_photos;
+begin
+  perform public.ws_menu_guard(me.role, 'docs.risk');
+  if btrim(coalesce(p_day, '')) <> '' and (d is null or d < public.ws_work_day() - 3650 or d > public.ws_work_day() + 1) then
+    return jsonb_build_object('ok', false, 'error', '날짜가 올바르지 않습니다.');
+  end if;
+  update public.rw_photos
+  set photo_day = coalesce(d, photo_day), company = co, floor = fl
+  where rk_id = p_id and not deleted
+  returning * into r;
+  if r.rk_id is null then return jsonb_build_object('ok', false, 'error', '사진을 찾지 못했습니다. 새로고침해 주세요.'); end if;
+  perform public.ws_log(me.name, '위험작업신청서 수정', p_id, r.photo_day || ' · ' || coalesce(nullif(r.company, ''), '(업체 미입력)') || case when r.floor <> '' then ' · ' || r.floor else '' end);
+  return jsonb_build_object('ok', true, 'item', public.ws_rw_out(r));
+end $$;
+
 -- 지우기 (전 직원, 사용자 11-27). 숨김 처리
 create or replace function public.ws_rw_delete(p_token text, p_id text)
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
@@ -95,7 +117,7 @@ begin
   return jsonb_build_object('ok', true);
 end $$;
 
--- 권한: 도우미는 막음. 로그인 기기만 3개
+-- 권한: 도우미는 막음. 로그인 기기만 4개
 revoke all on function public.ws_rw_floors(), public.ws_rw_out(public.rw_photos), public.ws_rw_list(text, text, text, text),
-  public.ws_rw_add(text, text, text, text, jsonb, text), public.ws_rw_delete(text, text) from public, anon, authenticated;
-grant execute on function public.ws_rw_list(text, text, text, text), public.ws_rw_add(text, text, text, text, jsonb, text), public.ws_rw_delete(text, text) to authenticated;
+  public.ws_rw_add(text, text, text, text, jsonb, text), public.ws_rw_update(text, text, text, text, text), public.ws_rw_delete(text, text) from public, anon, authenticated;
+grant execute on function public.ws_rw_list(text, text, text, text), public.ws_rw_add(text, text, text, text, jsonb, text), public.ws_rw_update(text, text, text, text, text), public.ws_rw_delete(text, text) to authenticated;

@@ -45,7 +45,6 @@ function renderCs() {
   return topbar('점검 ›', '공사장 점검') + '<div class="wrap list">' +
     '<div class="card cshd"><div style="display:flex;align-items:center;gap:var(--sp-2)"><div style="flex:1;min-width:0"><b>' + csDay(r.day) + ' 공사장 점검</b><small>현장 ' + sites.length + '곳 · 하루 2번 (오후점검 · 퇴실점검)</small></div>' +
     (bad ? '<span class="cschip bad">미흡 ' + bad + '건</span>' : '') + '</div><div class="csrsum">' + sum + '</div></div>' +
-    '<div class="cssec">오늘 점검할 현장<label class="cssrch"><input id="csQ" type="search" enterkeyhint="search" placeholder="현장명·업체·날짜 검색" aria-label="현장명·업체·날짜 검색" value="' + h(S.csQ || '') + '" oninput="csSearch(this.value)"></label></div>' +
     '<div id="csRes" class="list">' + csResHtml() + '</div></div>';
 }
 function csSitesToday() {
@@ -103,15 +102,71 @@ function csMon(m) { S.csMon = m; S.csOpen = {}; csRedraw(); }
 function csRowHtml(s, g, date, no) {
   const pdf = g && csDayPdf(g.list), sub = no ? [s.work, s.co].filter(Boolean).join(' · ') : '';
   const round = no ? '' : ',' + Math.min.apply(null, g.list.map(c => c.round));   // 지난 점검은 첫 회차부터 (위 칸으로 다른 회차)
-  return '<div class="csrow"><button class="csgo" onclick="csOpen(\'' + date + '\',\'' + h(s.id) + '\'' + round + ')">' + (no ? '<span class="csno">' + no + '</span>' : '') +
+  const dwList = Array.isArray(s.dwPdfs) ? s.dwPdfs.filter(x => x && x.url) : [];
+  const dwPdfBtn = (no && s.live)
+    ? (dwList.length
+      ? dwList.map(p => pdfBtn('sm', p.round ? p.round + '차 협의서' : '도면협의서 보기', p.url, { name: s.name + (p.round ? '_' + p.round + '차' : '') + '_도면협의서.pdf', sub: '공사장 점검 ›' })).join('')
+      : (s.dwPdf ? pdfBtn('sm', '도면협의서 보기', s.dwPdf, { name: s.name + '_도면협의서.pdf', sub: '공사장 점검 ›' })
+        : '<button type="button" class="btn sm" onclick="csNoDwPdf()">도면협의서 보기</button>'))
+    : '';
+  // 최초 연결 전(!s.dwId)에만 목록에 「도면협의 연결」 표시. 연결되면 숨기고 ⋯ 메뉴에서 「연결 변경」
+  const dwLinkBtn = (no && s.live && !s.dwId)
+    ? '<button type="button" class="btn sm cs-link" onclick="csDwLinkOpen(\'' + h(s.id) + '\')">도면협의 연결</button>'
+    : '';
+  const dayPdfBtn = pdf ? pdfBtn('sm', 'PDF', pdf.url, { name: date + '_공사장점검-' + s.name + '.pdf', sub: '공사장 점검 ›' }) : '';
+  const acts = (no && s.live) ? (dwPdfBtn + dayPdfBtn + dwLinkBtn) : '';
+  return '<div class="csrow"><div class="csrow-top"><button class="csgo" onclick="csOpen(\'' + date + '\',\'' + h(s.id) + '\'' + round + ')">' + (no ? '<span class="csno">' + no + '</span>' : '') +
     '<span class="fname"><b>' + h(s.name) + '</b>' + (sub ? '<small>' + h(sub) + '</small>' : '') +
     '<span class="csrd">' + csRds(g && g.r[3]).map(n => csRdChip(g && g.r[n], n)).join('') + '</span></span></button>' +
-    (pdf ? pdfBtn('sm', 'PDF', pdf.url, { name: date + '_공사장점검-' + s.name + '.pdf', sub: '공사장 점검 ›' }) : '') +
-    (no && s.live ? '<button class="btn sm ehmore" onclick="csSiteMenu(\'' + h(s.id) + '\')" aria-label="' + h(s.name) + ' 고치기·공사 완료">⋯</button>' : '') + '</div>';
+    (!(no && s.live) ? dayPdfBtn : '') +
+    (no && s.live ? '<button class="btn sm ehmore" onclick="csSiteMenu(\'' + h(s.id) + '\')" aria-label="' + h(s.name) + ' 고치기·연결 변경·공사 완료">⋯</button>' : '') + '</div>' +
+    (acts ? '<div class="csrow-acts">' + acts + '</div>' : '') + '</div>';
+}
+function csNoDwPdf() {
+  dialog('<h3 class="ehdh">안내</h3><p class="ehdp">해당 현장의 도면협의서 PDF가 아직 생성되지 않았습니다.<br>도면협의앱에서 협의서 PDF를 먼저 생성한 뒤 다시 확인해 주세요.</p>' +
+    '<div class="ehda"><button type="button" class="btn big pri" style="flex:1" onclick="closeDialog()">확인</button></div>');
+}
+function csDwPick(dwId) {
+  const list = (S.cs && S.cs.dwStores) || [];
+  const d = list.find(x => x.id === dwId);
+  if (!d) return;
+  if ($('csN')) $('csN').value = d.name || d.tenant || '';
+  if ($('csC') && d.co) $('csC').value = d.co;
+}
+function csDwLinkOpen(siteId) {
+  const s = S.cs && S.cs.sites && S.cs.sites.find(x => x.id === siteId);
+  if (!s) return;
+  const list = (S.cs && S.cs.dwStores) || [];
+  const rows = list.length
+    ? list.map(d => {
+        const sub = [d.docNo, d.start && (d.start + '~' + (d.end || d.start)), d.co, d.pdfCnt ? 'PDF ' + d.pdfCnt + '건' : 'PDF 없음'].filter(Boolean).join(' · ');
+        return '<button type="button" class="cs-dwopt' + (s.dwId === d.id ? ' on' : '') + '" onclick="csDwLinkSave(\'' + h(siteId) + '\',\'' + h(d.id) + '\')">' +
+          '<span class="fname"><b>' + h(d.name || d.tenant) + '</b><small>' + h(sub) + '</small></span>' +
+          '<span class="optag">' + (s.dwId === d.id ? '연결됨' : '선택') + '</span></button>';
+      }).join('')
+    : '<div class="strow"><span class="fname"><small>도면협의앱에 등록된 매장이 없습니다.</small></span></div>';
+  dialog('<h3 class="ehdh">도면협의 매장 연결</h3><p class="ehdp">「' + h(s.name) + '」 현장에 연결할 도면협의앱 매장을 고르세요. 연결하면 매장명이 달라도 차수별 협의서 PDF를 바로 볼 수 있습니다.</p>' +
+    '<div class="card cslist">' + rows + '</div>' +
+    '<div class="ehda"><button type="button" class="btn big" style="flex:1" onclick="closeDialog()">닫기</button>' +
+    (s.dwId ? '<button type="button" class="btn big warn" style="flex:1" onclick="csDwLinkSave(\'' + h(siteId) + '\',\'\')">연결 해제</button>' : '') + '</div>');
+}
+async function csDwLinkSave(siteId, dwId) {
+  const s = S.cs && S.cs.sites && S.cs.sites.find(x => x.id === siteId);
+  if (!s) return;
+  const r = await call('csSiteSave', { id: s.id, name: s.name, work: s.work, co: s.co, dwId: dwId || '' });
+  if (!r.ok) return toast(r.error);
+  S.cs.sites = r.sites; closeDialog(); render();
+  toast(dwId ? '도면협의 매장을 연결했습니다' : '도면협의 연결을 해제했습니다');
 }
 function csSiteOpen(id) {
-  const s = (id && S.cs.sites.find(x => x.id === id)) || { name: '', work: '', co: '' };
+  const s = (id && S.cs.sites.find(x => x.id === id)) || { name: '', work: '', co: '', dwId: '' };
+  const dwList = (S.cs && S.cs.dwStores) || [];
+  const dwOpts = '<option value="">직접 입력 (연결 안 함)</option>' + dwList.map(d => {
+    const lbl = (d.name || d.tenant) + (d.start ? ' (' + d.start + '~' + (d.end || '') + ')' : '');
+    return '<option value="' + h(d.id) + '"' + (s.dwId === d.id ? ' selected' : '') + '>' + h(lbl) + '</option>';
+  }).join('');
   dialog('<h3 class="ehdh">' + (id ? '현장 고치기' : '새 공사 현장') + '</h3>' +
+    '<div class="cs-dwpick"><label class="ehf" style="margin:0">도면협의앱 매장 선택 (자동 채움)<select class="inp" id="csDw" onchange="csDwPick(this.value)">' + dwOpts + '</select></label></div>' +
     '<label class="ehf">현장 이름 (층 + 매장)<input class="inp" id="csN" maxlength="30" placeholder="예: 5F 리모와" value="' + h(s.name) + '"></label>' +
     '<label class="ehf">공사 내용<input class="inp" id="csW" maxlength="30" placeholder="예: 매장 인테리어" value="' + h(s.work) + '"></label>' +
     '<label class="ehf">업체<input class="inp" id="csC" maxlength="30" placeholder="예: ○○인테리어" value="' + h(s.co) + '"></label>' +
@@ -122,7 +177,7 @@ function csSiteOpen(id) {
 async function csSiteSaveBtn(id) {
   $('csSb').disabled = true;
   try {
-    const r = await call('csSiteSave', { id: id, name: $('csN').value, work: $('csW').value, co: $('csC').value });
+    const r = await call('csSiteSave', { id: id, name: $('csN').value, work: $('csW').value, co: $('csC').value, dwId: $('csDw') ? $('csDw').value : '' });
     if (!r.ok) { $('csM').textContent = r.error; $('csSb').disabled = false; return; }
     S.cs.sites = r.sites; closeDialog(); render(); toast(id ? '고쳤습니다' : '현장을 추가했습니다');
   } catch (e) { $('csSb').disabled = false; }
@@ -130,7 +185,7 @@ async function csSiteSaveBtn(id) {
 function csSiteMenu(id) {
   const s = S.cs.sites.find(x => x.id === id); if (!s) return;
   dialog('<h3 class="ehdh">' + h(s.name) + '</h3><p class="ehdp">공사가 끝나면 「공사 완료」로 목록에서 뺍니다. 지난 점검과 PDF는 그대로 남습니다.</p>' +
-    '<div class="ehda"><button class="btn big" style="flex:1" onclick="csSiteOpen(\'' + h(id) + '\')">고치기</button><button class="btn big warn" style="flex:1" onclick="csSiteEndBtn(\'' + h(id) + '\')">공사 완료</button></div>');
+    '<div class="ehda"><button class="btn big" style="flex:1" onclick="csSiteOpen(\'' + h(id) + '\')">고치기</button><button class="btn big" style="flex:1" onclick="csDwLinkOpen(\'' + h(id) + '\')">연결 변경</button><button class="btn big warn" style="flex:1" onclick="csSiteEndBtn(\'' + h(id) + '\')">공사 완료</button></div>');
 }
 async function csSiteEndBtn(id) {
   if (!confirm('이 현장을 목록에서 뺄까요?')) return;

@@ -462,6 +462,15 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok((await anonOne('ws_eh_view', [d1.token])).error === '삭제된 필증입니다. 시설팀에 알려 주세요.', '필증 QR: 삭제된 기기 → 안내');
   eh = await call('ws_eh_store_save', [tk, J({ floor: '2F', name: '새매장' })]);
   ok(eh.stores.find(x => x.name === '새매장').no === 3, '새 매장 번호는 지운 매장 번호 뒤 (3)');
+  ok((await call('ws_eh_store_save', [tk, J({ floor: 'POPUP', name: '기한없음' })])).error === 'POPUP 매장은 사용기한(종료일)을 넣어 주세요.', 'POPUP 매장: 사용기한 없으면 안내');
+  eh = await call('ws_eh_store_save', [tk, J({ floor: 'POPUP', name: '겨울팝업', pStart: '2026-12-01', pEnd: '2099-12-31' })]);
+  const ps1 = eh.stores.find(x => x.name === '겨울팝업');
+  eh = await call('ws_eh_save', [tk, J({ esId: ps1.id, name: '히터', w: '1200', m1: '5F', date: '2026-12-25' })]);
+  const pd1 = eh.stores.find(x => x.id === ps1.id).items[0];
+  ok(eh.saved === 'POPUP-1-1' && (await anonOne('ws_eh_view', [pd1.token])).item.pEnd === '2099-12-31', 'POPUP 매장·기기: POPUP-1-1 · 기한 내 QR 정상');
+  await call('ws_eh_store_save', [tk, J({ id: ps1.id, name: '겨울팝업', pStart: '2020-01-01', pEnd: '2020-01-31' })]);
+  const pvExp = await anonOne('ws_eh_view', [pd1.token]);
+  ok(pvExp.ok === false && pvExp.expired === true && /사용기한이 지나/.test(pvExp.error), 'POPUP 기한 만료 → QR 사용불가');
   ok((await call('ws_eh_import', [tk, J({ stores: [{ floor: '1F', no: 1, name: 'a' }], items: [{ floor: '1F', store: 0, no: '1F-1-1', name: 'x' }] })])).error === '이미 전열기기가 들어 있어 가져오지 않습니다 (처음 한 번만).', '엑셀 가져오기: 이미 있으면 안 함');
   await q('delete from eh_devices'); await q('delete from eh_stores');
   ok((await call('ws_eh_import', [tk, J({ stores: [{ floor: '9F', no: 1, name: 'a' }], items: [{ floor: '1F', store: 0, no: '1F-1-1' }] })])).error === '엑셀 내용이 올바르지 않습니다. 다시 골라 주세요.', '엑셀 가져오기: 틀린 내용 → 안내');
@@ -542,7 +551,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(true, '08_settings.sql 실행됨 (두 번)');
   ok(/permission denied/.test(await asErr('anon', "select ws_admin_staff('x')")), '비로그인: 환경설정 못 부름');
   ok(/permission denied/.test(await asErr('authenticated', 'select ws_staff_out()')), '로그인 기기: 도우미(ws_staff_out) 못 부름');
-  ok(/소장만/.test(await asErr('authenticated', 'select ws_admin_staff($1)', [kk])), '직원 기기 → 「소장만」');
+  ok(/소장·부소장·관리자만/.test(await asErr('authenticated', 'select ws_admin_staff($1)', [kk])), '직원 기기 → 「소장·부소장·관리자만」');
   ok(/소장만/.test(await asErr('authenticated', "select ws_risk_save($1, '[]')", [kk])), '위험성 목록: 직원은 못 고침');
   let ad = await call('ws_admin_staff', [tk]);
   ok(ad.ok && ad.staff.length === 3 && ad.staff[0].staff_id === 'S001' && ad.toastSec === 2.6 && ad.staff[0].pin_hash === undefined, '직원 목록 3명 (PIN 정보는 안 보냄), 알림 기본 2.6초');
@@ -684,13 +693,13 @@ alter default privileges in schema public grant all on sequences to anon, authen
   await q("update staff set role = '직원' where staff_id = 'S003'");
   // ══ 메인 메뉴 켜기·끄기 (15_menu.sql, 결정 148) ══
   ok(/소장만/.test(await callErr('ws_admin_set_menu', ['emp', ['map']])) && (await call('ws_menu', ['emp'])).off.length === 0, '메뉴: 끄기는 소장만 · 처음엔 모두 켜짐');
-  ok(JSON.stringify((await call('ws_admin_set_menu', [tk, ['inspect.thermal', 'inspect.x', 'cad']])).off) === '["cad","inspect.thermal"]', '메뉴: 하위·CAD 이름 저장');
+  ok(JSON.stringify((await call('ws_admin_set_menu', [tk, ['inspect.thermal', 'inspect.x', 'cad', 'mat', 'inspect.storecmp']])).off) === '["cad","mat","inspect.thermal","inspect.storecmp"]', '메뉴: 하위·자재현황·매장명비교·CAD 이름 저장');
   ok(JSON.stringify((await call('ws_admin_set_menu', [tk, ['map', 'x', 'map', 'docs']])).off) === '["docs","map"]' && JSON.stringify((await call('ws_menu', ['emp'])).off) === '["docs","map"]', '메뉴: 소장이 끄면 모두에게 (모르는 이름·겹침은 버림)');
-  ok(/사용 중지/.test(await callErr('ws_map_load', ['emp'])) && (await call('ws_map_load', [tk])).ok, '메뉴: 꺼진 지도는 직원에게 서버에서도 막힘 · 소장은 엶');
-  await q("update staff set role = '옵저버' where staff_id = 'S003'"); const mo = await call('ws_map_load', ['emp']);
-  await q("update staff set role = '관리자' where staff_id = 'S003'"); const ma = await call('ws_map_load', ['emp']);
+  ok(/사용 중지/.test(await callErr('ws_map_load', ['emp'])) && /사용 중지/.test(await callErr('ws_map_load', [tk])), '메뉴: 꺼진 지도는 직원·소장 모두에게 서버에서도 막힘');
+  await q("update staff set role = '옵저버' where staff_id = 'S003'"); const mo = await callErr('ws_map_load', ['emp']);
+  await q("update staff set role = '관리자' where staff_id = 'S003'"); const ma = await callErr('ws_map_load', ['emp']);
   await q("update staff set role = '직원' where staff_id = 'S003'");
-  ok(mo.ok && ma.ok, '메뉴: 옵저버·관리자는 꺼진 지도도 엶');
+  ok(/사용 중지/.test(mo) && /사용 중지/.test(ma), '메뉴: 옵저버·관리자도 꺼진 지도는 막힘');
   ok((await call('ws_admin_set_menu', [tk, []])).off.length === 0 && (await call('ws_map_load', ['emp'])).ok && (await one("select value from settings where key = '메인메뉴끄기'")).value === '', '메뉴: 다시 켜면 직원도 엶 (설정 표 「메인메뉴끄기」)');
   ok((await one("select count(*)::int n from map_hist where k = 'lotte_util_lines_1F'")).n === 1 && (await one("select v from map_hist where k = 'lotte_util_lines_1F'")).v === '[]', '기록: 같은 날 같은 칸은 마지막 것만');
   // 업체 바탕 도면
@@ -844,7 +853,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   await call('ws_usage_save', [tk, 'curtain', td0.day, J([{ u: '1G1OUT-1', s: 600, e: 1170 }, { u: '4BR-1', off: true }])]);
   const rp = await call('ws_usage_report', [tk, 'hvac', '', D]);
   ok(rp.ok && rp.rows.length === 2 && rp.rows.find(r => r[1] === '7F-39')[2] === 710 && rp.rows.find(r => r[1] === '6F-36')[2] === 0 && rp.price === null, '리포트 자료: 입력한 장비만 분(미가동 0, 빈 칸 뺌) · 단가 없음');
-  ok(/소장만/.test(await callErr('ws_equip_kw_get', ['emp'])) && /소장만/.test(await callErr('ws_equip_kw_save', ['emp', J({ price: '100' })])), 'kW·단가: 소장만');
+  ok((await call('ws_equip_kw_get', ['emp'])).ok && (await call('ws_equip_kw_save', ['emp', J({})])).ok, 'kW·단가: 전 계정 사용 (결정 554)');
   let kw = await call('ws_equip_kw_save', [tk, J({ price: '130.5', hvac: { '7F-39': '7.5' }, curtain: { '1G1OUT-1': '1.2' } })]);
   ok(kw.ok && Number(kw.price) === 130.5 && Number(kw.hvac.find(u => u.u === '7F-39').kw) === 7.5 && Number(kw.curtain.find(u => u.u === '1G1OUT-1').kw) === 1.2 && kw.hvac.filter(u => u.kw == null).length === 37, 'kW·단가 저장 (나머지는 빈 칸)');
   ok(/0 ~ 1000/.test((await call('ws_equip_kw_save', [tk, J({ hvac: { '7F-39': 'abc' } })])).error) && /단가/.test((await call('ws_equip_kw_save', [tk, J({ price: '-1' })])).error), 'kW·단가: 글자·음수 → 안내');
@@ -917,7 +926,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   // ══ 위험작업신청서 (25_risk.sql, 결정 236) ══
   await db.exec(SQL('25_risk.sql')); await db.exec(SQL('25_risk.sql'));
   const RP = n => { const p = 'risk_photo/' + ym + '/' + n + '.jpg'; return { url: PUB + p, path: p }; };
-  ok(/permission denied/.test(await asErr('anon', "select ws_rw_list('x','','','')")) && /permission denied/.test(await asErr('authenticated', 'select ws_rw_floors()')), '위험작업: 비로그인·도우미 못 부름');
+  ok(/permission denied/.test(await asErr('anon', "select ws_rw_list('x','','','')")) && /permission denied/.test(await asErr('anon', "select ws_rw_update('x','1','','','')")) && /permission denied/.test(await asErr('authenticated', 'select ws_rw_floors()')), '위험작업: 비로그인·도우미 못 부름');
   let rka = await call('ws_rw_add', [tk, '', ' OO인테리어 ', '3F', J(RP('r1')), 'cid00000001aa']);
   ok(rka.ok && rka.item.co === 'OO인테리어' && rka.item.floor === '3F' && /^WS-RK-\d{8}-001$/.test(rka.item.id) && rka.item.src.endsWith('/r1.jpg'), '위험작업: 사진 저장 (업체명 다듬기 · 위치 · 번호)');
   const rkb = await call('ws_rw_add', [tk, '', ' OO인테리어 ', '3F', J(RP('r1')), 'cid00000001aa']);
@@ -926,13 +935,20 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(rkc.ok && rkc.item.co === '' && rkc.item.floor === '' && /-002$/.test(rkc.item.id), '위험작업: 업체·위치 비워도 저장 · 없는 층은 비움');
   ok(/파일 정보/.test(await callErr('ws_rw_add', [tk, '', '', '', J({ url: 'https://evil/x.jpg', path: 'risk_photo/2026-11/a.jpg' }), ''])), '위험작업: 버킷 밖 사진 주소 → 거부');
   ok((await call('ws_rw_add', [tk, '2099-01-01', '', '', J(RP('r3')), ''])).ok === false, '위험작업: 먼 미래 날짜 → 거부');
+  let rku = await call('ws_rw_update', ['emp', rka.item.id, '', ' 수정인테리어 ', '5F']);
+  ok(rku.ok && rku.item.co === '수정인테리어' && rku.item.floor === '5F', '위험작업: 저장된 문구(업체명·위치) 수정 (전 직원)');
+  ok((await call('ws_rw_update', [tk, rka.item.id, '2099-01-01', 'x', '1F'])).ok === false, '위험작업: 수정 시 먼 미래 날짜 → 거부');
+  rku = await call('ws_rw_update', [tk, rka.item.id, '', 'OO인테리어', '3F']);
+  ok(rku.ok && rku.item.co === 'OO인테리어' && rku.item.floor === '3F', '위험작업: 수정 원복');
+  const rko = await call('ws_rw_add', [tk, '2025-10-15', '예전업체', '1F', J(RP('r4')), '']);
+  ok(rko.ok && rko.item.day === '2025-10-15', '위험작업: 과거 날짜 사진 저장');
   let rkl = await call('ws_rw_list', [tk, '', '', '']);
-  ok(rkl.ok && rkl.admin && rkl.list.length === 2 && rkl.list[0].id === rka.item.id && rkl.floors.length === 11, '위험작업: 목록 (같은 날은 저장한 순서)');
+  ok(rkl.ok && rkl.admin && rkl.list.length === 3 && rkl.list[0].id === rka.item.id && rkl.list[2].id === rko.item.id && rkl.floors.length === 11, '위험작업: 목록 (같은 날은 저장한 순서 · 과거 월 포함)');
   ok((await call('ws_rw_list', [tk, '인테리어', '', ''])).list.length === 1 && (await call('ws_rw_list', [tk, '3f', '', ''])).list.length === 1 && (await call('ws_rw_list', [tk, 'zzz', '', ''])).list.length === 0, '위험작업: 업체명·위치 글자로 검색');
   ok((await call('ws_rw_list', ['emp', '', '', ''])).admin === true, '위험작업: 직원도 지우기 버튼 보임 (사용자 11-27)');
-  ok((await call('ws_admin_set_menu', [tk, ['docs.risk']])).ok && /사용 중지/.test(await callErr('ws_rw_list', ['emp', '', '', ''])) && (await call('ws_rw_list', [tk, '', '', ''])).ok, '위험작업: 메뉴를 끄면 직원은 서버에서도 막힘 · 소장은 엶');
+  ok((await call('ws_admin_set_menu', [tk, ['docs.risk']])).ok && /사용 중지/.test(await callErr('ws_rw_list', ['emp', '', '', ''])) && /사용 중지/.test(await callErr('ws_rw_list', [tk, '', '', ''])), '위험작업: 메뉴를 끄면 직원·소장 모두 서버에서도 막힘');
   await call('ws_admin_set_menu', [tk, []]);
-  ok((await call('ws_rw_delete', ['emp', rka.item.id])).ok && (await call('ws_rw_list', [tk, '', '', ''])).list.length === 1 && (await call('ws_rw_delete', [tk, rka.item.id])).ok === false, '위험작업: 직원도 지움 (숨김 처리) · 지운 것을 또 지우면 안내');
+  ok((await call('ws_rw_delete', ['emp', rka.item.id])).ok && (await call('ws_rw_list', [tk, '', '', ''])).list.length === 2 && (await call('ws_rw_delete', [tk, rka.item.id])).ok === false && (await call('ws_rw_update', [tk, rka.item.id, '', 'x', '1F'])).ok === false, '위험작업: 직원도 지움 (숨김 처리) · 지운 것을 또 지우거나 수정하면 안내');
 
   // ══ 주간/야간 작업내역 (26_workhist.sql, 결정 240) ══
   await db.exec(SQL('26_workhist.sql')); await db.exec(SQL('26_workhist.sql'));
@@ -974,7 +990,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
     /2~10장/.test((await call('ws_dn_save', [tk, J(Object.assign({}, xbase, { rest: [{ name: 'x', pics: [{ file: XP('a') }] }] }))])).error) &&
     /2~10장/.test((await call('ws_dn_save', [tk, J(Object.assign({}, xbase, { rest: [{ name: 'x', pics: Array.from({ length: 11 }, (_, i) => ({ file: XP('z' + i) })) }] }))])).error), '야간 식당가 점검: 매장명 필수 · 사진 2~10장');
   ok((await call('ws_dn_list', [tk, '인테리어', '', ''])).list.length === 1 && (await call('ws_dn_list', [tk, '3f', '', ''])).list.length === 1 && (await call('ws_dn_list', [tk, '방염', '', ''])).list.length === 1 && (await call('ws_dn_list', [tk, 'zzz', '', ''])).list.length === 0, '야간작업: 층·업체·작업내용 검색');
-  ok((await call('ws_admin_set_menu', [tk, ['docs.work']])).ok && /사용 중지/.test(await callErr('ws_dw_list', ['emp', '', '', ''])) && /사용 중지/.test(await callErr('ws_dn_list', ['emp', '', '', ''])) && (await call('ws_dw_list', [tk, '', '', ''])).ok, '작업내역: 메뉴를 끄면 직원은 서버에서도 막힘 · 소장은 엶');
+  ok((await call('ws_admin_set_menu', [tk, ['docs.work']])).ok && /사용 중지/.test(await callErr('ws_dw_list', ['emp', '', '', ''])) && /사용 중지/.test(await callErr('ws_dn_list', ['emp', '', '', ''])) && /사용 중지/.test(await callErr('ws_dw_list', [tk, '', '', ''])), '작업내역: 메뉴를 끄면 직원·소장 모두 서버에서도 막힘');
   await call('ws_admin_set_menu', [tk, []]);
   ok((await call('ws_dn_delete', [tk, xn.item.id])).ok && (await call('ws_dn_list', [tk, '', '', ''])).list.length === 0 && (await call('ws_dn_delete', [tk, xn.item.id])).ok === false, '야간작업: 지움 (숨김) · 또 지우면 안내');
   // 야간 식당가 점검 탭 (결정 358): 일자 · 사진 1~30장 · 기타사항
@@ -1039,7 +1055,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const hj3 = await call('ws_hj_save', [tk, J({ id: hj.item.id, day: hj.item.day, items: [{ n: 'a', t: 'x' }], signSite: null })]);
   ok(hj3.ok && hj3.item.signSite === null && hj3.item.signFm.id === hj2.item.signFm.id, '하자점검: 서명을 null 로 보내면 지움');
   ok((await call('ws_hj_list', ['emp', '', '', ''])).list.length === 1 && (await call('ws_hj_list', [tk, 'zzz', '', ''])).list.length === 0 && (await call('ws_hj_list', [tk, 'x', '', ''])).list.length === 1, '하자점검: 직원도 목록 봄 · 글자 검색');
-  ok((await call('ws_admin_set_menu', [tk, ['inspect.defect']])).ok && /사용 중지/.test(await callErr('ws_hj_list', ['emp', '', '', ''])) && (await call('ws_hj_list', [tk, '', '', ''])).ok, '하자점검: 메뉴를 끄면 직원은 서버에서도 막힘 · 소장은 엶');
+  ok((await call('ws_admin_set_menu', [tk, ['inspect.defect']])).ok && /사용 중지/.test(await callErr('ws_hj_list', ['emp', '', '', ''])) && /사용 중지/.test(await callErr('ws_hj_list', [tk, '', '', ''])), '하자점검: 메뉴를 끄면 직원·소장 모두 서버에서도 막힘');
   await call('ws_admin_set_menu', [tk, []]);
   ok((await call('ws_hj_delete', [tk, hj.item.id])).ok && (await call('ws_hj_list', [tk, '', '', ''])).list.length === 0 && (await call('ws_hj_delete', [tk, hj.item.id])).ok === false, '하자점검: 지움 (숨김) · 또 지우면 안내');
   // 여러 직원 합치기 (결정 340 · 2순위 10번): 같은 날 + 정확히 같은 매장명만 합침 · 지운 칸 되살아남 방지
@@ -1189,6 +1205,38 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(/row-level security/.test(await up36(60)), 'QR 올리기: 하루 60개 넘으면 막음');
   ok((await one("select ws_pad0('7', 3, '0') || ',' || ws_pad0('1000', 3, '0') v")).v === '007,1000', '번호 채우기: 1000은 잘리지 않음');
   ok((await one("select count(*)::int n from pg_proc where proname like 'ws\\_%' and proname not in ('ws_pad0', 'ws_pad3') and prosrc ~ 'lpad\\('")).n === 0, '함수에 남은 lpad 없음');
+
+  // 43) 메인 통합 운영 + 이상징후 이력 + 44) 메일 기기등록 없이 접속 + 직원관리(소장·부소장·관리자)
+  await db.exec(SQL('25_risk.sql'));
+  await db.exec(SQL('26_workhist.sql'));
+  await db.exec(SQL('27_defect.sql'));
+  await db.exec(SQL('29_meter.sql'));
+  await db.exec(SQL('43_main_ops.sql')); await db.exec(SQL('43_main_ops.sql'));
+  await q("update staff set role = '부소장' where staff_id = 'S002'");
+  const vice = await login('5678', 'v1', 'https://x/sign/v.png', 'sign/2026-11/v.png', 'S002');
+  ok((await call('ws_admin_staff', [vice.token])).ok === true, '부소장도 직원 관리 조회 가능');
+  await q("update staff set role = '관리자' where staff_id = 'S002'");
+  ok((await call('ws_admin_staff', [vice.token])).ok === true, '관리자도 직원 관리 조회 가능');
+  await q("update staff set role = '직원' where staff_id = 'S002'");
+  ok(/소장·부소장·관리자만/.test(await asErr('authenticated', 'select ws_admin_staff($1)', [vice.token])), '일반 직원은 직원 관리 거절');
+
+  await q("insert into rw_photos (rk_id, photo_day, company, floor, file_id) values ('RW1', $1, '테스트업체', '1F', (select id from files limit 1))", [D]);
+  await q("insert into eh_stores (es_id, floor, store_name, popup_end, active) values ('ES1', 'POPUP', '팝업매장', $1::date + 1, true)", [D]);
+  let ops1 = await call('ws_ops_summary', [tk, '']);
+  ok(ops1.ok && !(ops1.calendar || []).some(x => x.type === '위험'), '메인 캘린더: 위험작업신청서 제외됨');
+  ok((ops1.anomalies || []).some(x => x.key === 'eh:ES1'), '이상징후: 확인 전 POPUP 만료 노출');
+  const ackRes = await call('ws_anomaly_ack', [tk, 'eh:ES1', '기한 임박', 'POPUP 팝업매장 전열필증 만료']);
+  ok(ackRes.ok && ackRes.ackedBy === '홍길동', '이상징후 확인: 확인자 기록');
+  await q("update ws_anomaly_ack set ack_date = ack_date - 1 where item_key = 'eh:ES1'");
+  ops1 = await call('ws_ops_summary', [tk, '']);
+  ok(!(ops1.anomalies || []).some(x => x.key === 'eh:ES1'), '이상징후: 다음 날에도 확인 완료 항목 재노출 안 됨');
+  ok((ops1.anomalyHistory || []).some(x => x.key === 'eh:ES1' && x.ackedBy === '홍길동' && x.txt.includes('팝업매장')), '이상징후 이력: 확인자·내용 조회됨');
+
+  await db.exec(SQL('44_no_device_reg.sql')); await db.exec(SQL('44_no_device_reg.sql'));
+  ok((await as('anon', 'select ws_login_names() r'))[0].r.ok === true, '무메일 접속: anon 으로 ws_login_names 호출 가능');
+  ok((await as('anon', 'select ws_bootstrap($1) r', [tk]))[0].r.ok === true, '무메일 접속: anon 으로 ws_bootstrap 호출 가능');
+  ok(/permission denied/.test(await asErr('anon', 'select * from staff')), '무메일 접속 후에도 anon 의 staff 표 직접 접근 차단 유지');
+  ok(/permission denied/.test(await asErr('anon', "select ws_auth('x')")), '무메일 접속 후에도 anon 의 ws_auth 직접 호출 차단 유지');
 
   await db.close();
   console.log(fail ? '\nSQL 시험 실패 ' + fail + '개' : '\nSQL 시험 통과');
