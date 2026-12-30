@@ -1755,13 +1755,26 @@ def parse_sangsu_receipt_image(img_path):
     상수도 고지서(납부 상세) 이미지에서 하단 표의 '계' 행
     (상수도요금, 하수도요금, 물이용부담금) 금액을 OCR로 추출.
     """
-    result = {"parsed_ok": False, "sangsu": None, "hasu": None, "water_fund": None}
+    result = {"parsed_ok": False, "sangsu": None, "hasu": None, "water_fund": None, "receipt_total": None}
     if not img_path or not os.path.isfile(img_path):
         return result
 
     words, img_w, img_h = _ocr_image_words_windows(img_path)
     if not words:
         return result
+
+    # 0. 상단 '납부금액(원)' 총액 추출 (검산 기준값)
+    total_cands = []
+    for x0, y0, x1, y1, txt in words:
+        t_strip = str(txt or '').strip()
+        if t_strip.endswith('원') and len(re.sub(r'[^0-9]', '', t_strip)) >= 5:
+            val = _clean_krw_digits(t_strip)
+            if val is not None and val > 0:
+                total_cands.append((y0, val))
+    if total_cands:
+        # 상단 납부금액(가장 위에 나오는 'NNN,NNN,NNN원') 우선
+        total_cands.sort(key=lambda item: item[0])
+        result["receipt_total"] = total_cands[0][1]
 
     # 1. 하단 표 헤더(상수도요금 / 하수도요금 / 물이용부담금) 위치 탐색
     # 상단 제목("2026년 12월 상·하수도요금, 물이용부담금")과 구분하기 위해 y가 더 아래쪽(표 영역) 우선

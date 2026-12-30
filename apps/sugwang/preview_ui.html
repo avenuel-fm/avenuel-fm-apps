@@ -920,6 +920,24 @@ tr.baek-gray input {
 tr.baek-gray.baek-hidden {
   display: none;
 }
+.baek-table tr.baek-floor-sep td {
+  border-top: 2px solid var(--navy) !important;
+}
+.baek-use-sub {
+  font-size: 10px;
+  color: var(--text-sub);
+  margin-top: 2px;
+  line-height: 1.2;
+  text-align: right;
+}
+.baek-use-sub.err {
+  color: var(--error);
+  font-weight: 700;
+}
+.baek-curr-input.baek-err {
+  border: 2px solid var(--error) !important;
+  background: var(--white) !important;
+}
 .baek-toolbar {
   display: flex;
   align-items: center;
@@ -1194,17 +1212,18 @@ tr.baek-gray.baek-hidden {
         <div class="form-grid-3">
           <div class="field">
             <label>상수도 요금 (원)</label>
-            <input type="text" inputmode="numeric" id="valSangsu" placeholder="예: 107,115,790" oninput="formatCommaField(this)">
+            <input type="text" inputmode="numeric" id="valSangsu" placeholder="예: 107,115,790" oninput="formatCommaField(this); renderWaterReceiptCheck();">
           </div>
           <div class="field">
             <label>하수도 요금 (원)</label>
-            <input type="text" inputmode="numeric" id="valHasu" placeholder="예: 184,565,300" oninput="formatCommaField(this)">
+            <input type="text" inputmode="numeric" id="valHasu" placeholder="예: 184,565,300" oninput="formatCommaField(this); renderWaterReceiptCheck();">
           </div>
           <div class="field">
             <label>물이용부담금 (원)</label>
-            <input type="text" inputmode="numeric" id="valWaterFund" placeholder="예: 14,276,090" oninput="formatCommaField(this)">
+            <input type="text" inputmode="numeric" id="valWaterFund" placeholder="예: 14,276,090" oninput="formatCommaField(this); renderWaterReceiptCheck();">
           </div>
         </div>
+        <div id="waterCheckStrip" style="display:none; margin-top:6px; padding:6px 10px; border:1px solid var(--line); border-radius:var(--radius); background:var(--tint); font-size:12px; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;"></div>
 
         <hr style="border:0; border-top:1px dashed var(--line); margin: var(--sp-3) 0;">
 
@@ -1276,6 +1295,7 @@ tr.baek-gray.baek-hidden {
             <div id="baekPdfDropZone" class="btn-nav" style="display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; background:var(--white); color:var(--navy); border:1px solid var(--navy); border-radius:var(--radius); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;" onclick="document.getElementById('baekPdfInput').click()" ondragover="event.preventDefault(); this.style.background='var(--tint)';" ondragleave="this.style.background='var(--white)';" ondrop="this.style.background='var(--white)'; handleBaekPdfDrop(event)" title="수도계량기 검침표 PDF 또는 이미지를 드래그하거나 클릭하세요">
               <span class="fnb-pdf-name" style="max-width:210px;">수도계량기 검침표 PDF/이미지</span>
             </div>
+            <span id="baekCheckBadge" style="font-size:12px; margin-left:auto;"></span>
             <input type="file" id="baekPdfInput" accept=".pdf,image/*" style="display:none;" onchange="const f=this.files&&this.files[0]; this.value=''; if(f) uploadBaekPdf(f);">
           </div>
           <div class="data-table-wrap">
@@ -1416,17 +1436,17 @@ tr.baek-gray.baek-hidden {
         </div>
       </div>
 
-      <!-- 2. 백 검침 모달 (좌/우 2단 분할: 한 화면에 56개 전 매장 전수 노출) -->
+      <!-- 2. 백 검침 모달 (구역 나눔 없이 2열 표시 + 층별 구분선) -->
       <div id="modalSubBaek" style="display:none;">
         <div class="baek-toolbar" style="margin-bottom:10px; justify-content:flex-start; gap:8px;">
           <button type="button" class="btn-toggle-gray" id="btnToggleBaekGrayModal" onclick="toggleBaekGray()">회색 음영 매장 접기</button>
           <div id="modalBaekPdfDropZone" class="btn-nav" style="display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; background:var(--white); color:var(--navy); border:1px solid var(--navy); border-radius:var(--radius); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;" onclick="document.getElementById('baekPdfInput').click()" ondragover="event.preventDefault(); this.style.background='var(--tint)';" ondragleave="this.style.background='var(--white)';" ondrop="this.style.background='var(--white)'; handleBaekPdfDrop(event)" title="수도계량기 검침표 PDF 또는 이미지를 드래그하거나 클릭하세요">
             <span class="fnb-pdf-name" style="max-width:210px;">수도계량기 검침표 PDF/이미지</span>
           </div>
+          <span id="modalBaekCheckBadge" style="font-size:12px; margin-left:auto;"></span>
         </div>
         <div class="multi-col-grid">
           <div class="col-panel">
-            <div class="col-panel-title">백 검침 1구역 (B3F ~ 1F)</div>
             <table class="data-table baek-table">
               <thead>
                 <tr><th>층</th><th>매장명</th><th class="col-prev">전월냉수</th><th class="col-curr" style="width:85px;">금월냉수(H)</th><th class="col-prev">전월온수</th><th class="col-curr" style="width:85px;">금월온수(I)</th><th class="col-prev">전월환수</th><th class="col-curr" style="width:85px;">금월환수(J)</th></tr>
@@ -1435,7 +1455,6 @@ tr.baek-gray.baek-hidden {
             </table>
           </div>
           <div class="col-panel">
-            <div class="col-panel-title">백 검침 2구역 (2F ~ 6F)</div>
             <table class="data-table baek-table">
               <thead>
                 <tr><th>층</th><th>매장명</th><th class="col-prev">전월냉수</th><th class="col-curr" style="width:85px;">금월냉수(H)</th><th class="col-prev">전월온수</th><th class="col-curr" style="width:85px;">금월온수(I)</th><th class="col-prev">전월환수</th><th class="col-curr" style="width:85px;">금월환수(J)</th></tr>
@@ -1492,18 +1511,21 @@ tr.baek-gray.baek-hidden {
   </div>
 </div>
 
-<!-- 파일생성 전 누락·점검 확인 모달 -->
+<!-- 파일생성 전 최종 5대 합계 검산 및 점검 확인 모달 -->
 <div class="pdf-preview-modal" id="preflightModal" onclick="if(event.target===this) closePreflightModal()">
-  <div class="pdf-preview-card" style="max-width:560px; width:92%;">
+  <div class="pdf-preview-card" style="max-width:740px; width:94%;">
     <div class="pdf-preview-head">
-      <span>파일생성 전 점검 확인</span>
+      <span>파일생성 전 최종 5대 합계 검산표</span>
       <button type="button" class="btn-nav" onclick="closePreflightModal()" style="height:26px;">닫기 ✕</button>
     </div>
-    <div class="pdf-preview-body" style="padding:16px; text-align:left; font-size:13px; line-height:1.6;">
-      <div id="preflightList" style="max-height:320px; overflow-y:auto;"></div>
-      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px; padding-top:12px; border-top:1px solid var(--line);">
-        <button type="button" class="btn-nav" onclick="closePreflightModal()">돌아가서 확인</button>
-        <button type="button" class="btn-nav pri" onclick="closePreflightModal(); runAutomation(true);">그대로 파일생성</button>
+    <div class="pdf-preview-body" style="padding:16px; text-align:left; font-size:13px; line-height:1.55;">
+      <div id="preflightList" style="max-height:420px; overflow-y:auto;"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid var(--line);">
+        <div id="preflightConfirmWrap" style="font-size:12px;"></div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn-nav" onclick="closePreflightModal()">돌아가서 수정</button>
+          <button type="button" class="btn-nav pri" id="btnPreflightProceed" onclick="closePreflightModal(); runAutomation(true);">최종 파일생성 진행</button>
+        </div>
       </div>
     </div>
   </div>
@@ -3353,11 +3375,59 @@ tr.baek-gray.baek-hidden {
     return Math.round((c - p) * mult * 100) / 100;
   }
 
+  let WATER_RECEIPT_TOTAL = null;
+
+  function getWaterCrossCheck() {
+    const s = Number(stripCommas(document.getElementById('valSangsu')?.value || '')) || 0;
+    const h = Number(stripCommas(document.getElementById('valHasu')?.value || '')) || 0;
+    const f = Number(stripCommas(document.getElementById('valWaterFund')?.value || '')) || 0;
+    const sum = s + h + f;
+    const hasTotal = (WATER_RECEIPT_TOTAL !== null && Number(WATER_RECEIPT_TOTAL) > 0);
+    const diff = hasTotal ? (sum - Number(WATER_RECEIPT_TOTAL)) : 0;
+    return { s, h, f, sum, receiptTotal: hasTotal ? Number(WATER_RECEIPT_TOTAL) : null, diff, ok: !hasTotal || diff === 0 };
+  }
+
+  function renderWaterReceiptCheck() {
+    const el = document.getElementById('waterCheckStrip');
+    if (!el) return;
+    const w = getWaterCrossCheck();
+    if (!w.receiptTotal) {
+      el.style.display = 'none';
+      return;
+    }
+    el.style.display = 'flex';
+    el.style.borderColor = w.ok ? 'var(--line)' : 'var(--error)';
+    el.style.background = w.ok ? 'var(--tint)' : 'var(--white)';
+    el.innerHTML = w.ok
+      ? `<span>입력 합계: <b>${w.sum.toLocaleString()}원</b> = 영수증 납부금액 <b>${w.receiptTotal.toLocaleString()}원</b></span><span style="padding:1px 7px; background:var(--navy); color:var(--white); border-radius:var(--radius); font-size:11px; font-weight:600;">영수증 총액 일치</span>`
+      : `<span>입력 합계: <b>${w.sum.toLocaleString()}원</b> (영수증 납부금액 ${w.receiptTotal.toLocaleString()}원)</span><span style="color:var(--error); font-weight:700;">영수증 총액과 불일치 (차액 ${w.diff > 0 ? '+' : ''}${w.diff.toLocaleString()}원)</span>`;
+  }
+
   function isElecBelowAvg3m(item) {
     if (!item || !item.avg_3m || Number(item.avg_3m) <= 0) return false;
     const u = calcElecUsageNumber(getElecPrevVal(item), getElecCurrVal(item), item.ratio);
     if (u === null || u < 0) return false;
     return u < Number(item.avg_3m);
+  }
+
+  function isElecDigitChange(item) {
+    if (!item || (item.is_formula && !item.is_multi_meter)) return false;
+    const pClean = stripCommas(getElecPrevVal(item));
+    const cClean = stripCommas(getElecCurrVal(item));
+    if (pClean === '' || cClean === '') return false;
+    const p = Number(pClean), c = Number(cClean);
+    if (isNaN(p) || isNaN(c) || p < 100 || c <= 0) return false;
+    const pLen = String(Math.abs(Math.trunc(p))).length;
+    const cLen = String(Math.abs(Math.trunc(c))).length;
+    if (cLen === pLen + 1 && c < p * 1.35) return false;
+    return Math.abs(cLen - pLen) >= 1;
+  }
+
+  function isElecSpike(item) {
+    if (!item || !item.avg_3m || Number(item.avg_3m) <= 0) return false;
+    const u = calcElecUsageNumber(getElecPrevVal(item), getElecCurrVal(item), item.ratio);
+    if (u === null || u <= 0) return false;
+    return u > Number(item.avg_3m) * 2.0;
   }
 
   function formatUsageDiffHtml(prevRaw, curRaw, item = null) {
@@ -3366,10 +3436,17 @@ tr.baek-gray.baek-hidden {
       return '<span style="color:#94A3B8;">-</span>';
     }
     const color = usage < 0 ? 'var(--error)' : 'var(--navy)';
-    const belowHtml = (item && isElecBelowAvg3m(item))
-      ? `<div style="font-size:10px; color:var(--error); font-weight:600; white-space:nowrap; margin-top:2px;" title="3개월 평균: ${Number(item.avg_3m).toLocaleString()}">3개월 평균값보다 낮음</div>`
-      : '';
-    return `<span style="font-weight:600; color:${color};">${usage.toLocaleString()}</span>${belowHtml}`;
+    const notes = [];
+    if (item && isElecDigitChange(item)) {
+      notes.push('<div style="font-size:10px; color:var(--error); font-weight:600; white-space:nowrap; margin-top:2px;">자릿수 변동 확인</div>');
+    }
+    if (item && isElecSpike(item)) {
+      notes.push(`<div style="font-size:10px; color:var(--error); font-weight:600; white-space:nowrap; margin-top:2px;" title="3개월 평균: ${Number(item.avg_3m).toLocaleString()}">사용량 급등 (평균 200%↑)</div>`);
+    }
+    if (item && isElecBelowAvg3m(item)) {
+      notes.push(`<div style="font-size:10px; color:var(--error); font-weight:600; white-space:nowrap; margin-top:2px;" title="3개월 평균: ${Number(item.avg_3m).toLocaleString()}">3개월 평균값보다 낮음</div>`);
+    }
+    return `<span style="font-weight:600; color:${color};">${usage.toLocaleString()}</span>${notes.join('')}`;
   }
 
   function refreshElecRowUi(row) {
@@ -3437,7 +3514,7 @@ tr.baek-gray.baek-hidden {
       if (el2) el2.textContent = msg;
       return;
     }
-    let eq = 0, low = 0, emp = 0, belowAvg = 0;
+    let eq = 0, low = 0, emp = 0, belowAvg = 0, spikeCnt = 0;
     list.forEach(item => {
       const cur = getElecCurrVal(item);
       const prevD = getElecPrevVal(item);
@@ -3446,6 +3523,7 @@ tr.baek-gray.baek-hidden {
       else if (d.kind === 'lower') low++;
       else if (d.kind === 'empty') emp++;
       if (isElecBelowAvg3m(item)) belowAvg++;
+      if (isElecDigitChange(item) || isElecSpike(item)) spikeCnt++;
     });
     const mkSummaryBtn = (kind, label, cnt, isDanger) => {
       const active = (ELEC_SUMMARY_FILTER === kind);
@@ -3459,7 +3537,7 @@ tr.baek-gray.baek-hidden {
       const fg = active ? 'var(--white)' : accent;
       return `<button type="button" onclick="toggleElecSummaryFilter('${kind}')" style="display:inline-flex; align-items:center; padding:2px 8px; border:1px solid ${accent}; border-radius:var(--radius); background:${bg}; color:${fg}; font-size:12px; font-weight:600; cursor:pointer; font-family:inherit;" title="클릭하면 해당 항목만 모아봅니다">${label}: ${cnt}건</button>`;
     };
-    const filterLabels = { equal: '전월과 동일만 보기', lower: '전월보다 낮음만 보기', empty: '미입력만 보기', belowAvg: '3개월 평균값보다 낮음만 보기' };
+    const filterLabels = { equal: '전월과 동일만 보기', lower: '전월보다 낮음만 보기', empty: '미입력만 보기', belowAvg: '3개월 평균값보다 낮음만 보기', spike: '급등·자릿수 확인만 보기' };
     const filterTag = ELEC_SUMMARY_FILTER ? ` (${filterLabels[ELEC_SUMMARY_FILTER] || ''})` : '';
     const html = `
       <span>총 <b>${list.length}</b>개소 로드됨${filterTag}</span>
@@ -3468,6 +3546,7 @@ tr.baek-gray.baek-hidden {
         ${mkSummaryBtn('lower', '전월보다 낮음', low, true)}
         ${mkSummaryBtn('empty', '미입력', emp, false)}
         ${mkSummaryBtn('belowAvg', '3개월 평균값보다 낮음', belowAvg, true)}
+        ${mkSummaryBtn('spike', '사용량 급등 / 자릿수', spikeCnt, true)}
       </span>`;
     if (el1) el1.innerHTML = html;
     if (el2) el2.innerHTML = html;
@@ -3679,6 +3758,7 @@ tr.baek-gray.baek-hidden {
   function matchElecSummaryFilter(item, kind) {
     if (!kind) return true;
     if (kind === 'belowAvg') return isElecBelowAvg3m(item);
+    if (kind === 'spike') return isElecDigitChange(item) || isElecSpike(item);
     const prevVal = getElecPrevVal(item);
     const curVal = getElecCurrVal(item);
     const diff = evaluateMeterDiff(prevVal, curVal, Boolean(item.is_formula && !item.is_multi_meter));
@@ -3689,7 +3769,7 @@ tr.baek-gray.baek-hidden {
     const prevVal = getElecPrevVal(item);
     const curVal = getElecCurrVal(item);
     const diff = evaluateMeterDiff(prevVal, curVal, Boolean(item.is_formula && !item.is_multi_meter));
-    return diff.kind === 'lower' || diff.kind === 'equal' || diff.kind === 'empty' || isElecBelowAvg3m(item);
+    return diff.kind === 'lower' || diff.kind === 'equal' || diff.kind === 'empty' || isElecBelowAvg3m(item) || isElecDigitChange(item) || isElecSpike(item);
   }
 
   function toggleElecSummaryFilter(kind) {
@@ -3951,10 +4031,61 @@ tr.baek-gray.baek-hidden {
     const modalInp = document.getElementById(`m_baek_${field}_${row}`);
     if (mainInp && mainInp.value !== formatted) mainInp.value = formatted;
     if (modalInp && modalInp.value !== formatted) modalInp.value = formatted;
+    refreshBaekRowUsageUi(row);
   }
 
-  function createBaekTr(item, idPrefix) {
+  function getBaekUsageMeta(prevRaw, currRaw) {
+    const pClean = stripCommas(prevRaw);
+    const cClean = stripCommas(currRaw);
+    if (cClean === '') return { text: '미입력', isErr: false, diff: null };
+    const p = pClean === '' ? 0 : Number(pClean);
+    const c = Number(cClean);
+    if (isNaN(p) || isNaN(c)) return { text: '-', isErr: false, diff: null };
+    const diff = Math.round((c - p) * 100) / 100;
+    if (diff < 0) return { text: `${diff.toLocaleString()} (마이너스)`, isErr: true, diff };
+    return { text: `사용 ${diff.toLocaleString()}`, isErr: false, diff };
+  }
+
+  function refreshBaekRowUsageUi(row) {
+    const item = (getActiveMeta().baek || []).find(x => x.row === row);
+    if (!item) return;
+    const pairs = [['c', 'h'], ['d', 'i'], ['e', 'j']];
+    pairs.forEach(([pf, cf]) => {
+      const meta = getBaekUsageMeta(getBaekPrevVal(item, pf), getBaekCurrVal(item, cf));
+      ['', 'm_'].forEach(prefix => {
+        const sub = document.getElementById(`${prefix}baek_use_${cf}_${row}`);
+        if (sub) {
+          sub.textContent = meta.text;
+          sub.classList.toggle('err', meta.isErr);
+        }
+        const inp = document.getElementById(`${prefix}baek_${cf}_${row}`);
+        if (inp) inp.classList.toggle('baek-err', meta.isErr);
+      });
+    });
+    updateBaekSummaryBadge();
+  }
+
+  function updateBaekSummaryBadge() {
+    const list = (getActiveMeta().baek || []).filter(x => !x.is_gray);
+    let negCnt = 0;
+    list.forEach(item => {
+      [['c', 'h'], ['d', 'i'], ['e', 'j']].forEach(([pf, cf]) => {
+        const meta = getBaekUsageMeta(getBaekPrevVal(item, pf), getBaekCurrVal(item, cf));
+        if (meta.isErr) negCnt++;
+      });
+    });
+    const html = negCnt > 0
+      ? `<span style="color:var(--error); font-weight:700;">마이너스 사용량: ${negCnt}건 확인 필요</span>`
+      : `<span style="color:var(--text-sub);">마이너스 사용량: <b>0건</b></span>`;
+    ['baekCheckBadge', 'modalBaekCheckBadge'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = html;
+    });
+  }
+
+  function createBaekTr(item, idPrefix, isFloorBoundary = false) {
     const tr = document.createElement('tr');
+    if (isFloorBoundary) tr.classList.add('baek-floor-sep');
     if (item.is_gray) {
       tr.classList.add('baek-gray');
       if (BAEK_HIDE_GRAY) tr.classList.add('baek-hidden');
@@ -3968,15 +4099,18 @@ tr.baek-gray.baek-hidden {
     const fmtPrevC = formatCommaInt(prevC);
     const fmtPrevD = formatCommaInt(prevD);
     const fmtPrevE = formatCommaInt(prevE);
+    const uH = getBaekUsageMeta(prevC, valH);
+    const uI = getBaekUsageMeta(prevD, valI);
+    const uJ = getBaekUsageMeta(prevE, valJ);
     tr.innerHTML = `
       <td>${item.floor || '-'}</td>
       <td style="text-align:left; font-weight:500;">${item.name}</td>
-      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_c_${item.row}" value="${fmtPrevC}" title="클릭하여 전월냉수 수정" oninput="onBaekPrevInputChange(${item.row}, 'c', this.value)"></td>
-      <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input" id="${idPrefix}baek_h_${item.row}" placeholder="미입력" value="${formatCommaInt(valH)}" oninput="onBaekCurrInputChange(${item.row}, 'h', this.value)"></td>
-      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_d_${item.row}" value="${fmtPrevD}" title="클릭하여 전월온수 수정" oninput="onBaekPrevInputChange(${item.row}, 'd', this.value)"></td>
-      <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input" id="${idPrefix}baek_i_${item.row}" placeholder="미입력" value="${formatCommaInt(valI)}" oninput="onBaekCurrInputChange(${item.row}, 'i', this.value)"></td>
-      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_e_${item.row}" value="${fmtPrevE}" title="클릭하여 전월환수 수정" oninput="onBaekPrevInputChange(${item.row}, 'e', this.value)"></td>
-      <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input" id="${idPrefix}baek_j_${item.row}" placeholder="미입력" value="${formatCommaInt(valJ)}" oninput="onBaekCurrInputChange(${item.row}, 'j', this.value)"></td>
+      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_c_${item.row}" value="${fmtPrevC}" title="클릭하여 전월냉수 수정" oninput="onBaekPrevInputChange(${item.row}, 'c', this.value); refreshBaekRowUsageUi(${item.row});"></td>
+      <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input ${uH.isErr ? 'baek-err' : ''}" id="${idPrefix}baek_h_${item.row}" placeholder="미입력" value="${formatCommaInt(valH)}" oninput="onBaekCurrInputChange(${item.row}, 'h', this.value)"><div class="baek-use-sub ${uH.isErr ? 'err' : ''}" id="${idPrefix}baek_use_h_${item.row}">${uH.text}</div></td>
+      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_d_${item.row}" value="${fmtPrevD}" title="클릭하여 전월온수 수정" oninput="onBaekPrevInputChange(${item.row}, 'd', this.value); refreshBaekRowUsageUi(${item.row});"></td>
+      <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input ${uI.isErr ? 'baek-err' : ''}" id="${idPrefix}baek_i_${item.row}" placeholder="미입력" value="${formatCommaInt(valI)}" oninput="onBaekCurrInputChange(${item.row}, 'i', this.value)"><div class="baek-use-sub ${uI.isErr ? 'err' : ''}" id="${idPrefix}baek_use_i_${item.row}">${uI.text}</div></td>
+      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_e_${item.row}" value="${fmtPrevE}" title="클릭하여 전월환수 수정" oninput="onBaekPrevInputChange(${item.row}, 'e', this.value); refreshBaekRowUsageUi(${item.row});"></td>
+      <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input ${uJ.isErr ? 'baek-err' : ''}" id="${idPrefix}baek_j_${item.row}" placeholder="미입력" value="${formatCommaInt(valJ)}" oninput="onBaekCurrInputChange(${item.row}, 'j', this.value)"><div class="baek-use-sub ${uJ.isErr ? 'err' : ''}" id="${idPrefix}baek_use_j_${item.row}">${uJ.text}</div></td>
     `;
     return tr;
   }
@@ -4000,11 +4134,17 @@ tr.baek-gray.baek-hidden {
     const rowsToShow = FILTER_ANOMALIES_ONLY ? list.filter(isBaekAnomaly) : list;
     if (!rowsToShow.length) {
       tbody.innerHTML = '<tr><td colspan="8" style="padding:20px; color:#15803D;">미입력된 백 검침 항목이 없습니다.</td></tr>';
+      updateBaekSummaryBadge();
       return;
     }
-    rowsToShow.forEach((item) => {
-      tbody.appendChild(createBaekTr(item, ''));
+    let prevFloor = null;
+    rowsToShow.forEach((item, idx) => {
+      const curFloor = String(item.floor || '').trim();
+      const isBoundary = (idx > 0 && curFloor && prevFloor !== null && curFloor !== prevFloor);
+      tbody.appendChild(createBaekTr(item, '', isBoundary));
+      if (curFloor) prevFloor = curFloor;
     });
+    updateBaekSummaryBadge();
   }
 
   function onFnbInputChange(row, field, rawVal) {
@@ -4030,6 +4170,40 @@ tr.baek-gray.baek-hidden {
       if (el.value !== formatted) el.value = formatted;
       el.classList.toggle('fnb-unfilled', isUnfilled);
     });
+    refreshAllFnbNotes();
+  }
+
+  function getFnbMedianUnitPrice() {
+    const list = getActiveMeta().fnb || [];
+    const units = [];
+    list.forEach(item => {
+      const ed = FNB_EDITS[item.row] || {};
+      const u = parseFloat(stripCommas(ed.u ?? ''));
+      const a = parseFloat(stripCommas(ed.a ?? ''));
+      if (!isNaN(u) && !isNaN(a) && u > 0 && a > 0) units.push(a / u);
+    });
+    if (units.length < 2) return 0;
+    units.sort((x, y) => x - y);
+    return units[Math.floor(units.length / 2)];
+  }
+
+  function isFnbUnitOutlier(item) {
+    const med = getFnbMedianUnitPrice();
+    if (!med) return false;
+    const ed = FNB_EDITS[item.row] || {};
+    const u = parseFloat(stripCommas(ed.u ?? ''));
+    const a = parseFloat(stripCommas(ed.a ?? ''));
+    if (isNaN(u) || isNaN(a) || u <= 0 || a <= 0) return false;
+    return Math.abs((a / u) - med) / med > 0.15;
+  }
+
+  function refreshAllFnbNotes() {
+    (getActiveMeta().fnb || []).forEach(item => {
+      ['', 'm_'].forEach(prefix => {
+        const noteEl = document.getElementById(`${prefix}fnb_note_${item.row}`);
+        if (noteEl) noteEl.innerHTML = renderFnbNoteHtml(item);
+      });
+    });
   }
 
   function renderFnbNoteHtml(item) {
@@ -4040,6 +4214,17 @@ tr.baek-gray.baek-hidden {
         parts.push('<span style="color:#15803D; font-weight:600;">고지서 추출 완료</span>');
       } else {
         parts.push('<span style="color:var(--error); font-weight:600;">고지서 수치 인식 실패</span>');
+      }
+    }
+    const ed = FNB_EDITS[item.row] || {};
+    const u = parseFloat(stripCommas(ed.u ?? ''));
+    const a = parseFloat(stripCommas(ed.a ?? ''));
+    if (!isNaN(u) && !isNaN(a) && u > 0 && a > 0) {
+      const unit = Math.round(a / u);
+      if (isFnbUnitOutlier(item)) {
+        parts.push(`<span style="color:var(--error); font-weight:700;">단가 ${unit.toLocaleString()}원/㎥ (단가 이상 확인 필요)</span>`);
+      } else {
+        parts.push(`<span style="color:var(--text-sub);">단가 ${unit.toLocaleString()}원/㎥</span>`);
       }
     }
     return parts.length ? parts.join(' · ') : '-';
@@ -4608,11 +4793,22 @@ tr.baek-gray.baek-hidden {
       return;
     }
     let mid = Math.ceil(list.length / 2);
+    let prevFloor1 = null;
+    let prevFloor2 = null;
 
     list.forEach((item, idx) => {
-      const tr = createBaekTr(item, 'm_');
-      if (idx < mid) col1.appendChild(tr); else col2.appendChild(tr);
+      const curFloor = String(item.floor || '').trim();
+      if (idx < mid) {
+        const isBoundary = (idx > 0 && curFloor && prevFloor1 !== null && curFloor !== prevFloor1);
+        col1.appendChild(createBaekTr(item, 'm_', isBoundary));
+        if (curFloor) prevFloor1 = curFloor;
+      } else {
+        const isBoundary = (idx > mid && curFloor && prevFloor2 !== null && curFloor !== prevFloor2);
+        col2.appendChild(createBaekTr(item, 'm_', isBoundary));
+        if (curFloor) prevFloor2 = curFloor;
+      }
     });
+    updateBaekSummaryBadge();
   }
 
   function renderModalFnb() {
@@ -4930,6 +5126,9 @@ tr.baek-gray.baek-hidden {
       PHOTO_META[slotKey] = { filename: data.filename || name, url: API_BASE + data.rel_url };
       if (slotKey === 'sangsu_photo' && data.parsed_water && data.parsed_water.parsed_ok) {
         const pw = data.parsed_water;
+        if (pw.receipt_total !== null && pw.receipt_total !== undefined) {
+          WATER_RECEIPT_TOTAL = Number(pw.receipt_total);
+        }
         const fillNum = (elId, val) => {
           if (val === null || val === undefined) return;
           const el = document.getElementById(elId);
@@ -4941,6 +5140,7 @@ tr.baek-gray.baek-hidden {
         fillNum('valSangsu', pw.sangsu);
         fillNum('valHasu', pw.hasu);
         fillNum('valWaterFund', pw.water_fund);
+        renderWaterReceiptCheck();
         showTopToast('상수도 영수증 금액(상수도·하수도·물이용부담금)이 자동 입력되었습니다.');
       }
       saveDraftToLocalStorage(false);
@@ -5139,15 +5339,79 @@ tr.baek-gray.baek-hidden {
     const activeMeta = getActiveMeta();
     if (!skipPreflight) {
       const issues = collectPreflightIssues();
-      if (issues.length > 0) {
-        const listEl = document.getElementById('preflightList');
-        if (listEl) {
-          listEl.innerHTML = '<div style="margin-bottom:8px; color:var(--ink-muted);">아래 항목을 확인한 뒤 계속 진행하시겠습니까?</div>' +
-            issues.map(i => `<div style="margin-bottom:6px;">• ${i}</div>`).join('');
+      const wCheck = getWaterCrossCheck();
+      const elecList = activeMeta.elec || [];
+      let elecUsageSum = 0, elecCrit = 0;
+      elecList.forEach(item => {
+        const u = calcElecUsageNumber(getElecPrevVal(item), getElecCurrVal(item), item.ratio);
+        if (u !== null && u > 0) elecUsageSum += u;
+        const d = evaluateMeterDiff(getElecPrevVal(item), getElecCurrVal(item), Boolean(item.is_formula && !item.is_multi_meter));
+        if (d.kind === 'lower' || isElecDigitChange(item) || isElecSpike(item)) elecCrit++;
+      });
+      const baekActive = (activeMeta.baek || []).filter(x => !x.is_gray);
+      let baekNeg = 0;
+      baekActive.forEach(item => {
+        [['c', 'h'], ['d', 'i'], ['e', 'j']].forEach(([pf, cf]) => {
+          if (getBaekUsageMeta(getBaekPrevVal(item, pf), getBaekCurrVal(item, cf)).isErr) baekNeg++;
+        });
+      });
+      const fnbList = activeMeta.fnb || [];
+      let fnbSumA = 0, fnbOutliers = 0, staffAmount = 0;
+      fnbList.forEach(item => {
+        const ed = FNB_EDITS[item.row] || {};
+        const a = parseFloat(stripCommas(ed.a ?? '')) || 0;
+        fnbSumA += a;
+        if (item.row === 6) staffAmount = a;
+        if (isFnbUnitOutlier(item)) fnbOutliers++;
+      });
+      const staffMrv = staffAmount > 16390 ? (staffAmount - 16390) : staffAmount;
+      const ebiKwh = Number(stripCommas(document.getElementById('valElecKwh')?.value || '')) || 0;
+
+      const summaryRows = [
+        { area: '1. 전기검침', desc: `에비뉴엘 전체 <b>${ebiKwh.toLocaleString()} kWh</b> · 임대매장 검침 합계 <b>${Math.round(elecUsageSum).toLocaleString()} kWh</b> (역전·자릿수·급등 ${elecCrit}건)`, ok: elecCrit === 0 },
+        { area: '2. 상수도 영수증', desc: `상수도+하수도+물이용부담금 합계 <b>${wCheck.sum.toLocaleString()}원</b>${wCheck.receiptTotal ? ` (영수증 ${wCheck.receiptTotal.toLocaleString()}원 · 차액 ${wCheck.diff.toLocaleString()}원)` : ''}`, ok: wCheck.ok },
+        { area: '3. 백 검침', desc: `활성 ${baekActive.length}개소 중 마이너스(금월 &lt; 전월) <b>${baekNeg}건</b>`, ok: baekNeg === 0 },
+        { area: '4. F&amp;B 가스', desc: `11개소 총액 <b>${Math.round(fnbSumA).toLocaleString()}원</b> · 단가 이상 업소 <b>${fnbOutliers}건</b>`, ok: fnbOutliers === 0 },
+        { area: '5. 직원식당 연동', desc: `임대업소가스사용량@ <b>${Math.round(staffAmount).toLocaleString()}원</b> ↔ MRV G150 <b>${Math.round(staffMrv).toLocaleString()}원</b> (-16,390원 차감)`, ok: true }
+      ];
+      const critCount = summaryRows.filter(r => !r.ok).length;
+
+      const tableHtml = `
+        <table class="data-table" style="margin-bottom:12px;">
+          <thead>
+            <tr><th style="width:125px;">검산 영역</th><th>핵심 합계 및 교차 대조</th><th style="width:88px;">결과</th></tr>
+          </thead>
+          <tbody>
+            ${summaryRows.map(r => `
+              <tr>
+                <td style="font-weight:600;">${r.area}</td>
+                <td style="text-align:left;">${r.desc}</td>
+                <td>${r.ok ? '<span style="padding:1px 6px; background:var(--navy); color:var(--white); border-radius:var(--radius); font-size:11px;">일치</span>' : '<span style="color:var(--error); font-weight:700; font-size:11px;">확인 필요</span>'}</td>
+              </tr>`).join('')}
+          </tbody>
+        </table>`;
+      const issuesHtml = issues.length
+        ? `<div style="border-top:1px solid var(--line); padding-top:8px;"><div style="font-weight:600; margin-bottom:4px;">참고 점검 항목 (${issues.length}건)</div>${issues.map(i => `<div style="margin-bottom:4px;">• ${i}</div>`).join('')}</div>`
+        : '';
+
+      const listEl = document.getElementById('preflightList');
+      if (listEl) listEl.innerHTML = tableHtml + issuesHtml;
+
+      const confirmWrap = document.getElementById('preflightConfirmWrap');
+      const btnProceed = document.getElementById('btnPreflightProceed');
+      if (critCount > 0) {
+        if (btnProceed) btnProceed.disabled = true;
+        if (confirmWrap) {
+          confirmWrap.innerHTML = `<label style="display:inline-flex; align-items:center; gap:6px; color:var(--error); font-weight:700; cursor:pointer;"><input type="checkbox" id="preflightForceConfirm" onchange="document.getElementById('btnPreflightProceed').disabled = !this.checked"> 검산 확인 필요 ${critCount}건을 확인했으며 그대로 생성합니다.</label>`;
         }
-        document.getElementById('preflightModal')?.classList.add('active');
-        return;
+      } else {
+        if (btnProceed) btnProceed.disabled = false;
+        if (confirmWrap) {
+          confirmWrap.innerHTML = '<span style="color:var(--navy); font-weight:600;">5대 핵심 검산 항목 이상 없음</span>';
+        }
       }
+      document.getElementById('preflightModal')?.classList.add('active');
+      return;
     }
 
     const btn = document.getElementById('btnRun');
