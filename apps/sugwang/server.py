@@ -1,0 +1,422 @@
+import http.server
+import json
+import os
+import re
+import shutil
+import base64
+import socket
+import mimetypes
+import urllib.parse
+from auto_sugwang_engine import (
+    process_automation,
+    extract_meters_preview,
+    extract_elec_bill_info,
+    parse_fnb_gas_file,
+    parse_baek_meter_file,
+    match_fnb_store_from_text,
+)
+
+PORT = 8089
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+OUTPUT_DIR = os.path.join(BASE_DIR, "output")
+
+ALLOWED_SLOTS = {
+    "sugwang_prev",
+    "mgmt_curr",
+    "elec_bill",
+    "energy_report",
+    "water_op",
+    "water_daily",
+    "remote_meter",
+    "manual_meter",
+    "sangsu_photo",
+    "jiha_photo",
+    "ebi_capture",
+}
+
+
+def safe_filename(name):
+    base = os.path.basename(name or "file")
+    base = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", base).strip()
+    return base or "upload.bin"
+
+
+def safe_period(period_str):
+    p = (period_str or "").strip()
+    return p if re.match(r"^\d{4}-\d{2}$", p) else ""
+
+
+def get_period_upload_dir(period):
+    p = safe_period(period)
+    return os.path.join(UPLOAD_DIR, p) if p else UPLOAD_DIR
+
+
+def scan_slot_files(upload_root, period=""):
+    found = {}
+    if not os.path.isdir(upload_root):
+        return found
+    prefix = f"/uploads/{period}" if period else "/uploads"
+    for slot in ALLOWED_SLOTS:
+        slot_dir = os.path.join(upload_root, slot)
+        if not os.path.isdir(slot_dir):
+            continue
+        files = [f for f in os.listdir(slot_dir) if os.path.isfile(os.path.join(slot_dir, f))]
+        if files:
+            fname = files[0]
+            found[slot] = {
+                "path": os.path.join(slot_dir, fname),
+                "filename": fname,
+                "rel_url": f"{prefix}/{slot}/{urllib.parse.quote(fname)}",
+            }
+    return found
+
+
+class CustomHandler(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=BASE_DIR, **kwargs)
+
+    def end_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        super().end_headers()
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.end_headers()
+
+    def _send_json(self, code, data):
+        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+        self.wfile.flush()
+
+    def do_GET(self):
+        parsed_url = urllib.parse.urlparse(self.path)
+        if parsed_url.path == "/api/status":
+            qs = urllib.parse.parse_qs(parsed_url.query)
+            period = safe_period((qs.get("period") or [""])[0])
+            upload_root = get_period_upload_dir(period)
+            self._send_json(200, {
+                "status": "ok",
+                "base_dir": BASE_DIR,
+                "output_dir": OUTPUT_DIR,
+                "period": period,
+                "slots": scan_slot_files(upload_root, period),
+            })
+            return
+
+        if parsed_url.path == "/api/download":
+            qs = urllib.parse.parse_qs(parsed_url.query)
+            raw_name = (qs.get("file") or [""])[0]
+            fname = os.path.basename(raw_name)
+            if not fname:
+                self._send_json(400, {"status": "error", "message": "파일명이 비어 있습니다."})
+                return
+            target_path = os.path.abspath(os.path.join(OUTPUT_DIR, fname))
+            output_root = os.path.abspath(OUTPUT_DIR)
+            if not target_path.startswith(output_root + os.sep) or not os.path.isfile(target_path):
+                self._send_json(404, {"status": "error", "message": f"파일을 찾을 수 없습니다: {fname}"})
+                return
+
+            ctype, _ = mimetypes.guess_type(target_path)
+            ctype = ctype or "application/octet-stream"
+            encoded_name = urllib.parse.quote(fname)
+            with open(target_path, "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{encoded_name}")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            self.wfile.flush()
+            return
+
+        super().do_GET()
+
+    def do_POST(self):
+        parsed_url = urllib.parse.urlparse(self.path)
+        content_length = int(self.headers.get("Content-Length", 0))
+
+        if parsed_url.path == "/api/verify_files":
+            post_data = self.rfile.read(content_length)
+            try:
+                body = json.loads(post_data.decode("utf-8"))
+                period = safe_period(body.get("period"))
+                paths = body.get("paths") or {}
+                exists = {}
+                for slot, p in paths.items():
+                    exists[slot] = bool(p and os.path.isfile(p))
+                upload_root = get_period_upload_dir(period)
+                server_files = scan_slot_files(upload_root, period)
+                self._send_json(200, {
+                    "status": "success",
+                    "period": period,
+                    "exists": exists,
+                    "server_files": server_files,
+                })
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/upload":
+            qs = urllib.parse.parse_qs(parsed_url.query)
+            slot = (qs.get("slot") or [""])[0].strip()
+            period = safe_period((qs.get("period") or [""])[0])
+            raw_name = (qs.get("filename") or [""])[0]
+            if slot not in ALLOWED_SLOTS:
+                self._send_json(400, {"status": "error", "message": f"허용되지 않은 슬롯입니다: {slot}"})
+                return
+            fname = safe_filename(urllib.parse.unquote(raw_name))
+            if "." not in fname:
+                ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip()
+                ext = mimetypes.guess_extension(ctype) or ".png"
+                fname = f"{fname}{ext}"
+
+            upload_root = get_period_upload_dir(period)
+            os.makedirs(upload_root, exist_ok=True)
+            slot_dir = os.path.join(upload_root, slot)
+            os.makedirs(slot_dir, exist_ok=True)
+            for old in os.listdir(slot_dir):
+                old_p = os.path.join(slot_dir, old)
+                if os.path.isfile(old_p):
+                    try:
+                        os.remove(old_p)
+                    except OSError:
+                        pass
+
+            save_path = os.path.join(slot_dir, fname)
+            data = self.rfile.read(content_length) if content_length > 0 else b""
+            with open(save_path, "wb") as f:
+                f.write(data)
+
+            rel_prefix = f"/uploads/{period}" if period else "/uploads"
+            self._send_json(200, {
+                "status": "success",
+                "slot": slot,
+                "period": period,
+                "filename": fname,
+                "path": save_path,
+                "rel_url": f"{rel_prefix}/{slot}/{urllib.parse.quote(fname)}",
+                "size": len(data),
+            })
+            return
+
+        if parsed_url.path == "/api/extract_elec_bill":
+            post_data = self.rfile.read(content_length)
+            try:
+                config = json.loads(post_data.decode("utf-8"))
+                result = extract_elec_bill_info(config.get("elec_bill_path"))
+                self._send_json(200, result)
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/preview_meters":
+            post_data = self.rfile.read(content_length)
+            try:
+                config = json.loads(post_data.decode("utf-8"))
+                result = extract_meters_preview(config)
+                self._send_json(200, result)
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/parse_baek_pdf":
+            qs = urllib.parse.parse_qs(parsed_url.query)
+            period = safe_period((qs.get("period") or [""])[0])
+            raw_name = (qs.get("filename") or [""])[0]
+            fname = safe_filename(urllib.parse.unquote(raw_name) or "baek_meter.pdf")
+            try:
+                upload_root = get_period_upload_dir(period)
+                baek_dir = os.path.join(upload_root, "baek_pdf")
+                os.makedirs(baek_dir, exist_ok=True)
+                for old in os.listdir(baek_dir):
+                    old_p = os.path.join(baek_dir, old)
+                    if os.path.isfile(old_p):
+                        try:
+                            os.remove(old_p)
+                        except OSError:
+                            pass
+                ext = os.path.splitext(fname)[1].lower()
+                if not ext:
+                    ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip()
+                    ext = mimetypes.guess_extension(ctype) or ".pdf"
+                src_path = os.path.join(baek_dir, f"baek_src{ext}")
+                data = self.rfile.read(content_length) if content_length > 0 else b""
+                with open(src_path, "wb") as f:
+                    f.write(data)
+                stores = []
+                hdr = self.headers.get("X-Baek-Stores") or ""
+                if hdr:
+                    try:
+                        stores = json.loads(base64.b64decode(hdr).decode("utf-8"))
+                    except Exception:
+                        stores = []
+                rel_prefix = f"/uploads/{period}/baek_pdf" if period else "/uploads/baek_pdf"
+                result = parse_baek_meter_file(src_path, baek_dir, rel_prefix, stores)
+                result["filename"] = fname
+                self._send_json(200, result)
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/parse_fnb_pdf":
+            qs = urllib.parse.parse_qs(parsed_url.query)
+            raw_row = (qs.get("row") or [""])[0].strip()
+            period = safe_period((qs.get("period") or [""])[0])
+            raw_name = (qs.get("filename") or [""])[0]
+            fname = safe_filename(urllib.parse.unquote(raw_name) or "fnb_auto.pdf")
+            try:
+                upload_root = get_period_upload_dir(period)
+                fnb_dir = os.path.join(upload_root, "fnb_pdf")
+                os.makedirs(fnb_dir, exist_ok=True)
+                ext = os.path.splitext(fname)[1].lower()
+                if not ext:
+                    ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip()
+                    ext = mimetypes.guess_extension(ctype) or ".pdf"
+                data = self.rfile.read(content_length) if content_length > 0 else b""
+                rel_prefix = f"/uploads/{period}/fnb_pdf" if period else "/uploads/fnb_pdf"
+
+                if raw_row == "auto":
+                    tmp_src = os.path.join(fnb_dir, f"_tmp_auto_src{ext}")
+                    tmp_img = os.path.join(fnb_dir, "_tmp_auto.png")
+                    with open(tmp_src, "wb") as f:
+                        f.write(data)
+                    stores = []
+                    hdr = self.headers.get("X-Fnb-Stores") or ""
+                    if hdr:
+                        try:
+                            stores = json.loads(base64.b64decode(hdr).decode("utf-8"))
+                        except Exception:
+                            stores = []
+                    result = parse_fnb_gas_file(tmp_src, tmp_img, is_staff=False)
+                    matched = match_fnb_store_from_text(fname, result.get("raw_text", ""), stores)
+                    if not matched:
+                        for tp in (tmp_src, tmp_img):
+                            if os.path.isfile(tp):
+                                try:
+                                    os.remove(tp)
+                                except OSError:
+                                    pass
+                        self._send_json(200, {
+                            "status": "success",
+                            "matched": False,
+                            "matched_row": None,
+                            "filename": fname,
+                            "message": "업소명 자동 매칭 실패",
+                        })
+                        return
+                    row_id = str(matched["row"])
+                    src_path = os.path.join(fnb_dir, f"row_{row_id}_src{ext}")
+                    img_name = f"row_{row_id}.png"
+                    img_path = os.path.join(fnb_dir, img_name)
+                    shutil.move(tmp_src, src_path)
+                    shutil.move(tmp_img, img_path)
+                    if row_id == "6":
+                        result = parse_fnb_gas_file(src_path, img_path, is_staff=True)
+                    result["matched"] = True
+                    result["matched_row"] = matched["row"]
+                    result["matched_name"] = matched["name"]
+                    result["filename"] = fname
+                    result["img_url"] = f"{rel_prefix}/{img_name}?t={int(os.path.getmtime(img_path))}"
+                    result.pop("raw_text", None)
+                    self._send_json(200, result)
+                    return
+
+                row_id = re.sub(r'[^0-9]', '', raw_row) or "0"
+                src_path = os.path.join(fnb_dir, f"row_{row_id}_src{ext}")
+                img_name = f"row_{row_id}.png"
+                img_path = os.path.join(fnb_dir, img_name)
+                with open(src_path, "wb") as f:
+                    f.write(data)
+                result = parse_fnb_gas_file(src_path, img_path, is_staff=(row_id == "6"))
+                result["filename"] = fname
+                result["img_url"] = f"{rel_prefix}/{img_name}?t={int(os.path.getmtime(img_path))}"
+                result.pop("raw_text", None)
+                self._send_json(200, result)
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/reset_period":
+            qs = urllib.parse.parse_qs(parsed_url.query)
+            period = safe_period((qs.get("period") or [""])[0])
+            try:
+                upload_root = get_period_upload_dir(period)
+                if os.path.isdir(upload_root):
+                    for entry in os.listdir(upload_root):
+                        ep = os.path.join(upload_root, entry)
+                        try:
+                            if os.path.isdir(ep):
+                                shutil.rmtree(ep, ignore_errors=True)
+                            elif os.path.isfile(ep):
+                                os.remove(ep)
+                        except OSError:
+                            pass
+                self._send_json(200, {"status": "success", "period": period})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/open_output_dir":
+            try:
+                os.makedirs(OUTPUT_DIR, exist_ok=True)
+                os.startfile(OUTPUT_DIR)
+                self._send_json(200, {"status": "success", "output_dir": OUTPUT_DIR})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/run_automation":
+            post_data = self.rfile.read(content_length)
+            try:
+                config = json.loads(post_data.decode("utf-8"))
+                os.makedirs(OUTPUT_DIR, exist_ok=True)
+                if not config.get("output_dir"):
+                    config["output_dir"] = OUTPUT_DIR
+                result = process_automation(config)
+                for path_key, name_key, url_key in [
+                    ("out_sugwang_path", "out_sugwang_name", "download_sugwang_url"),
+                    ("out_mgmt_path", "out_mgmt_name", "download_mgmt_url"),
+                    ("out_elec_path", "out_elec_name", "download_elec_url"),
+                    ("html_elec_path", "html_elec_name", "download_html_elec_url"),
+                    ("html_baek_path", "html_baek_name", "download_html_baek_url"),
+                    ("html_fnb_path", "html_fnb_name", "download_html_fnb_url"),
+                ]:
+                    if result.get(path_key):
+                        fn = os.path.basename(result[path_key])
+                        result[name_key] = fn
+                        result[url_key] = "/api/download?file=" + urllib.parse.quote(fn)
+                self._send_json(200, result)
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        self._send_json(404, {"status": "error", "message": "Not Found"})
+
+
+class ReusableTCPServer(http.server.ThreadingHTTPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+def run_server():
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    with ReusableTCPServer(("127.0.0.1", PORT), CustomHandler) as httpd:
+        print(f"Serving at http://127.0.0.1:{PORT} (BASE_DIR={BASE_DIR})")
+        httpd.serve_forever()
+
+
+if __name__ == "__main__":
+    run_server()

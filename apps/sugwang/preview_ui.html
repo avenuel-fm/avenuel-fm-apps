@@ -1,0 +1,5464 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>수도광열비 자동입력 · 에비뉴엘 시설팀</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* 에비뉴엘 시설팀 업무지원앱 디자인 시스템 규격 (DESIGN-TOKENS) */
+:root {
+  --navy: #1E3A5F;        /* 주 색상: 머리줄, 주요 버튼, 강조 */
+  --white: #FFFFFF;       /* 바탕 */
+  --text-sub: #5F6B7A;    /* 보조 글자 */
+  --line: #D8DDE5;        /* 경계선, 입력칸 테두리 */
+  --line2: #DCE1E7;
+  --line3: #EDF0F3;
+  --tint: #F1F4F8;        /* 카드 배경, 표 머리 */
+  --ground: #F4F6F8;      /* 전체 배경 */
+  --error: #B42318;       /* 오류/주의 문구 */
+  --success: #15803D;     /* 정상/검증 성공 */
+  --radius: 2px;          /* 에비뉴엘 기본 각진 모양 */
+  --control-h: 40px;      /* 기본 컨트롤 높이 */
+  --font: 'Noto Sans KR', 'Malgun Gothic', system-ui, -apple-system, sans-serif;
+  
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: #18202B;
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+/* 상단 탑바 */
+.top {
+  background: var(--navy);
+  color: var(--white);
+  padding: 0 var(--sp-4);
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.top-left {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.top-brand {
+  display: flex;
+  flex-direction: column;
+}
+
+.top-brand small {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.7);
+  font-weight: 500;
+  line-height: 1.1;
+}
+
+.top-brand b {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--white);
+  letter-spacing: -0.3px;
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.btn-nav {
+  height: 32px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius);
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  background: transparent;
+  color: var(--white);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.btn-nav:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: var(--white);
+}
+
+/* 메인 컨테이너 */
+.main-wrapper {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: var(--sp-6) var(--sp-4) 80px;
+}
+
+.page-header {
+  margin-bottom: var(--sp-4);
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  border-bottom: 2px solid var(--navy);
+  padding-bottom: var(--sp-3);
+}
+
+.page-title {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.page-desc {
+  font-size: 13px;
+  color: var(--text-sub);
+  margin-top: 2px;
+}
+
+/* 2단 그리드 */
+.grid-container {
+  display: grid;
+  grid-template-columns: 0.95fr 1.45fr;
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+@media (max-width: 1024px) {
+  .grid-container {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 카드 */
+.card {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--sp-4);
+  margin-bottom: var(--sp-4);
+}
+
+.card-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--line2);
+}
+
+.card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--navy);
+  white-space: nowrap;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--navy);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.chip.navy { background: var(--navy); color: var(--white); }
+.chip.tint { background: var(--tint); color: var(--navy); border-color: var(--line); }
+.chip.success { background: #DCFCE7; color: var(--success); border-color: #86EFAC; }
+
+/* 드롭존 */
+.drop-zone {
+  border: 2px dashed var(--line);
+  background: var(--tint);
+  border-radius: var(--radius);
+  padding: 24px var(--sp-3);
+  text-align: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.drop-zone:hover, .drop-zone.dragover {
+  border-color: var(--navy);
+  background: #E8EDF4;
+}
+
+.drop-zone-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: var(--sp-1);
+}
+
+.drop-zone-desc {
+  font-size: 12px;
+  color: var(--text-sub);
+}
+
+/* 파일 슬롯 리스트 */
+.slot-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-3);
+}
+
+.slot-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px var(--sp-3);
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+.slot-item.ready {
+  background: var(--tint);
+  border-color: var(--navy);
+}
+
+.slot-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: var(--radius);
+  background: var(--line3);
+  color: var(--text-sub);
+  margin-right: var(--sp-2);
+}
+
+.slot-item.ready .slot-tag {
+  background: var(--navy);
+  color: var(--white);
+}
+
+.slot-name {
+  font-weight: 500;
+  color: #18202B;
+}
+
+.slot-status {
+  font-size: 12px;
+  font-weight: 700;
+  color: #94A3B8;
+}
+
+.slot-item.ready .slot-status {
+  color: var(--navy);
+}
+
+/* 입력 필드 & 사진 첨부 박스 */
+.sub-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+  margin: var(--sp-3) 0 var(--sp-2);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.photo-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-3);
+}
+
+.photo-upload-box {
+  border: 1px dashed var(--line);
+  background: var(--tint);
+  border-radius: var(--radius);
+  padding: var(--sp-3);
+  text-align: center;
+  min-height: 100px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.photo-upload-box:hover {
+  border-color: var(--navy);
+  background: #E8EDF4;
+}
+
+.photo-upload-box.has-image {
+  padding: 0;
+  border-style: solid;
+  background: var(--white);
+  overflow: hidden;
+}
+
+.photo-upload-box .ph-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy);
+  margin-top: 4px;
+}
+
+.photo-upload-box .ph-desc {
+  font-size: 11px;
+  color: var(--text-sub);
+}
+
+/* 입력 그리드 */
+.form-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.form-grid-1 {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.field input {
+  height: var(--control-h);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 10px;
+  font-size: 14px;
+  color: #18202B;
+  background: var(--white);
+  outline: none;
+}
+
+.field input:focus {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 1px var(--navy);
+}
+
+.field-tip {
+  font-size: 11px;
+  color: var(--text-sub);
+  margin-bottom: var(--sp-2);
+}
+
+/* 인라인 그리드 테이블 (스크롤 없이 전체 노출) */
+.data-table-wrap {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-bottom: var(--sp-3);
+  overflow: visible;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.data-table th {
+  background: var(--tint);
+  color: var(--navy);
+  padding: 5px 4px;
+  font-weight: 700;
+  text-align: center;
+  position: sticky;
+  top: 52px;
+  border-bottom: 1px solid var(--line);
+  z-index: 6;
+  white-space: nowrap;
+}
+.fullscreen-modal .data-table th {
+  top: 0;
+}
+
+.data-table td {
+  padding: 4px 4px;
+  border-bottom: 1px solid var(--line3);
+  text-align: center;
+}
+
+.data-table input {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 4px;
+  text-align: right;
+  font-size: 12px;
+}
+
+.data-table input[type="number"] {
+  -moz-appearance: textfield;
+}
+.data-table input[type="number"]::-webkit-outer-spin-button,
+.data-table input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.data-table input.elec-curr-input,
+.data-table input.baek-curr-input,
+.data-table input.fnb-curr-input {
+  background: #E8EEF6;
+  font-weight: 600;
+}
+.data-table input.elec-curr-input {
+  width: 82px;
+  max-width: 82px;
+  margin: 0 auto;
+  display: block;
+}
+.data-table input.baek-curr-input {
+  width: 82px;
+  max-width: 82px;
+  margin: 0 auto;
+  display: block;
+}
+.data-table input.fnb-curr-input {
+  max-width: 140px;
+  margin: 0 auto;
+  display: block;
+}
+.baek-table th.col-prev, .baek-table td.col-prev {
+  padding: 4px 4px !important;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+  white-space: nowrap;
+}
+.baek-table th.col-curr, .baek-table td.col-curr {
+  padding: 4px 4px !important;
+  border-right: 1px solid var(--line);
+  white-space: nowrap;
+}
+.data-table input.elec-curr-input[readonly] {
+  background: var(--tint);
+  color: var(--text-sub);
+  font-weight: 500;
+}
+.elec-table th.col-name, .elec-table td.col-name {
+  width: 99%;
+  text-align: left;
+}
+.elec-table th.col-tight, .elec-table td.col-tight {
+  width: 1%;
+  white-space: nowrap;
+}
+.elec-table th.col-prev, .elec-table td.col-prev {
+  width: 1%;
+  white-space: nowrap;
+  padding: 4px 4px !important;
+  border-left: 1px solid var(--line);
+  border-right: 1px solid var(--line);
+}
+.elec-table th.col-curr, .elec-table td.col-curr {
+  width: 1%;
+  white-space: nowrap;
+  padding: 4px 4px !important;
+  border-right: 1px solid var(--line);
+}
+.elec-table th.col-ratio, .elec-table td.col-ratio {
+  width: 1%;
+  white-space: nowrap;
+  padding: 4px 6px !important;
+  border-right: 1px solid var(--line);
+}
+
+.data-table input:focus {
+  border-color: var(--navy);
+  outline: none;
+}
+
+/* 탭 전환 UI */
+.tab-btns {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  margin-bottom: var(--sp-2);
+  flex-wrap: nowrap;
+}
+
+.tab-btn {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  background: var(--tint);
+  border-radius: var(--radius);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--navy);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.tab-btn.active {
+  background: var(--navy);
+  color: var(--white);
+  border-color: var(--navy);
+}
+
+/* 정합성 검증 박스 (개선사항 3) */
+.validation-card {
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  border-radius: var(--radius);
+  padding: var(--sp-3);
+  margin-top: var(--sp-3);
+  display: none;
+}
+
+.validation-card.show {
+  display: block;
+}
+
+.val-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12px;
+  padding: 3px 0;
+  color: #166534;
+}
+
+/* 버튼 규격 */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: 48px;
+  padding: 0 var(--sp-6);
+  border-radius: var(--radius);
+  border: 1px solid var(--navy);
+  background: var(--navy);
+  color: var(--white);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  width: 100%;
+  transition: opacity 0.15s;
+}
+
+.btn:hover { opacity: 0.92; }
+
+.bottom-action {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--sp-4);
+  text-align: center;
+  margin-top: var(--sp-2);
+}
+
+/* 전체화면 검침 입력 모달 팝업 (100vw x 100vh 꽉 찬 화면) */
+.fullscreen-modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: var(--white);
+  z-index: 1000;
+  padding: 0;
+  overflow: hidden;
+}
+
+.fullscreen-modal.active {
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+}
+
+.modal-content {
+  background: var(--white);
+  border-radius: 0;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  border: none;
+}
+
+.modal-head {
+  background: var(--navy);
+  color: var(--white);
+  padding: 10px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex: none;
+}
+
+.modal-title {
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.modal-body {
+  flex: 1;
+  padding: 0 12px 12px;
+  overflow-y: auto;
+  background: var(--ground);
+}
+
+/* 2단 및 3단 멀티컬럼 다열 레이아웃 (스크롤 최소화) */
+.multi-col-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  align-items: start;
+}
+@media (max-width: 1180px) {
+  .multi-col-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.col-panel {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 8px 8px;
+  overflow: visible;
+}
+.col-panel .col-panel-title {
+  padding-top: 8px;
+}
+
+.col-panel-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--navy);
+  margin-bottom: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line2);
+}
+
+/* 기준 연월 선택기 및 다운로드 영역 (tokens.css 기준) */
+.period-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.period-bar label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--navy);
+}
+.period-select {
+  height: var(--control-h);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--navy);
+  background: var(--white);
+}
+.period-select:focus {
+  outline: none;
+  border: 2px solid var(--navy);
+}
+.period-summary {
+  font-size: 12px;
+  color: var(--text-sub);
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 10px;
+}
+.slot-item {
+  cursor: pointer;
+}
+.slot-item:hover {
+  border-color: var(--navy);
+}
+.slot-file {
+  display: block;
+  font-size: 11px;
+  color: var(--text-sub);
+  margin-top: 2px;
+}
+.download-box {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line);
+  display: none;
+}
+.download-box.show {
+  display: block;
+}
+.download-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.btn-dl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-h);
+  padding: 0 var(--sp-3);
+  border-radius: var(--radius);
+  border: 1px solid var(--navy);
+  background: var(--white);
+  color: var(--navy);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.btn-dl.pri {
+  background: var(--navy);
+  color: var(--white);
+}
+.warn-list {
+  margin-top: var(--sp-2);
+  padding: var(--sp-2);
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 12px;
+  color: var(--navy);
+  display: none;
+}
+.warn-list.show {
+  display: block;
+}
+.diff-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  margin-bottom: var(--sp-2);
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 12px;
+  color: var(--navy);
+}
+.diff-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: var(--radius);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.diff-badge.ok {
+  background: var(--tint);
+  color: var(--text-sub);
+  border: 1px solid var(--line);
+}
+.diff-badge.equal {
+  background: var(--navy);
+  color: var(--white);
+  border: 1px solid var(--navy);
+}
+.diff-badge.lower {
+  background: var(--white);
+  color: var(--error);
+  border: 1px solid var(--error);
+}
+.diff-badge.empty {
+  background: var(--white);
+  color: var(--text-sub);
+  border: 1px dashed var(--line);
+}
+.diff-badge.formula {
+  background: var(--tint);
+  color: var(--navy);
+  border: 1px solid var(--navy);
+}
+tr.meter-equal {
+  background: #F1F4F8;
+}
+tr.meter-equal input {
+  border-color: var(--navy);
+  font-weight: 600;
+}
+tr.meter-lower {
+  background: #FEF2F2;
+}
+tr.meter-lower input {
+  border-color: var(--error);
+  color: var(--error);
+  font-weight: 600;
+}
+.multi-meter-cell {
+  background: var(--tint);
+  padding: 4px !important;
+}
+.multi-meter-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 3px;
+}
+.multi-meter-item:last-of-type {
+  margin-bottom: 0;
+}
+.multi-meter-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--navy);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 115px;
+  text-align: left;
+}
+.multi-meter-item input {
+  width: 80px !important;
+  background: #E8EEF6 !important;
+  border-color: var(--navy) !important;
+  font-weight: 600;
+}
+.multi-meter-sum {
+  font-size: 11px;
+  color: var(--text-sub);
+  text-align: right;
+  margin-top: 2px;
+}
+input.fnb-unfilled {
+  background: #E8EEF6;
+}
+.data-table input.inline-click-edit {
+  border: 1px solid transparent;
+  background: transparent;
+  color: #64748B;
+  cursor: pointer;
+  padding: 0 2px;
+  width: 74px;
+  min-width: 74px;
+  margin: 0 auto;
+  display: block;
+}
+.data-table input.inline-click-edit:hover {
+  border-color: var(--line);
+  background: var(--white);
+}
+.data-table input.inline-click-edit:focus {
+  border-color: var(--navy);
+  background: var(--white);
+  color: #18202B;
+  cursor: text;
+}
+.data-table input.inline-click-edit.i-col-edit {
+  text-align: center;
+  color: var(--navy);
+  font-weight: 600;
+  width: 56px;
+  min-width: 56px;
+}
+tr.baek-gray {
+  background: #E5E7EB;
+  color: var(--text-sub);
+}
+tr.baek-gray input {
+  background: #F3F4F6;
+  color: var(--text-sub);
+}
+tr.baek-gray.baek-hidden {
+  display: none;
+}
+.baek-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+.btn-toggle-gray {
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--tint);
+  color: var(--navy);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-toggle-gray:hover {
+  border-color: var(--navy);
+}
+.top-toast {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9999;
+  display: none;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 8px 16px;
+  background: var(--white);
+  color: var(--navy);
+  border: 2px solid var(--navy);
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.top-toast.show {
+  display: inline-flex;
+}
+.fnb-pdf-drop {
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  background: var(--tint);
+  padding: 4px 6px;
+  font-size: 11px;
+  color: var(--text-sub);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 28px;
+}
+.fnb-pdf-drop:hover, .fnb-pdf-drop.dragover {
+  border-color: var(--navy);
+  background: #E8EEF6;
+  color: var(--navy);
+}
+.fnb-pdf-btn {
+  height: 22px;
+  padding: 0 7px;
+  border: 1px solid var(--navy);
+  border-radius: var(--radius);
+  background: var(--white);
+  color: var(--navy);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fnb-pdf-btn:hover {
+  background: var(--navy);
+  color: var(--white);
+}
+.pdf-preview-modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(30, 58, 95, 0.55);
+  z-index: 2000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.pdf-preview-modal.active {
+  display: flex;
+}
+.pdf-preview-card {
+  background: var(--white);
+  border: 1px solid var(--navy);
+  border-radius: var(--radius);
+  max-width: 92vw;
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+}
+.pdf-preview-head {
+  background: var(--navy);
+  color: var(--white);
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pdf-preview-body {
+  padding: 12px;
+  overflow: auto;
+  text-align: center;
+  background: var(--ground);
+}
+.pdf-preview-body img {
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+}
+</style>
+</head>
+<body>
+
+<div id="toastBanner" class="top-toast" role="status" aria-live="polite"></div>
+
+<!-- 상단 탑바 -->
+<header class="top">
+  <div class="top-left">
+    <div class="top-brand">
+      <small>에비뉴엘 시설팀</small>
+      <b>수도광열비 산정 및 자동입력</b>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="serverStatusBadge" class="chip tint" style="border-color:rgba(255,255,255,0.4); color:#FFFFFF; background:transparent;">서버 확인 중</span>
+    <span class="chip tint" style="border-color:rgba(255,255,255,0.4); color:#FFFFFF; background:transparent;">2026년 정기</span>
+    <button type="button" class="btn-nav" id="btnResetAll" onclick="resetAllInputs()" style="background:transparent; color:var(--white); border-color:rgba(255,255,255,0.6);">전체 초기화</button>
+    <button type="button" class="btn-nav" id="btnRun" onclick="runAutomation()" style="background:var(--white); color:var(--navy); border-color:var(--white); font-weight:700;">파일생성</button>
+  </div>
+</header>
+
+<div class="main-wrapper">
+  <!-- 페이지 타이틀 -->
+  <div class="page-header">
+    <div>
+      <div class="page-title">수도광열비 분석 및 임대업체관리비 자동 생성</div>
+      <div class="page-desc">기준 연월을 선택한 뒤 문서를 드래그(또는 클릭)하여 업로드하고, 수치를 입력하면 지정된 엑셀로 생성됩니다.</div>
+    </div>
+    <div class="period-bar">
+      <label for="targetYear">청구 기준</label>
+      <select id="targetYear" class="period-select"></select>
+      <select id="targetMonth" class="period-select"></select>
+      <span id="periodSummary" class="period-summary"></span>
+    </div>
+  </div>
+
+  <div class="grid-container">
+    <!-- 좌측 컬럼: 원천 파일 일괄 업로드 (7종 슬롯) -->
+    <div class="col-left">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">1. 관련 엑셀 및 검침 문서 일괄 첨부 (7종)</div>
+          <span class="chip tint">단계 1</span>
+        </div>
+
+        <div class="drop-zone" id="allFilesDropZone" onclick="document.getElementById('allFilesInput').click()">
+          <input type="file" id="allFilesInput" multiple accept=".xlsx,.xls" style="display:none">
+          <div class="drop-zone-title">작성 대상 파일(2종) 및 참고/검침 문서들을 여기에 모두 끌어다 놓으세요</div>
+          <div class="drop-zone-desc">드래그&드롭 또는 클릭하여 선택 (각 슬롯을 눌러 개별 파일 교체 가능)</div>
+        </div>
+        <input type="file" id="singleSlotInput" accept=".xlsx,.xls" style="display:none">
+
+        <div class="slot-list">
+          <!-- 작성 대상 2종 -->
+          <div class="slot-item" id="slot-target-sugwang" data-slot-key="sugwang_prev" onclick="pickSingleSlot('sugwang_prev')">
+            <div>
+              <span class="slot-tag" style="background:#1E3A5F; color:#FFFFFF;">작성대상</span>
+              <span class="slot-name">01 수광비 분석(지난달 파일) - 복사 후 값 주입</span>
+              <span class="slot-file" id="file-target-sugwang"></span>
+            </div>
+            <span class="slot-status">대기</span>
+          </div>
+
+          <div class="slot-item" id="slot-target-mgmt" data-slot-key="mgmt_curr" onclick="pickSingleSlot('mgmt_curr')">
+            <div>
+              <span class="slot-tag" style="background:#1E3A5F; color:#FFFFFF;">작성대상</span>
+              <span class="slot-name">임대업체관리비산정자료(부서수신본) - 검침값 주입</span>
+              <span class="slot-file" id="file-target-mgmt"></span>
+            </div>
+            <span class="slot-status">대기</span>
+          </div>
+
+          <!-- 추출 원천 5종 -->
+          <div class="slot-item" id="slot-elec" data-slot-key="elec_bill" onclick="pickSingleSlot('elec_bill')">
+            <div>
+              <span class="slot-tag">전력요금</span>
+              <span class="slot-name">01 전기 전력요금 - 완.xlsx (15.2 세부내역 공급가/기금)</span>
+              <span class="slot-file" id="file-elec"></span>
+            </div>
+            <span class="slot-status">대기</span>
+          </div>
+
+          <div class="slot-item" id="slot-water-op" data-slot-key="water_op" onclick="pickSingleSlot('water_op')">
+            <div>
+              <span class="slot-tag">수광운영</span>
+              <span class="slot-name">04 수도광열비 운영사 - 완.xlsx (수도/가스 단가 추출)</span>
+              <span class="slot-file" id="file-water-op"></span>
+            </div>
+            <span class="slot-status">대기</span>
+          </div>
+
+          <div class="slot-item" id="slot-water-daily" data-slot-key="water_daily" onclick="pickSingleSlot('water_daily')">
+            <div>
+              <span class="slot-tag">물사용량</span>
+              <span class="slot-name">일일 물 사용량.xlsx (직원식당 시수+온수 -> MRV E21)</span>
+              <span class="slot-file" id="file-water-daily"></span>
+            </div>
+            <span class="slot-status">대기</span>
+          </div>
+
+          <div class="slot-item" id="slot-remote" data-slot-key="remote_meter" onclick="pickSingleSlot('remote_meter')">
+            <div>
+              <span class="slot-tag">원격검침</span>
+              <span class="slot-name">그룹별 기간별 [전체...].xls (원격 종료지침)</span>
+              <span class="slot-file" id="file-remote"></span>
+            </div>
+            <span class="slot-status">대기</span>
+          </div>
+
+          <div class="slot-item" id="slot-manual-elec" data-slot-key="manual_meter" onclick="pickSingleSlot('manual_meter')">
+            <div>
+              <span class="slot-tag">수검침</span>
+              <span class="slot-name">26년 월말 전력량계 수검침.xlsx (수검침 매장 지침)</span>
+              <span class="slot-file" id="file-manual-elec"></span>
+            </div>
+            <span class="slot-status">대기</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 우측 컬럼: 사진 첨부, 수치 입력, 인라인 테이블 (개선사항 2) -->
+    <div class="col-right">
+      <!-- 2-1. 수도 & 전기 고지서 사진 및 주요 수치 -->
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">2. 고지서 사진 첨부 및 핵심 수치 직접 입력</div>
+          <span class="chip tint">단계 2</span>
+        </div>
+
+        <div class="sub-title">수도 영수증 사진 첨부 (클릭, 드래그 또는 캡처 후 Ctrl+V 붙여넣기)</div>
+        <div class="photo-pair">
+          <div class="photo-upload-box" id="boxSangsu" tabindex="0" onclick="document.getElementById('inputSangsuPhoto').click()">
+            <input type="file" id="inputSangsuPhoto" accept="image/*" style="display:none">
+            <div class="ph-label">상수도 고지서 사진</div>
+            <div class="ph-desc" style="color:var(--navy); font-weight:600; margin-top:2px;">고객번호: 037853603</div>
+            <div class="ph-desc">클릭, 사진 드래그, 또는 [Ctrl+V]</div>
+          </div>
+          <div class="photo-upload-box" id="boxJiha" tabindex="0" onclick="document.getElementById('inputJihaPhoto').click()">
+            <input type="file" id="inputJihaPhoto" accept="image/*" style="display:none">
+            <div class="ph-label">지하수 고지서 사진</div>
+            <div class="ph-desc" style="color:var(--navy); font-weight:600; margin-top:2px;">고객번호: 038162912</div>
+            <div class="ph-desc">클릭, 사진 드래그, 또는 [Ctrl+V]</div>
+          </div>
+        </div>
+
+        <div class="sub-title">
+          <span>상수도 고지서 금액 입력 (수도요금 탭 O20, O21, O22)</span>
+          <span style="font-size:11px; font-weight:500; color:var(--text-sub);">상수도 037853603 · 지하수 038162912</span>
+        </div>
+        <div class="form-grid-3">
+          <div class="field">
+            <label>상수도 요금 (원)</label>
+            <input type="text" inputmode="numeric" id="valSangsu" placeholder="예: 107,115,790" oninput="formatCommaField(this)">
+          </div>
+          <div class="field">
+            <label>하수도 요금 (원)</label>
+            <input type="text" inputmode="numeric" id="valHasu" placeholder="예: 184,565,300" oninput="formatCommaField(this)">
+          </div>
+          <div class="field">
+            <label>물이용부담금 (원)</label>
+            <input type="text" inputmode="numeric" id="valWaterFund" placeholder="예: 14,276,090" oninput="formatCommaField(this)">
+          </div>
+        </div>
+
+        <hr style="border:0; border-top:1px dashed var(--line); margin: var(--sp-3) 0;">
+
+        <div class="sub-title">에비뉴엘 전기 계 캡처 첨부 (클릭, 드래그 또는 캡처 후 Ctrl+V) 및 사용량</div>
+        <div class="photo-upload-box" id="boxEbi" tabindex="0" style="width:50%; min-height:150px; height:150px; margin-bottom:var(--sp-2);" onclick="document.getElementById('inputEbiCapture').click()">
+          <input type="file" id="inputEbiCapture" accept="image/*" style="display:none">
+          <div class="ph-label">에너지 현황보고 [에비뉴엘 계] 캡처 이미지</div>
+          <div class="ph-desc">클릭, 사진 드래그, 또는 캡처 후 클릭하고 [Ctrl+V]</div>
+        </div>
+
+        <div class="form-grid-1" style="width:50%;">
+          <div class="field">
+            <label>에비뉴엘 전기 사용량 (kWh) <span id="elecKwhExtractHint" style="margin-left:8px; font-size:11px; font-weight:600; color:var(--text-sub);"></span></label>
+            <input type="text" inputmode="numeric" id="valElecKwh" placeholder="캡처 이미지의 '계' 수치 직접 입력 (예: 1,071,680)" oninput="formatCommaField(this);">
+          </div>
+        </div>
+      </div>
+
+      <!-- 2-2. 인라인 수기 입력창 (개선사항 2: 백 검침 & F&B 가스) -->
+      <div class="card">
+        <div class="card-head">
+          <div style="display:flex; align-items:center; gap:var(--sp-2); flex-wrap:nowrap;">
+            <div class="card-title">3. 검침값 확인 및 직접 수정</div>
+            <span class="chip tint" id="meterPeriodBadge" style="height:24px;">-</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+            <div class="tab-btns" style="margin-bottom:0;">
+              <button class="tab-btn active" id="tabBtnElec" onclick="switchSubTab('elec')">전기검침기록</button>
+              <button class="tab-btn" id="tabBtnBaek" onclick="switchSubTab('baek')">백 검침</button>
+              <button class="tab-btn" id="tabBtnFnb" onclick="switchSubTab('fnb')">F&B 가스</button>
+            </div>
+            <button type="button" class="btn-nav" id="btnFilterAnomalies" onclick="toggleAnomalyFilter()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--white);" title="금월<전월·전월동일·미입력 항목만 필터링합니다">이상 항목만 보기</button>
+            <button type="button" class="btn-nav" id="btnReloadMeters" onclick="reloadMetersFromUploadedFiles()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--white);" title="1번에 첨부된 엑셀·검침 문서를 다시 읽어 검침값을 갱신합니다">다시 읽어들이기</button>
+            <button type="button" class="btn-nav" onclick="openFullscreenModal()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--tint);" title="큰 화면으로 보기">전체화면 확대</button>
+          </div>
+        </div>
+
+        <!-- 전기검침 테이블 (자동 매핑 결과 확인 및 직접 수정) -->
+        <div id="subTabElec">
+          <div class="field-tip">※ 임대업체관리비산정자료와 원격/수검침 파일을 올리면 실제 지침이 자동 로드됩니다. (전월과 동일하거나 낮으면 강조 표시)</div>
+          <div class="diff-summary" id="elecDiffSummary">임대업체관리비산정자료 파일을 업로드하면 실제 전월·금월 지침이 표시됩니다.</div>
+          <div class="data-table-wrap">
+            <table class="data-table elec-table">
+              <thead>
+                <tr>
+                  <th class="col-tight">NO</th>
+                  <th class="col-tight">층</th>
+                  <th class="col-name">구분 (판넬/매장명)</th>
+                  <th class="col-tight">구분</th>
+                  <th class="col-prev" id="thElecPrev">전월지침(D)</th>
+                  <th class="col-curr" id="thElecCurr">금월지침(C)</th>
+                  <th class="col-ratio">배율</th>
+                  <th class="col-tight">상태</th>
+                  <th class="col-tight">사용량(금-전)</th>
+                  <th class="col-tight">참고</th>
+                </tr>
+              </thead>
+              <tbody id="elecTableBody">
+                <!-- JS 자동 렌더링 -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 백 검침 테이블 -->
+        <div id="subTabBaek" style="display:none;">
+          <div class="baek-toolbar">
+            <div class="field-tip" style="margin-bottom:0;">※ 전월 지침이 좌측에 표시되며, 회색 음영 매장은 기본 0으로 설정되어 있습니다.</div>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-toggle-gray" id="btnToggleBaekGray" onclick="toggleBaekGray()">회색 음영 매장 접기</button>
+              <div id="baekPdfDropZone" class="fnb-pdf-box" style="min-width:260px; height:32px; justify-content:space-between;" onclick="document.getElementById('baekPdfInput').click()" ondragover="event.preventDefault(); this.classList.add('dragover');" ondragleave="this.classList.remove('dragover');" ondrop="handleBaekPdfDrop(event)" title="수도계량기 검침표 PDF 또는 이미지를 드래그하거나 클릭하세요">
+                <span class="fnb-pdf-name" style="max-width:210px;">수도계량기 검침표 PDF/이미지</span>
+              </div>
+              <input type="file" id="baekPdfInput" accept=".pdf,image/*" style="display:none;" onchange="const f=this.files&&this.files[0]; this.value=''; if(f) uploadBaekPdf(f);">
+            </div>
+          </div>
+          <div class="data-table-wrap">
+            <table class="data-table baek-table">
+              <thead>
+                <tr>
+                  <th style="width:50px;">층</th>
+                  <th>매장명</th>
+                  <th class="col-prev">전월냉수</th>
+                  <th class="col-curr" style="width:90px;">금월냉수(H)</th>
+                  <th class="col-prev">전월온수</th>
+                  <th class="col-curr" style="width:90px;">금월온수(I)</th>
+                  <th class="col-prev">전월환수</th>
+                  <th class="col-curr" style="width:90px;">금월환수(J)</th>
+                </tr>
+              </thead>
+              <tbody id="baekTableBody">
+                <!-- JS 자동 렌더링 -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- F&B 가스 테이블 -->
+        <div id="subTabFnb" style="display:none;">
+          <div class="field-tip">※ 각 업소 행에 고지서(PDF·이미지)를 올리거나 위 일괄 첨부 영역을 이용하면 사용량과 사용금액이 자동 추출됩니다.</div>
+          <div id="fnbBatchDropZone" onclick="document.getElementById('fnbBatchInput').click()" ondragover="event.preventDefault(); this.classList.add('dragover');" ondragleave="this.classList.remove('dragover');" ondrop="event.preventDefault(); this.classList.remove('dragover'); processFnbBatchFiles(event.dataTransfer.files);" style="border:1px dashed var(--navy); background:var(--tint); padding:8px 12px; margin-bottom:8px; border-radius:var(--radius); display:flex; align-items:center; justify-content:space-between; cursor:pointer; font-size:12px;">
+            <span><b>고지서 PDF·이미지 일괄 첨부</b> — 여러 업소 고지서를 한 번에 드래그하거나 클릭하면 매장명을 자동 판별해 입력합니다.</span>
+            <span class="chip tint" style="background:var(--white); color:var(--navy); border-color:var(--navy);">일괄 선택</span>
+          </div>
+          <input type="file" id="fnbBatchInput" multiple accept=".pdf,image/*" style="display:none;" onchange="const fs=Array.from(this.files||[]); this.value=''; processFnbBatchFiles(fs);">
+          <div class="data-table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:40px;">No</th>
+                  <th>업소명</th>
+                  <th style="width:110px;">사용량(㎥)</th>
+                  <th style="width:130px;">사용금액(원)</th>
+                  <th>비고</th>
+                  <th style="width:155px;">고지서 (PDF/이미지)</th>
+                </tr>
+              </thead>
+              <tbody id="fnbTableBody">
+                <!-- JS 자동 렌더링 -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 개선사항 3: 실시간 순환 연동 정합성 검증 확인창 및 다운로드 -->
+        <div class="validation-card" id="valBox">
+          <div style="font-weight:700; color:#15803D; margin-bottom:4px; font-size:13px;">✔ 생성 완료 및 정합성 검증 결과</div>
+          <div class="val-item"><span>MRV 전기사용량 (J10) = 단가산출 전기량 (I5)</span><span id="chk1">-</span></div>
+          <div class="val-item"><span>MRV 전기공급가 (P10) = 단가산출 공급가 (E5)</span><span id="chk2">-</span></div>
+          <div class="val-item"><span>MRV 수도합계 (B10, G10~G12) = 단가산출 수도 (G20, I20, L20, O20)</span><span id="chk3">-</span></div>
+          <div class="val-item"><span>동절기 계수 (G22)</span><span id="chk4">-</span></div>
+          <div id="valDetailAnalysis" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--line); font-size:12px; line-height:1.6; color:var(--ink);"></div>
+          <div class="warn-list" id="valWarnings"></div>
+          <div class="download-box" id="downloadBox">
+            <div style="font-size:12px; font-weight:700; color:var(--navy);">생성 완료 파일 저장 위치 (output/ 폴더에 자동 저장됨)</div>
+            <div class="download-actions">
+              <button type="button" class="btn-dl pri" id="btnOpenOutputDir" onclick="openOutputFolder()">폴더열기</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 전체화면 검침 입력 모달 (스크롤 최소화 2단/3단 와이드 레이아웃) -->
+<div class="fullscreen-modal" id="fsModal">
+  <div class="modal-content">
+    <div class="modal-head">
+      <div class="modal-title">
+        <span>검침값 전체화면 전수 검토 및 입력</span>
+        <span class="chip tint" style="color:var(--navy); background:var(--white); margin-left:10px;">전체화면 모드</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:12px;">
+        <div class="tab-btns" style="margin-bottom:0;">
+          <button class="tab-btn active" id="modalTabBtnElec" onclick="switchModalTab('elec')">전기검침기록</button>
+          <button class="tab-btn" id="modalTabBtnBaek" onclick="switchModalTab('baek')">백 검침</button>
+          <button class="tab-btn" id="modalTabBtnFnb" onclick="switchModalTab('fnb')">F&B 가스</button>
+        </div>
+        <button type="button" class="btn-nav" id="btnModalFilterAnomalies" onclick="toggleAnomalyFilter()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--white);">이상 항목만 보기</button>
+        <button class="btn-nav pri" onclick="closeFullscreenModal()" style="height:32px;">닫기 및 반영 ✕</button>
+      </div>
+    </div>
+    <div class="modal-body">
+      <div class="diff-summary" id="modalElecDiffSummary" style="margin-bottom:12px;">임대업체관리비산정자료 파일을 업로드하면 실제 전월·금월 지침이 표시됩니다.</div>
+      <!-- 1. 전기검침 모달 (좌/우 2단 분할로 스크롤 절반 이하 단축) -->
+      <div id="modalSubElec" class="multi-col-grid">
+        <div class="col-panel">
+          <div class="col-panel-title">전기검침 (1구역: 상단 절반)</div>
+          <table class="data-table elec-table">
+            <thead>
+              <tr><th class="col-tight">NO</th><th class="col-tight">층</th><th class="col-name">판넬/매장명</th><th class="col-tight">구분</th><th class="col-prev">전월지침(D)</th><th class="col-curr">금월지침(C)</th><th class="col-ratio">배율</th><th class="col-tight">상태</th><th class="col-tight">사용량</th><th class="col-tight">참고</th></tr>
+            </thead>
+            <tbody id="modalElecCol1"></tbody>
+          </table>
+        </div>
+        <div class="col-panel">
+          <div class="col-panel-title">전기검침 (2구역: 하단 절반)</div>
+          <table class="data-table elec-table">
+            <thead>
+              <tr><th class="col-tight">NO</th><th class="col-tight">층</th><th class="col-name">판넬/매장명</th><th class="col-tight">구분</th><th class="col-prev">전월지침(D)</th><th class="col-curr">금월지침(C)</th><th class="col-ratio">배율</th><th class="col-tight">상태</th><th class="col-tight">사용량</th><th class="col-tight">참고</th></tr>
+            </thead>
+            <tbody id="modalElecCol2"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- 2. 백 검침 모달 (좌/우 2단 분할: 한 화면에 56개 전 매장 전수 노출) -->
+      <div id="modalSubBaek" style="display:none;">
+        <div class="baek-toolbar" style="margin-bottom:10px;">
+          <div class="field-tip" style="margin-bottom:0;">※ 회색 음영 처리된 매장은 기본값 0으로 설정되어 있으며, 접기 버튼으로 숨길 수 있습니다.</div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-toggle-gray" id="btnToggleBaekGrayModal" onclick="toggleBaekGray()">회색 음영 매장 접기</button>
+            <div id="modalBaekPdfDropZone" class="fnb-pdf-box" style="min-width:260px; height:32px; justify-content:space-between;" onclick="document.getElementById('baekPdfInput').click()" ondragover="event.preventDefault(); this.classList.add('dragover');" ondragleave="this.classList.remove('dragover');" ondrop="handleBaekPdfDrop(event)" title="수도계량기 검침표 PDF 또는 이미지를 드래그하거나 클릭하세요">
+              <span class="fnb-pdf-name" style="max-width:210px;">수도계량기 검침표 PDF/이미지</span>
+            </div>
+          </div>
+        </div>
+        <div class="multi-col-grid">
+          <div class="col-panel">
+            <div class="col-panel-title">백 검침 1구역 (B3F ~ 1F)</div>
+            <table class="data-table baek-table">
+              <thead>
+                <tr><th>층</th><th>매장명</th><th class="col-prev">전냉</th><th class="col-curr" style="width:85px;">금냉(H)</th><th class="col-prev">전온</th><th class="col-curr" style="width:85px;">금온(I)</th><th class="col-prev">전환</th><th class="col-curr" style="width:85px;">금환(J)</th></tr>
+              </thead>
+              <tbody id="modalBaekCol1"></tbody>
+            </table>
+          </div>
+          <div class="col-panel">
+            <div class="col-panel-title">백 검침 2구역 (2F ~ 6F)</div>
+            <table class="data-table baek-table">
+              <thead>
+                <tr><th>층</th><th>매장명</th><th class="col-prev">전냉</th><th class="col-curr" style="width:85px;">금냉(H)</th><th class="col-prev">전온</th><th class="col-curr" style="width:85px;">금온(I)</th><th class="col-prev">전환</th><th class="col-curr" style="width:85px;">금환(J)</th></tr>
+              </thead>
+              <tbody id="modalBaekCol2"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. F&B 가스 모달 (스크롤 완전 제로 한 화면 전체 노출) -->
+      <div id="modalSubFnb" style="display:none;">
+        <div class="col-panel" style="max-width:1050px; margin:0 auto;">
+          <div class="col-panel-title">F&B 식당가 가스 사용량</div>
+          <div id="modalFnbBatchDropZone" onclick="document.getElementById('fnbBatchInput').click()" ondragover="event.preventDefault(); this.classList.add('dragover');" ondragleave="this.classList.remove('dragover');" ondrop="event.preventDefault(); this.classList.remove('dragover'); processFnbBatchFiles(event.dataTransfer.files);" style="border:1px dashed var(--navy); background:var(--tint); padding:8px 12px; margin-bottom:10px; border-radius:var(--radius); display:flex; align-items:center; justify-content:space-between; cursor:pointer; font-size:12px;">
+            <span><b>고지서 PDF·이미지 일괄 첨부</b> — 여러 장을 한 번에 드래그/선택하면 업소별로 자동 배정됩니다.</span>
+            <span class="chip tint" style="background:var(--white); color:var(--navy); border-color:var(--navy);">일괄 선택</span>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr><th style="width:50px;">No</th><th>업소명</th><th style="width:140px;">사용량(㎥)</th><th style="width:160px;">사용금액(원)</th><th>비고</th><th style="width:165px;">고지서 (PDF/이미지)</th></tr>
+            </thead>
+            <tbody id="modalFnbTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- F&B 고지서 PDF 이미지 미리보기 모달 -->
+<div class="pdf-preview-modal" id="pdfPreviewModal" onclick="if(event.target===this) closeFnbPdfPreview()">
+  <div class="pdf-preview-card">
+    <div class="pdf-preview-head">
+      <span id="pdfPreviewTitle">고지서 PDF 미리보기</span>
+      <button type="button" class="btn-nav" onclick="closeFnbPdfPreview()" style="height:26px;">닫기 ✕</button>
+    </div>
+    <div class="pdf-preview-body">
+      <img id="pdfPreviewImg" src="" alt="고지서 이미지">
+      <div id="pdfPreviewExtraImgs" style="display:flex; flex-direction:column; gap:10px; margin-top:10px;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 파일생성 전 누락·점검 확인 모달 -->
+<div class="pdf-preview-modal" id="preflightModal" onclick="if(event.target===this) closePreflightModal()">
+  <div class="pdf-preview-card" style="max-width:560px; width:92%;">
+    <div class="pdf-preview-head">
+      <span>파일생성 전 점검 확인</span>
+      <button type="button" class="btn-nav" onclick="closePreflightModal()" style="height:26px;">닫기 ✕</button>
+    </div>
+    <div class="pdf-preview-body" style="padding:16px; text-align:left; font-size:13px; line-height:1.6;">
+      <div id="preflightList" style="max-height:320px; overflow-y:auto;"></div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:16px; padding-top:12px; border-top:1px solid var(--line);">
+        <button type="button" class="btn-nav" onclick="closePreflightModal()">돌아가서 확인</button>
+        <button type="button" class="btn-nav pri" onclick="closePreflightModal(); runAutomation(true);">그대로 파일생성</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // 메타데이터 인라인 내장 (file:/// 로 열어도 CORS 에러 없이 즉시 렌더링)
+  const STORES_META = {
+  "baek": [
+    {
+      "row": 5,
+      "floor": "B3F",
+      "name": "직원식당",
+      "prev_c": 115923,
+      "prev_d": 93346,
+      "prev_e": 4041
+    },
+    {
+      "row": 6,
+      "floor": "B1F",
+      "name": "겔랑(다비너스)",
+      "prev_c": 33,
+      "prev_d": 93,
+      "prev_e": 0
+    },
+    {
+      "row": 7,
+      "floor": "",
+      "name": "조말론",
+      "prev_c": 2,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 8,
+      "floor": "",
+      "name": "샤넬(지하)",
+      "prev_c": 87,
+      "prev_d": 5,
+      "prev_e": 0
+    },
+    {
+      "row": 9,
+      "floor": "",
+      "name": "고디바",
+      "prev_c": 644,
+      "prev_d": 945,
+      "prev_e": 0
+    },
+    {
+      "row": 10,
+      "floor": "",
+      "name": "노아스",
+      "prev_c": 4992,
+      "prev_d": 711,
+      "prev_e": 0
+    },
+    {
+      "row": 11,
+      "floor": "",
+      "name": "알렉산드르 드 파리",
+      "prev_c": 1366,
+      "prev_d": 3102,
+      "prev_e": 0
+    },
+    {
+      "row": 12,
+      "floor": "1F",
+      "name": "루이비통(좌)",
+      "prev_c": 372,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 13,
+      "floor": "",
+      "name": "루이비통(우)",
+      "prev_c": 727,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 14,
+      "floor": "",
+      "name": "구찌",
+      "prev_c": 39,
+      "prev_d": 142,
+      "prev_e": 0
+    },
+    {
+      "row": 15,
+      "floor": "",
+      "name": "디올",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 16,
+      "floor": "",
+      "name": "에르메스",
+      "prev_c": 4,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 17,
+      "floor": "",
+      "name": "까르띠에(좌우 합산)",
+      "prev_c": 232,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 18,
+      "floor": "",
+      "name": "샤넬",
+      "prev_c": 1539,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 19,
+      "floor": "",
+      "name": "롤렉스(좌)",
+      "prev_c": 13,
+      "prev_d": 83,
+      "prev_e": 0
+    },
+    {
+      "row": 20,
+      "floor": "",
+      "name": "롤렉스(우)",
+      "prev_c": 35,
+      "prev_d": 53,
+      "prev_e": 0
+    },
+    {
+      "row": 21,
+      "floor": "",
+      "name": "보테가베네타",
+      "prev_c": 92,
+      "prev_d": 45,
+      "prev_e": 0
+    },
+    {
+      "row": 22,
+      "floor": "",
+      "name": "반 클리프",
+      "prev_c": 33,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 23,
+      "floor": "",
+      "name": "불가리",
+      "prev_c": 39,
+      "prev_d": 44,
+      "prev_e": 0
+    },
+    {
+      "row": 24,
+      "floor": "",
+      "name": "벨루티",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 25,
+      "floor": "",
+      "name": "그라프",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 26,
+      "floor": "",
+      "name": "로로피아나",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 27,
+      "floor": "2F",
+      "name": "에거르쿨트르",
+      "prev_c": 16,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 28,
+      "floor": "",
+      "name": "루이비통 창고",
+      "prev_c": 376,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 29,
+      "floor": "",
+      "name": "다미아미",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 30,
+      "floor": "",
+      "name": "구찌",
+      "prev_c": 142,
+      "prev_d": 140,
+      "prev_e": 0
+    },
+    {
+      "row": 31,
+      "floor": "",
+      "name": "에르메스 창고",
+      "prev_c": 115,
+      "prev_d": 207,
+      "prev_e": 0
+    },
+    {
+      "row": 32,
+      "floor": "",
+      "name": "셀린느",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 33,
+      "floor": "",
+      "name": "델보",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 34,
+      "floor": "",
+      "name": "메시카",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 35,
+      "floor": "3F",
+      "name": "알렉산드르 드 파리 미용실",
+      "prev_c": 437,
+      "prev_d": 3432,
+      "prev_e": 0
+    },
+    {
+      "row": 36,
+      "floor": "",
+      "name": "토즈",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 37,
+      "floor": "",
+      "name": "CH케롤리나헤레라",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 38,
+      "floor": "",
+      "name": "메종마르지엘라",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 39,
+      "floor": "",
+      "name": "질샌더",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 40,
+      "floor": "4F",
+      "name": "구찌남성",
+      "prev_c": 202,
+      "prev_d": 42,
+      "prev_e": 0
+    },
+    {
+      "row": 41,
+      "floor": "",
+      "name": "루이비통맨즈",
+      "prev_c": 339,
+      "prev_d": 3372,
+      "prev_e": 3228
+    },
+    {
+      "row": 42,
+      "floor": "",
+      "name": "에트로맨즈",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 43,
+      "floor": "",
+      "name": "디올맨즈",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 44,
+      "floor": "",
+      "name": "벨로티맨즈",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 45,
+      "floor": "",
+      "name": "라이카",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 46,
+      "floor": "5F",
+      "name": "김영모 과자점('26.2.28퇴점)",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 47,
+      "floor": "",
+      "name": "알로드",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 48,
+      "floor": "6F",
+      "name": "스시이세이",
+      "prev_c": 29556,
+      "prev_d": 10897,
+      "prev_e": 0
+    },
+    {
+      "row": 49,
+      "floor": "",
+      "name": "르지우",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 50,
+      "floor": "",
+      "name": "해남천일관",
+      "prev_c": 2451,
+      "prev_d": 2502,
+      "prev_e": 0
+    },
+    {
+      "row": 51,
+      "floor": "",
+      "name": "TWG",
+      "prev_c": 2103,
+      "prev_d": 1876,
+      "prev_e": 0
+    },
+    {
+      "row": 52,
+      "floor": "",
+      "name": "한우리",
+      "prev_c": 6147,
+      "prev_d": 14319,
+      "prev_e": 0
+    },
+    {
+      "row": 53,
+      "floor": "",
+      "name": "아그라",
+      "prev_c": 3489,
+      "prev_d": 765,
+      "prev_e": 0
+    },
+    {
+      "row": 54,
+      "floor": "",
+      "name": "PECK",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 55,
+      "floor": "",
+      "name": "목탄장",
+      "prev_c": 456,
+      "prev_d": 1552,
+      "prev_e": 0
+    },
+    {
+      "row": 56,
+      "floor": "",
+      "name": "더페어링",
+      "prev_c": 12155,
+      "prev_d": 23483,
+      "prev_e": 207
+    },
+    {
+      "row": 57,
+      "floor": "",
+      "name": "JS가든",
+      "prev_c": 1416,
+      "prev_d": 1773,
+      "prev_e": 0
+    },
+    {
+      "row": 58,
+      "floor": "",
+      "name": "라콘차",
+      "prev_c": 730,
+      "prev_d": 1367,
+      "prev_e": 0
+    },
+    {
+      "row": 59,
+      "floor": "26.3.30\n오픈",
+      "name": "히츠노야",
+      "prev_c": 307,
+      "prev_d": 607,
+      "prev_e": 0
+    },
+    {
+      "row": 60,
+      "floor": "",
+      "name": "키이로",
+      "prev_c": 84,
+      "prev_d": 136,
+      "prev_e": 0
+    }
+  ],
+  "fnb": [
+    {
+      "row": 6,
+      "idx": 1,
+      "name": "직원식당"
+    },
+    {
+      "row": 12,
+      "idx": 2,
+      "name": "브이오슈드레"
+    },
+    {
+      "row": 15,
+      "idx": 3,
+      "name": "크리스탈 제이드"
+    },
+    {
+      "row": 18,
+      "idx": 4,
+      "name": "아그라"
+    },
+    {
+      "row": 21,
+      "idx": 5,
+      "name": "르지우 \n(19.08.23)"
+    },
+    {
+      "row": 24,
+      "idx": 6,
+      "name": "해남천일관 - 유한\n(24.04.30)"
+    },
+    {
+      "row": 27,
+      "idx": 7,
+      "name": "스시이세이\n(전 세인트메종)"
+    },
+    {
+      "row": 31,
+      "idx": 8,
+      "name": "목탄장 - 티엠지"
+    },
+    {
+      "row": 33,
+      "idx": 9,
+      "name": "한우리"
+    },
+    {
+      "row": 36,
+      "idx": 10,
+      "name": "M스테이크"
+    },
+    {
+      "row": 39,
+      "idx": 11,
+      "name": "JS가든\n(25.01.16)"
+    },
+    {
+      "row": 42,
+      "idx": 12,
+      "name": "라콘차"
+    },
+    {
+      "row": 45,
+      "idx": 13,
+      "name": "더페어링"
+    },
+    {
+      "row": 48,
+      "idx": 14,
+      "name": "히츠노야"
+    },
+    {
+      "row": 51,
+      "idx": 15,
+      "name": "키이로"
+    }
+  ],
+  "elec": [
+    {
+      "row": 5,
+      "floor": "B1층",
+      "name": "노아스로스팅",
+      "prev_d": 116102.6,
+      "curr_c": 118188.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "1403",
+      "ref_j": ""
+    },
+    {
+      "row": 6,
+      "floor": "",
+      "name": "",
+      "prev_d": 329321.4,
+      "curr_c": 336382.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "1404",
+      "ref_j": ""
+    },
+    {
+      "row": 7,
+      "floor": "",
+      "name": "고디바",
+      "prev_d": 218800,
+      "curr_c": 218800,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": "26년 6월14일 퇴점"
+    },
+    {
+      "row": 8,
+      "floor": "",
+      "name": "알렉산드르 드 파리(甲)(배율체크)",
+      "prev_d": 13393.3,
+      "curr_c": 13471.3,
+      "ratio": 40,
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 9,
+      "floor": "1층",
+      "name": "디올",
+      "prev_d": 877142.1,
+      "curr_c": 883958.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "843",
+      "ref_j": ""
+    },
+    {
+      "row": 10,
+      "floor": "",
+      "name": "",
+      "prev_d": 243937.6,
+      "curr_c": 245766.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "844",
+      "ref_j": ""
+    },
+    {
+      "row": 11,
+      "floor": "",
+      "name": "티파니 (구, 펜디)",
+      "prev_d": 46650.7,
+      "curr_c": 51412.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "839일반",
+      "ref_j": ""
+    },
+    {
+      "row": 12,
+      "floor": "",
+      "name": "",
+      "prev_d": 5787,
+      "curr_c": 6114.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "840실외기",
+      "ref_j": ""
+    },
+    {
+      "row": 13,
+      "floor": "",
+      "name": "",
+      "prev_d": 14257.6,
+      "curr_c": 15612.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "841비상",
+      "ref_j": ""
+    },
+    {
+      "row": 14,
+      "floor": "",
+      "name": "불가리",
+      "prev_d": 438451.2,
+      "curr_c": 441778.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "866",
+      "ref_j": ""
+    },
+    {
+      "row": 15,
+      "floor": "",
+      "name": "",
+      "prev_d": 146496.8,
+      "curr_c": 147749.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "867",
+      "ref_j": "※ 구찌 매장 계량기 설치 유무 리체크 바랍니다~! → 9월 라뉴얼 오픈하면 전기사용량 실 사용량으로 관리비 부과할 예정입니다~^^"
+    },
+    {
+      "row": 16,
+      "floor": "",
+      "name": "구찌(전 토즈)\n※리뉴얼오픈'26.09.18 / 직·간접비 실비부과",
+      "prev_d": 7413.7,
+      "curr_c": 7413.7,
+      "ratio": 25,
+      "is_manual": false,
+      "type_i": "853",
+      "ref_j": "공사중으로 계량기 설치+원격검침 연결 예정입니다"
+    },
+    {
+      "row": 17,
+      "floor": "",
+      "name": "",
+      "prev_d": 26047.7,
+      "curr_c": 26047.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "854",
+      "ref_j": ""
+    },
+    {
+      "row": 18,
+      "floor": "",
+      "name": "보테가베네타",
+      "prev_d": 66997.3,
+      "curr_c": 68672.5,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 19,
+      "floor": "",
+      "name": "",
+      "prev_d": 16611,
+      "curr_c": 19356.4,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 20,
+      "floor": "",
+      "name": "반클리프아펠",
+      "prev_d": 197279,
+      "curr_c": 198901.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "868",
+      "ref_j": ""
+    },
+    {
+      "row": 21,
+      "floor": "",
+      "name": "",
+      "prev_d": 41112,
+      "curr_c": 41161.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "869",
+      "ref_j": ""
+    },
+    {
+      "row": 22,
+      "floor": "",
+      "name": "까르띠에",
+      "prev_d": 542753.7,
+      "curr_c": 548208.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "858",
+      "ref_j": ""
+    },
+    {
+      "row": 23,
+      "floor": "",
+      "name": "",
+      "prev_d": 247183.5,
+      "curr_c": 248836.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "859",
+      "ref_j": ""
+    },
+    {
+      "row": 24,
+      "floor": "",
+      "name": "쇼메(22.09.28)",
+      "prev_d": 164588.2,
+      "curr_c": 165893.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": ""
+    },
+    {
+      "row": 25,
+      "floor": "",
+      "name": "발렌티노(잡화)",
+      "prev_d": 209691.69999999998,
+      "curr_c": 211612.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "860+862",
+      "ref_j": "861일반+실외기(24.11)"
+    },
+    {
+      "row": 26,
+      "floor": "",
+      "name": "",
+      "prev_d": 73458.1,
+      "curr_c": 73848.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "861",
+      "ref_j": ""
+    },
+    {
+      "row": 27,
+      "floor": "",
+      "name": "벨루티 창고",
+      "prev_d": 68385.6,
+      "curr_c": 68385.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "846",
+      "ref_j": "벨루티 매장(구 그라프 자리) 내 분전함 설치되지 않아 사용량 확인 불가."
+    },
+    {
+      "row": 28,
+      "floor": "",
+      "name": "",
+      "prev_d": 14843.4,
+      "curr_c": 14843.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "847",
+      "ref_j": "● 벨루티 재입점 (2025.12.23) (전 그라프 팝업자리 9.6평)"
+    },
+    {
+      "row": 29,
+      "floor": "",
+      "name": "루이비통(배율체크)",
+      "prev_d": 57686.1,
+      "curr_c": 58208,
+      "ratio": 10,
+      "is_manual": false,
+      "type_i": "844",
+      "ref_j": ""
+    },
+    {
+      "row": 30,
+      "floor": "",
+      "name": "",
+      "prev_d": 45598.3,
+      "curr_c": 45861.9,
+      "ratio": 10,
+      "is_manual": false,
+      "type_i": "845",
+      "ref_j": ""
+    },
+    {
+      "row": 31,
+      "floor": "",
+      "name": "에르메스(배율체크)",
+      "prev_d": 12365.1,
+      "curr_c": 12546.4,
+      "ratio": 24,
+      "is_manual": false,
+      "type_i": "862",
+      "ref_j": ""
+    },
+    {
+      "row": 32,
+      "floor": "",
+      "name": "",
+      "prev_d": 59067.1,
+      "curr_c": 59642.3,
+      "ratio": 10,
+      "is_manual": false,
+      "type_i": "863",
+      "ref_j": ""
+    },
+    {
+      "row": 33,
+      "floor": "",
+      "name": "롤렉스",
+      "prev_d": 110633.8,
+      "curr_c": 112556.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "850",
+      "ref_j": ""
+    },
+    {
+      "row": 34,
+      "floor": "",
+      "name": "",
+      "prev_d": 11563.6,
+      "curr_c": 11684.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "851",
+      "ref_j": ""
+    },
+    {
+      "row": 35,
+      "floor": "",
+      "name": "버버리(구 콜롬보)",
+      "prev_d": 303124.5,
+      "curr_c": 306597,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "852",
+      "ref_j": ""
+    },
+    {
+      "row": 36,
+      "floor": "",
+      "name": "",
+      "prev_d": 91210.3,
+      "curr_c": 92024.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "853",
+      "ref_j": ""
+    },
+    {
+      "row": 37,
+      "floor": "",
+      "name": "그라프\n(2026.01.30 오픈)",
+      "prev_d": 16093.5,
+      "curr_c": 18528.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "1643",
+      "ref_j": ""
+    },
+    {
+      "row": 38,
+      "floor": "",
+      "name": "",
+      "prev_d": "",
+      "curr_c": "",
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": "● 그라프 정규매장 오픈 (2026.01.30) 실면적 22.4평"
+    },
+    {
+      "row": 39,
+      "floor": "",
+      "name": "로로피아나\n(특정 -> 임대을 전환(26.01.01일부))",
+      "prev_d": 185128.2,
+      "curr_c": 186967.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "842",
+      "ref_j": ""
+    },
+    {
+      "row": 40,
+      "floor": "",
+      "name": "",
+      "prev_d": 37830.2,
+      "curr_c": 38099,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "843",
+      "ref_j": "● 로로피아나 임대전환 (2026.01.01부) - 일반 및 비상 계량기 각각 검침하므로 입력셀 2개 필요합니다."
+    },
+    {
+      "row": 41,
+      "floor": "2층",
+      "name": "피아제",
+      "prev_d": 172937.99999999988,
+      "curr_c": 174283.39999999988,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "889",
+      "ref_j": "계량기 이상으로 일일 사용량 43.4*31=1345.4  적용하여 계산"
+    },
+    {
+      "row": 42,
+      "floor": "",
+      "name": "",
+      "prev_d": 30344,
+      "curr_c": 30469,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "900",
+      "ref_j": "*24.03.31 계량기 고장으로 전월치 125 부과"
+    },
+    {
+      "row": 43,
+      "floor": "",
+      "name": "IWC",
+      "prev_d": 161146.1,
+      "curr_c": 162399.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "897",
+      "ref_j": ""
+    },
+    {
+      "row": 44,
+      "floor": "",
+      "name": "",
+      "prev_d": 51148.1,
+      "curr_c": 51606.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "898",
+      "ref_j": ""
+    },
+    {
+      "row": 45,
+      "floor": "",
+      "name": "포페 (25.05.16)",
+      "prev_d": 24470.2,
+      "curr_c": 24889.2,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 46,
+      "floor": "",
+      "name": "타사키(TASAKI)",
+      "prev_d": 137859.4,
+      "curr_c": 138612,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "870",
+      "ref_j": ""
+    },
+    {
+      "row": 47,
+      "floor": "",
+      "name": "",
+      "prev_d": 43692.5,
+      "curr_c": 43946.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "871",
+      "ref_j": ""
+    },
+    {
+      "row": 48,
+      "floor": "",
+      "name": "블랑팡(밸엔로스)",
+      "prev_d": 128217.6,
+      "curr_c": 129117.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "895",
+      "ref_j": ""
+    },
+    {
+      "row": 49,
+      "floor": "",
+      "name": "",
+      "prev_d": 29038.9,
+      "curr_c": 29233.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "896",
+      "ref_j": ""
+    },
+    {
+      "row": 50,
+      "floor": "",
+      "name": "브레게 (25.05.09)",
+      "prev_d": 150253.1,
+      "curr_c": 151369.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "879",
+      "ref_j": ""
+    },
+    {
+      "row": 51,
+      "floor": "",
+      "name": "",
+      "prev_d": 31215.5,
+      "curr_c": 31300.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "880",
+      "ref_j": ""
+    },
+    {
+      "row": 52,
+      "floor": "",
+      "name": "프레드(포멜라토)",
+      "prev_d": 97817.4,
+      "curr_c": 98704.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "870",
+      "ref_j": ""
+    },
+    {
+      "row": 53,
+      "floor": "",
+      "name": "",
+      "prev_d": 15430.2,
+      "curr_c": 15549.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "871",
+      "ref_j": ""
+    },
+    {
+      "row": 54,
+      "floor": "",
+      "name": "부쉐론(BOUCHERON)",
+      "prev_d": 168566.1,
+      "curr_c": 169674.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "874",
+      "ref_j": ""
+    },
+    {
+      "row": 55,
+      "floor": "",
+      "name": "로저드뷔",
+      "prev_d": 254881.5,
+      "curr_c": 256678.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "879",
+      "ref_j": ""
+    },
+    {
+      "row": 56,
+      "floor": "",
+      "name": "브레게\n(바쉐론콘스탄틴)",
+      "prev_d": 150253.1,
+      "curr_c": 151369.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "880",
+      "ref_j": ""
+    },
+    {
+      "row": 57,
+      "floor": "",
+      "name": "",
+      "prev_d": 31215.5,
+      "curr_c": 31300.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "880",
+      "ref_j": ""
+    },
+    {
+      "row": 58,
+      "floor": "",
+      "name": "쇼파드",
+      "prev_d": 177491.1,
+      "curr_c": 178579.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "880",
+      "ref_j": ""
+    },
+    {
+      "row": 59,
+      "floor": "",
+      "name": "",
+      "prev_d": 9384.1,
+      "curr_c": 9450.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "881",
+      "ref_j": ""
+    },
+    {
+      "row": 60,
+      "floor": "",
+      "name": "태그호이어",
+      "prev_d": 10312.3,
+      "curr_c": 10643.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "882",
+      "ref_j": ""
+    },
+    {
+      "row": 61,
+      "floor": "",
+      "name": "",
+      "prev_d": 9524.7,
+      "curr_c": 9841.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "883",
+      "ref_j": ""
+    },
+    {
+      "row": 62,
+      "floor": "",
+      "name": "브라이틀링",
+      "prev_d": 27693.8,
+      "curr_c": 28539.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "884",
+      "ref_j": ""
+    },
+    {
+      "row": 63,
+      "floor": "",
+      "name": "",
+      "prev_d": 4959.5,
+      "curr_c": 5131.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "885",
+      "ref_j": ""
+    },
+    {
+      "row": 64,
+      "floor": "",
+      "name": "위블로",
+      "prev_d": 140121.1,
+      "curr_c": 140467.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "888",
+      "ref_j": ""
+    },
+    {
+      "row": 65,
+      "floor": "",
+      "name": "",
+      "prev_d": 40076.6,
+      "curr_c": 40179.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "889",
+      "ref_j": ""
+    },
+    {
+      "row": 66,
+      "floor": "",
+      "name": "JLC (예거르쿨트르)",
+      "prev_d": 233589.2,
+      "curr_c": 235281.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "888",
+      "ref_j": ""
+    },
+    {
+      "row": 67,
+      "floor": "",
+      "name": "",
+      "prev_d": 11797.7,
+      "curr_c": 11838.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "889",
+      "ref_j": ""
+    },
+    {
+      "row": 68,
+      "floor": "",
+      "name": "발렌시아가",
+      "prev_d": 36618.4,
+      "curr_c": 36876.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "913",
+      "ref_j": ""
+    },
+    {
+      "row": 69,
+      "floor": "",
+      "name": "",
+      "prev_d": 217555.1,
+      "curr_c": 219046.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "914",
+      "ref_j": ""
+    },
+    {
+      "row": 70,
+      "floor": "",
+      "name": "파네라이 (SWISS-WATCH)",
+      "prev_d": 227162.4,
+      "curr_c": 228809.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "872",
+      "ref_j": ""
+    },
+    {
+      "row": 71,
+      "floor": "",
+      "name": "",
+      "prev_d": 24666.7,
+      "curr_c": 24948,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "873",
+      "ref_j": ""
+    },
+    {
+      "row": 72,
+      "floor": "",
+      "name": "아크래도",
+      "prev_d": 16298,
+      "curr_c": 16298,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "-",
+      "ref_j": "매장 위치 이전 및 계량기 없음(프레드릭,가가밀라노 자리로 이동)"
+    },
+    {
+      "row": 73,
+      "floor": "",
+      "name": "다미아니",
+      "prev_d": 134384.7,
+      "curr_c": 136364.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "903",
+      "ref_j": ""
+    },
+    {
+      "row": 74,
+      "floor": "",
+      "name": "셀린느\n(특정 -> 임대을 전환(23.01.01일부))",
+      "prev_d": 202196.4,
+      "curr_c": 204066.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "918",
+      "ref_j": ""
+    },
+    {
+      "row": 75,
+      "floor": "",
+      "name": "",
+      "prev_d": 32352.6,
+      "curr_c": 32554.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "919",
+      "ref_j": ""
+    },
+    {
+      "row": 76,
+      "floor": "",
+      "name": "로저비비에 (20.09.04)",
+      "prev_d": 104519.5,
+      "curr_c": 105628.7,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 77,
+      "floor": "",
+      "name": "튜더\n(EA2/TASAKI)",
+      "prev_d": 185247.4,
+      "curr_c": 186900.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "893",
+      "ref_j": ""
+    },
+    {
+      "row": 78,
+      "floor": "",
+      "name": "",
+      "prev_d": 48252.6,
+      "curr_c": 48508.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "894",
+      "ref_j": ""
+    },
+    {
+      "row": 79,
+      "floor": "",
+      "name": "오메가",
+      "prev_d": 81784.8,
+      "curr_c": 82754.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "895",
+      "ref_j": ""
+    },
+    {
+      "row": 80,
+      "floor": "",
+      "name": "",
+      "prev_d": 26990.6,
+      "curr_c": 27320.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "896",
+      "ref_j": ""
+    },
+    {
+      "row": 81,
+      "floor": "",
+      "name": "구찌의류",
+      "prev_d": 374142.9,
+      "curr_c": 380231.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "901",
+      "ref_j": ""
+    },
+    {
+      "row": 82,
+      "floor": "",
+      "name": "",
+      "prev_d": 74654.8,
+      "curr_c": 75638,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "902",
+      "ref_j": ""
+    },
+    {
+      "row": 83,
+      "floor": "",
+      "name": "카비노티에(시계수선)",
+      "prev_d": 60827.6,
+      "curr_c": 61176.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "875",
+      "ref_j": ""
+    },
+    {
+      "row": 84,
+      "floor": "",
+      "name": "",
+      "prev_d": 4363.1,
+      "curr_c": 4373.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "876",
+      "ref_j": ""
+    },
+    {
+      "row": 85,
+      "floor": "",
+      "name": "로에베\n(21.7.1부  임대을 전환)",
+      "prev_d": 127421.6,
+      "curr_c": 128481.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "904",
+      "ref_j": ""
+    },
+    {
+      "row": 86,
+      "floor": "",
+      "name": "",
+      "prev_d": 96233.4,
+      "curr_c": 96538,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "905",
+      "ref_j": ""
+    },
+    {
+      "row": 87,
+      "floor": "",
+      "name": "토즈",
+      "prev_d": 189999.7,
+      "curr_c": 191800.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "910",
+      "ref_j": ""
+    },
+    {
+      "row": 88,
+      "floor": "",
+      "name": "",
+      "prev_d": 34295.2,
+      "curr_c": 34403.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "911",
+      "ref_j": ""
+    },
+    {
+      "row": 89,
+      "floor": "",
+      "name": "알렉산더맥퀸",
+      "prev_d": 84430.6,
+      "curr_c": 85122,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "917",
+      "ref_j": ""
+    },
+    {
+      "row": 90,
+      "floor": "",
+      "name": "",
+      "prev_d": 73687.3,
+      "curr_c": 73687.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": "계량기 고장"
+    },
+    {
+      "row": 91,
+      "floor": "",
+      "name": "델보 (2층 알렉산드르 드 파리 일반) (23.08.01)",
+      "prev_d": 492121.3,
+      "curr_c": 492121.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "922",
+      "ref_j": ""
+    },
+    {
+      "row": 92,
+      "floor": "",
+      "name": "메시카 (24.06.01)",
+      "prev_d": 62415.7,
+      "curr_c": 63431.1,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 93,
+      "floor": "",
+      "name": "",
+      "prev_d": 6817.9,
+      "curr_c": 7100.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": ""
+    },
+    {
+      "row": 94,
+      "floor": "",
+      "name": "리모와",
+      "prev_d": 104520,
+      "curr_c": 105272.5,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 95,
+      "floor": "",
+      "name": "",
+      "prev_d": 50221.4,
+      "curr_c": 50674.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": ""
+    },
+    {
+      "row": 96,
+      "floor": "3층",
+      "name": "알렉산드르 드 파리 미용실\n(상호변경: 토니앤가이 갤러리점)",
+      "prev_d": 255836.8,
+      "curr_c": 257303.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "945",
+      "ref_j": ""
+    },
+    {
+      "row": 97,
+      "floor": "",
+      "name": "",
+      "prev_d": 15696,
+      "curr_c": 15804,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": ""
+    },
+    {
+      "row": 98,
+      "floor": "",
+      "name": "알렉산드르 드 파리 휴게실\n(구 브리오슈도레 주방)",
+      "prev_d": 56326.1,
+      "curr_c": 56379.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "957",
+      "ref_j": ""
+    },
+    {
+      "row": 99,
+      "floor": "",
+      "name": "",
+      "prev_d": 33005.5,
+      "curr_c": 33005.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": ""
+    },
+    {
+      "row": 100,
+      "floor": "",
+      "name": "금강안경",
+      "prev_d": 111319.9,
+      "curr_c": 112354.9,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 101,
+      "floor": "",
+      "name": "CH케롤리나헤레라\n(구 막스마라)\n※'26.9.1부, 직간접비 실비부과",
+      "prev_d": 76556,
+      "curr_c": 77103.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "943",
+      "ref_j": ""
+    },
+    {
+      "row": 102,
+      "floor": "",
+      "name": "",
+      "prev_d": 38701.1,
+      "curr_c": 38973.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "944",
+      "ref_j": ""
+    },
+    {
+      "row": 103,
+      "floor": "",
+      "name": "메종마르지엘라",
+      "prev_d": 26697.9,
+      "curr_c": 27255.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "939",
+      "ref_j": ""
+    },
+    {
+      "row": 104,
+      "floor": "",
+      "name": "",
+      "prev_d": 20858.8,
+      "curr_c": 21274.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "940",
+      "ref_j": ""
+    },
+    {
+      "row": 105,
+      "floor": "",
+      "name": "질샌더",
+      "prev_d": 52607.5,
+      "curr_c": 53762.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "930",
+      "ref_j": ""
+    },
+    {
+      "row": 106,
+      "floor": "",
+      "name": "돌체앤가바나여성 (24.07.18)",
+      "prev_d": 43889.9,
+      "curr_c": 45569.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "927",
+      "ref_j": ""
+    },
+    {
+      "row": 107,
+      "floor": "",
+      "name": "에트로(베리)",
+      "prev_d": 99158.6,
+      "curr_c": 101101.2,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": "25.4.30 4F → 3F 층이동"
+    },
+    {
+      "row": 108,
+      "floor": "",
+      "name": "펜디",
+      "prev_d": 88479.40000000001,
+      "curr_c": 89757.8,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": "89729"
+    },
+    {
+      "row": 109,
+      "floor": "4층",
+      "name": "루이비통맨즈",
+      "prev_d": 907648.7,
+      "curr_c": 922809.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "963 964 965",
+      "ref_j": "708197.2"
+    },
+    {
+      "row": 110,
+      "floor": "",
+      "name": "돌체앤가바나남성\n(구 구찌맨즈)",
+      "prev_d": 355269.2,
+      "curr_c": 357177.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "972",
+      "ref_j": ""
+    },
+    {
+      "row": 111,
+      "floor": "",
+      "name": "",
+      "prev_d": 81124.8,
+      "curr_c": 81297,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "973",
+      "ref_j": ""
+    },
+    {
+      "row": 112,
+      "floor": "",
+      "name": "버버리남성",
+      "prev_d": 276586.7,
+      "curr_c": 279005.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "974",
+      "ref_j": ""
+    },
+    {
+      "row": 113,
+      "floor": "",
+      "name": "",
+      "prev_d": 49674.4,
+      "curr_c": 49964.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "975",
+      "ref_j": ""
+    },
+    {
+      "row": 114,
+      "floor": "",
+      "name": "에스티듀퐁(던힐)",
+      "prev_d": 217495.9,
+      "curr_c": 218588.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "977",
+      "ref_j": ""
+    },
+    {
+      "row": 115,
+      "floor": "",
+      "name": "휴고보스",
+      "prev_d": 216016.5,
+      "curr_c": 217233.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "982",
+      "ref_j": ""
+    },
+    {
+      "row": 116,
+      "floor": "",
+      "name": "톰포드남성",
+      "prev_d": 56700.9,
+      "curr_c": 58331.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "969",
+      "ref_j": ""
+    },
+    {
+      "row": 117,
+      "floor": "",
+      "name": "구찌남성",
+      "prev_d": 514525.5,
+      "curr_c": 523058.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "970",
+      "ref_j": ""
+    }
+  ]
+};
+
+  // 실제 업로드된 파일에서 실시간 파싱한 검침 메타데이터 (초기 하드코딩 가짜 데이터 미노출)
+  let LIVE_META = { loaded: false, elec: [], baek: [], fnb: [] };
+  const ELEC_EDITS = {};
+  const ELEC_PREV_EDITS = {};
+  const ELEC_I_EDITS = {};
+  const ELEC_SUB_EDITS = {};
+  const BAEK_EDITS = {};
+  const BAEK_PREV_EDITS = {};
+  const FNB_EDITS = {};
+  const FNB_PDFS = {};
+  const PHOTO_META = {};
+
+  function getActiveMeta() {
+    return LIVE_META;
+  }
+
+  function getElecItem(row) {
+    return (getActiveMeta().elec || []).find(x => x.row === row);
+  }
+
+  function stripCommas(v) {
+    if (v === '' || v === null || v === undefined) return '';
+    return String(v).replace(/,/g, '').trim();
+  }
+
+  function formatCommaInt(v) {
+    const clean = stripCommas(v);
+    if (clean === '') return '';
+    if (clean === '-') return '-';
+    const neg = clean.startsWith('-');
+    const body = neg ? clean.slice(1) : clean;
+    const parts = body.split('.');
+    const digits = parts[0].replace(/[^0-9]/g, '');
+    if (!digits && parts.length === 1) return neg ? '-' : '';
+    const intFormatted = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const decPart = parts.length > 1 ? '.' + parts[1].replace(/[^0-9]/g, '') : '';
+    return (neg ? '-' : '') + intFormatted + decPart;
+  }
+
+  function getElecPrevVal(item) {
+    if (item.row in ELEC_PREV_EDITS) return ELEC_PREV_EDITS[item.row];
+    return (item.prev_d !== undefined && item.prev_d !== null) ? item.prev_d : '';
+  }
+
+  function getElecCurrVal(item) {
+    if (item.is_multi_meter) return getMultiMeterSum(item);
+    const rawCur = (item.row in ELEC_EDITS) ? ELEC_EDITS[item.row] : (item.curr_c ?? '');
+    return (!item.is_formula && rawCur !== '' && rawCur !== null && rawCur !== undefined) ? roundHalfUpInt(rawCur) : rawCur;
+  }
+
+  function getElecIVal(item) {
+    if (item.row in ELEC_I_EDITS) return ELEC_I_EDITS[item.row];
+    return (item.type_i !== undefined && item.type_i !== null) ? String(item.type_i) : '';
+  }
+
+  function formatUsageDiffHtml(prevRaw, curRaw) {
+    const pClean = stripCommas(prevRaw);
+    const cClean = stripCommas(curRaw);
+    if (pClean === '' || cClean === '') {
+      return '<span style="color:#94A3B8;">-</span>';
+    }
+    const p = Number(pClean);
+    const c = Number(cClean);
+    if (isNaN(p) || isNaN(c)) return '<span style="color:#94A3B8;">-</span>';
+    const diff = Math.round((c - p) * 100) / 100;
+    const color = diff < 0 ? 'var(--error)' : 'var(--navy)';
+    return `<span style="font-weight:600; color:${color};">${diff.toLocaleString()}</span>`;
+  }
+
+  function refreshElecRowUi(row) {
+    const item = getElecItem(row);
+    if (!item) return;
+    const prevVal = getElecPrevVal(item);
+    const curVal = getElecCurrVal(item);
+    const isFormula = Boolean(item.is_formula && !item.is_multi_meter);
+    const diff = evaluateMeterDiff(prevVal, curVal, isFormula);
+
+    ['elec_tr_', 'm_elec_tr_'].forEach(prefix => {
+      const tr = document.getElementById(prefix + row);
+      if (tr) {
+        tr.classList.remove('meter-equal', 'meter-lower', 'meter-empty');
+        if (diff.cls) tr.classList.add(diff.cls);
+      }
+    });
+    ['elec_st_', 'm_elec_st_'].forEach(prefix => {
+      const td = document.getElementById(prefix + row);
+      if (td) td.innerHTML = diff.badge;
+    });
+    ['elec_diff_val_', 'm_elec_diff_val_'].forEach(prefix => {
+      const td = document.getElementById(prefix + row);
+      if (td) td.innerHTML = formatUsageDiffHtml(prevVal, curVal);
+    });
+    if (item.is_multi_meter) {
+      ['elec_sub_sum_', 'm_elec_sub_sum_'].forEach(prefix => {
+        const el = document.getElementById(prefix + row);
+        if (el) el.textContent = (curVal === '' ? '미입력' : `합계(C): ${Number(curVal).toLocaleString()}`);
+      });
+    }
+    updateElecDiffSummary();
+  }
+
+  function evaluateMeterDiff(prevD, currVal, isFormula) {
+    if (isFormula) {
+      return { kind: 'formula', cls: '', badge: '<span class="diff-badge formula">수식유지</span>' };
+    }
+    const cClean = stripCommas(currVal);
+    if (cClean === '' || isNaN(Number(cClean))) {
+      return { kind: 'empty', cls: 'meter-empty', badge: '<span class="diff-badge empty">미입력</span>' };
+    }
+    const pClean = stripCommas(prevD);
+    const p = pClean === '' ? NaN : Number(pClean);
+    const c = Number(cClean);
+    if (isNaN(p)) {
+      return { kind: 'ok', cls: '', badge: '<span class="diff-badge ok">확인</span>' };
+    }
+    if (c < p) {
+      return { kind: 'lower', cls: 'meter-lower', badge: '<span class="diff-badge lower">전월보다 낮음</span>' };
+    }
+    if (c === p) {
+      return { kind: 'equal', cls: 'meter-equal', badge: '<span class="diff-badge equal">전월과 동일</span>' };
+    }
+    return { kind: 'ok', cls: '', badge: '<span class="diff-badge ok">정상</span>' };
+  }
+
+  function updateElecDiffSummary() {
+    const list = LIVE_META.elec || [];
+    const el1 = document.getElementById('elecDiffSummary');
+    const el2 = document.getElementById('modalElecDiffSummary');
+    if (!LIVE_META.loaded) {
+      const msg = '임대업체관리비산정자료 파일을 업로드하면 실제 전월·금월 지침이 표시됩니다.';
+      if (el1) el1.textContent = msg;
+      if (el2) el2.textContent = msg;
+      return;
+    }
+    let eq = 0, low = 0, emp = 0;
+    list.forEach(item => {
+      const cur = getElecCurrVal(item);
+      const prevD = getElecPrevVal(item);
+      const d = evaluateMeterDiff(prevD, cur, item.is_formula && !item.is_multi_meter);
+      if (d.kind === 'equal') eq++;
+      else if (d.kind === 'lower') low++;
+      else if (d.kind === 'empty') emp++;
+    });
+    const html = `
+      <span>총 <b>${list.length}</b>개소 로드됨</span>
+      <span>
+        전월과 동일: <b style="color:var(--navy);">${eq}건</b> ·
+        전월보다 낮음: <b style="color:var(--error);">${low}건</b> ·
+        미입력: <b>${emp}건</b>
+      </span>`;
+    if (el1) el1.innerHTML = html;
+    if (el2) el2.innerHTML = html;
+
+    const btnE = document.getElementById('modalTabBtnElec');
+    const btnB = document.getElementById('modalTabBtnBaek');
+    const btnF = document.getElementById('modalTabBtnFnb');
+    if (btnE) btnE.textContent = `전기검침기록 (${(LIVE_META.elec || []).length}개소)`;
+    if (btnB) btnB.textContent = `백 검침 (${(LIVE_META.baek || []).length}개소)`;
+    if (btnF) btnF.textContent = `F&B 가스 (${(LIVE_META.fnb || []).length}개소)`;
+  }
+
+  function onElecInputChange(row, rawVal) {
+    const clean = stripCommas(rawVal);
+    const formatted = formatCommaInt(rawVal);
+    if (clean === '') {
+      delete ELEC_EDITS[row];
+    } else {
+      ELEC_EDITS[row] = clean;
+    }
+    const mainInp = document.getElementById(`elec_c_${row}`);
+    const modalInp = document.getElementById(`m_elec_c_${row}`);
+    if (mainInp && mainInp.value !== formatted) mainInp.value = formatted;
+    if (modalInp && modalInp.value !== formatted) modalInp.value = formatted;
+    refreshElecRowUi(row);
+  }
+
+  function onElecPrevInputChange(row, rawVal) {
+    const clean = stripCommas(rawVal);
+    const formatted = formatCommaInt(rawVal);
+    if (clean === '') {
+      delete ELEC_PREV_EDITS[row];
+    } else {
+      ELEC_PREV_EDITS[row] = clean;
+    }
+    const mainInp = document.getElementById(`elec_d_${row}`);
+    const modalInp = document.getElementById(`m_elec_d_${row}`);
+    if (mainInp && mainInp.value !== formatted) mainInp.value = formatted;
+    if (modalInp && modalInp.value !== formatted) modalInp.value = formatted;
+    refreshElecRowUi(row);
+  }
+
+  function onElecIInputChange(row, rawVal) {
+    ELEC_I_EDITS[row] = rawVal;
+    const mainInp = document.getElementById(`elec_i_${row}`);
+    const modalInp = document.getElementById(`m_elec_i_${row}`);
+    if (mainInp && mainInp.value !== String(rawVal)) mainInp.value = rawVal;
+    if (modalInp && modalInp.value !== String(rawVal)) modalInp.value = rawVal;
+  }
+
+  // 초기 테이블 렌더링
+  window.addEventListener('DOMContentLoaded', () => {
+    renderElecTable();
+    renderBaekTable();
+    renderFnbTable();
+  });
+
+  let BAEK_HIDE_GRAY = false;
+
+  function roundHalfUpInt(val) {
+    const clean = stripCommas(val);
+    if (clean === '') return '';
+    const n = Number(clean);
+    if (isNaN(n)) return '';
+    return Math.round(n);
+  }
+
+  function normalizeElecRound(el, row, isFormula) {
+    if (!el || isFormula) return;
+    const raw = stripCommas(el.value);
+    if (raw === '') return;
+    const rounded = roundHalfUpInt(raw);
+    if (rounded !== '') {
+      const formatted = formatCommaInt(rounded);
+      if (el.value !== formatted) el.value = formatted;
+      onElecInputChange(row, String(rounded));
+    }
+  }
+
+  function toggleBaekGray() {
+    BAEK_HIDE_GRAY = !BAEK_HIDE_GRAY;
+    document.querySelectorAll('tr.baek-gray').forEach(tr => {
+      tr.classList.toggle('baek-hidden', BAEK_HIDE_GRAY);
+    });
+    const grayCount = (getActiveMeta().baek || []).filter(x => x.is_gray).length;
+    const label = BAEK_HIDE_GRAY ? `회색 음영 매장 펼치기 (${grayCount}개소)` : `회색 음영 매장 접기 (${grayCount}개소)`;
+    const b1 = document.getElementById('btnToggleBaekGray');
+    const b2 = document.getElementById('btnToggleBaekGrayModal');
+    if (b1) b1.textContent = label;
+    if (b2) b2.textContent = label;
+  }
+
+  function getMultiMeterVal(item, colLetter, fallbackVal) {
+    const subMap = ELEC_SUB_EDITS[item.row];
+    if (subMap && (colLetter in subMap)) return subMap[colLetter];
+    return (fallbackVal !== undefined && fallbackVal !== null) ? fallbackVal : '';
+  }
+
+  function getMultiMeterSum(item) {
+    const subs = item.sub_meters || [];
+    if (!subs.length) return '';
+    let hasAny = false;
+    let sum = 0;
+    subs.forEach(sm => {
+      const v = stripCommas(getMultiMeterVal(item, sm.col_letter, sm.curr_val));
+      if (v !== '' && !isNaN(Number(v))) {
+        hasAny = true;
+        sum += Number(v);
+      }
+    });
+    return hasAny ? sum : '';
+  }
+
+  function onElecSubInputChange(row, colLetter, rawVal) {
+    const clean = stripCommas(rawVal);
+    const formatted = formatCommaInt(rawVal);
+    ELEC_SUB_EDITS[row] = ELEC_SUB_EDITS[row] || {};
+    ELEC_SUB_EDITS[row][colLetter] = clean;
+
+    const mainInp = document.getElementById(`elec_sub_${row}_${colLetter}`);
+    const modalInp = document.getElementById(`m_elec_sub_${row}_${colLetter}`);
+    if (mainInp && mainInp.value !== formatted) mainInp.value = formatted;
+    if (modalInp && modalInp.value !== formatted) modalInp.value = formatted;
+
+    refreshElecRowUi(row);
+  }
+
+  function normalizeElecSubRound(el, row, colLetter) {
+    if (!el) return;
+    const raw = stripCommas(el.value);
+    if (raw === '') return;
+    const rounded = roundHalfUpInt(raw);
+    if (rounded !== '') {
+      const formatted = formatCommaInt(rounded);
+      if (el.value !== formatted) el.value = formatted;
+      onElecSubInputChange(row, colLetter, String(rounded));
+    }
+  }
+
+  function buildElecInputTd(item, prefix) {
+    if (!item.is_multi_meter) {
+      const curVal = getElecCurrVal(item);
+      const curDisp = formatCommaInt(curVal);
+      return `<td class="col-curr"><input type="text" inputmode="numeric" class="elec-curr-input" id="${prefix}elec_c_${item.row}" placeholder="미입력" value="${curDisp}" ${item.is_formula ? 'readonly title="수식 유지 행"' : ''} oninput="onElecInputChange(${item.row}, this.value)" onblur="normalizeElecRound(this, ${item.row}, ${Boolean(item.is_formula)})"></td>`;
+    }
+    const subs = item.sub_meters || [];
+    const itemsHtml = subs.map(sm => {
+      const rawV = getMultiMeterVal(item, sm.col_letter, sm.curr_val);
+      const curV = (stripCommas(rawV) !== '') ? formatCommaInt(roundHalfUpInt(rawV)) : '';
+      return `
+        <div class="multi-meter-item" title="${sm.col_letter}${item.row} (${sm.label})">
+          <span class="multi-meter-lbl">${sm.col_letter}: ${sm.label}</span>
+          <input type="text" inputmode="numeric" id="${prefix}elec_sub_${item.row}_${sm.col_letter}" placeholder="미입력" value="${curV}" oninput="onElecSubInputChange(${item.row}, '${sm.col_letter}', this.value)" onblur="normalizeElecSubRound(this, ${item.row}, '${sm.col_letter}')">
+        </div>`;
+    }).join('');
+    const sumVal = getMultiMeterSum(item);
+    const sumText = (sumVal === '' ? '미입력' : `합계(C): ${Number(sumVal).toLocaleString()}`);
+    return `<td class="col-curr multi-meter-cell">${itemsHtml}<div class="multi-meter-sum" id="${prefix}elec_sub_sum_${item.row}">${sumText}</div></td>`;
+  }
+
+  function createElecTr(item, prefix) {
+    const prevVal = getElecPrevVal(item);
+    const prevDisp = formatCommaInt(prevVal);
+    const curVal = getElecCurrVal(item);
+    const diff = evaluateMeterDiff(prevVal, curVal, Boolean(item.is_formula && !item.is_multi_meter));
+    const tr = document.createElement('tr');
+    tr.id = `${prefix}elec_tr_${item.row}`;
+    if (diff.cls) tr.classList.add(diff.cls);
+    const isManual = item.is_manual;
+    const chipText = item.is_multi_meter ? '다중' : (isManual ? '수검침' : '원격');
+    const isRemote = !isManual;
+    const noDisplay = (isRemote && item.remote_no !== '' && item.remote_no !== null && item.remote_no !== undefined) ? item.remote_no : '-';
+    const iVal = getElecIVal(item).replace(/"/g, '&quot;');
+    const iCellHtml = isRemote
+      ? `<td class="col-tight"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value)"></td>`
+      : `<td class="col-tight" style="color:#94A3B8;">-</td>`;
+
+    const renameHtml = item.rename_to
+      ? `<div style="font-size:11px; color:var(--text-sub); font-weight:400; margin-top:2px;">→ 저장 시 '${item.rename_to}'(으)로 변경됨</div>`
+      : '';
+    let nameTdHtml = '';
+    if (item.merge_group_size > 0) {
+      nameTdHtml = `<td class="col-name" rowspan="${item.merge_group_size}" style="font-weight:600; vertical-align:middle; background:var(--tint);">${item.merge_group_name}<div style="font-size:11px; font-weight:400; color:var(--text-sub); margin-top:2px;">(${item.merge_group_panels})</div><div style="font-size:11px; font-weight:400; color:var(--text-sub); margin-top:2px;">→ 엑셀 저장 시 병합·변경됨</div></td>`;
+    } else if (item.merge_group_size !== 0) {
+      nameTdHtml = `<td class="col-name" style="font-weight:500;">${item.name}${renameHtml}</td>`;
+    }
+
+    tr.innerHTML = `
+      <td class="col-tight" style="color:#64748B;">${noDisplay}</td>
+      <td class="col-tight">${item.floor || '-'}</td>
+      ${nameTdHtml}
+      <td class="col-tight"><span class="chip ${isManual || item.is_multi_meter ? 'navy' : 'tint'}" style="font-size:10px;">${chipText}</span></td>
+      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${prefix}elec_d_${item.row}" value="${prevDisp}" placeholder="-" title="클릭하여 전월지침 수정" oninput="onElecPrevInputChange(${item.row}, this.value)"></td>
+      ${buildElecInputTd(item, prefix)}
+      <td class="col-ratio" style="color:#64748B;">${item.ratio || '1'}</td>
+      <td class="col-tight" id="${prefix}elec_st_${item.row}">${diff.badge}</td>
+      <td class="col-tight" id="${prefix}elec_diff_val_${item.row}">${formatUsageDiffHtml(prevVal, curVal)}</td>
+      ${iCellHtml}
+    `;
+    return tr;
+  }
+
+  let FILTER_ANOMALIES_ONLY = false;
+
+  function isElecAnomaly(item) {
+    const prevVal = getElecPrevVal(item);
+    const curVal = getElecCurrVal(item);
+    const diff = evaluateMeterDiff(prevVal, curVal, Boolean(item.is_formula && !item.is_multi_meter));
+    return diff.cls === 'diff-warn' || diff.cls === 'diff-same' || diff.cls === 'diff-empty';
+  }
+
+  function isBaekAnomaly(item) {
+    if (item.is_gray) return false;
+    return ['h', 'i', 'j'].some(f => String(getBaekCurrVal(item, f) ?? '').trim() === '');
+  }
+
+  function isFnbAnomaly(item) {
+    const ed = FNB_EDITS[item.row] || {};
+    return String(ed.u ?? '').trim() === '' || String(ed.a ?? '').trim() === '';
+  }
+
+  function toggleAnomalyFilter() {
+    FILTER_ANOMALIES_ONLY = !FILTER_ANOMALIES_ONLY;
+    [document.getElementById('btnFilterAnomalies'), document.getElementById('btnModalFilterAnomalies')].forEach(b => {
+      if (!b) return;
+      b.style.background = FILTER_ANOMALIES_ONLY ? 'var(--navy)' : 'var(--white)';
+      b.style.color = FILTER_ANOMALIES_ONLY ? 'var(--white)' : 'var(--navy)';
+      b.textContent = FILTER_ANOMALIES_ONLY ? '전체 항목 보기' : '이상 항목만 보기';
+    });
+    renderElecTable();
+    renderBaekTable();
+    renderFnbTable();
+    if (document.getElementById('fsModal')?.classList.contains('active')) {
+      renderModalElec();
+      renderModalBaek();
+      renderModalFnb();
+    }
+  }
+
+  function renderElecTable() {
+    const tbody = document.getElementById('elecTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    const list = getActiveMeta().elec || [];
+    if (!LIVE_META.loaded) {
+      tbody.innerHTML = '<tr><td colspan="10" style="padding:20px; color:var(--text-sub);">왼쪽 1단계에서 <b>임대업체관리비산정자료</b> 및 검침 파일을 업로드하면 실제 지침이 표시됩니다.</td></tr>';
+      updateElecDiffSummary();
+      return;
+    }
+    const rowsToShow = FILTER_ANOMALIES_ONLY ? list.filter(isElecAnomaly) : list;
+    if (!rowsToShow.length) {
+      tbody.innerHTML = '<tr><td colspan="10" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
+    } else {
+      rowsToShow.forEach((item) => {
+        tbody.appendChild(createElecTr(item, ''));
+      });
+    }
+    updateElecDiffSummary();
+  }
+
+  function getBaekPrevVal(item, field) {
+    const ed = BAEK_PREV_EDITS[item.row];
+    if (ed && (field in ed)) return ed[field];
+    const key = 'prev_' + field;
+    return (item[key] !== undefined && item[key] !== null) ? item[key] : '';
+  }
+
+  function getBaekCurrVal(item, field) {
+    const ed = BAEK_EDITS[item.row];
+    if (ed && (field in ed)) return ed[field];
+    return item.is_gray ? '0' : '';
+  }
+
+  function onBaekPrevInputChange(row, field, rawVal) {
+    const clean = stripCommas(rawVal);
+    const formatted = formatCommaInt(rawVal);
+    const item = (getActiveMeta().baek || []).find(x => x.row === row);
+    const baseClean = item ? stripCommas(item['prev_' + field] ?? '') : '';
+    if (clean === '' || clean === baseClean) {
+      if (BAEK_PREV_EDITS[row]) {
+        delete BAEK_PREV_EDITS[row][field];
+        if (!Object.keys(BAEK_PREV_EDITS[row]).length) delete BAEK_PREV_EDITS[row];
+      }
+    } else {
+      (BAEK_PREV_EDITS[row] = BAEK_PREV_EDITS[row] || {})[field] = clean;
+    }
+    const currFieldMap = { c: 'h', d: 'i', e: 'j' };
+    const currField = currFieldMap[field];
+    const mainPrev = document.getElementById(`baek_prev_${field}_${row}`);
+    const modalPrev = document.getElementById(`m_baek_prev_${field}_${row}`);
+    if (mainPrev && mainPrev.value !== formatted) mainPrev.value = formatted;
+    if (modalPrev && modalPrev.value !== formatted) modalPrev.value = formatted;
+    if (currField) {
+      const ph = formatted || (item ? formatCommaInt(item['prev_' + field] ?? '') : '');
+      const mainCurr = document.getElementById(`baek_${currField}_${row}`);
+      const modalCurr = document.getElementById(`m_baek_${currField}_${row}`);
+      if (mainCurr) mainCurr.placeholder = ph;
+      if (modalCurr) modalCurr.placeholder = ph;
+    }
+  }
+
+  function onBaekCurrInputChange(row, field, rawVal) {
+    const clean = stripCommas(rawVal);
+    const formatted = formatCommaInt(rawVal);
+    if (clean === '') {
+      if (BAEK_EDITS[row]) {
+        delete BAEK_EDITS[row][field];
+        if (!Object.keys(BAEK_EDITS[row]).length) delete BAEK_EDITS[row];
+      }
+    } else {
+      (BAEK_EDITS[row] = BAEK_EDITS[row] || {})[field] = clean;
+    }
+    const mainInp = document.getElementById(`baek_${field}_${row}`);
+    const modalInp = document.getElementById(`m_baek_${field}_${row}`);
+    if (mainInp && mainInp.value !== formatted) mainInp.value = formatted;
+    if (modalInp && modalInp.value !== formatted) modalInp.value = formatted;
+  }
+
+  function createBaekTr(item, idPrefix) {
+    const tr = document.createElement('tr');
+    if (item.is_gray) {
+      tr.classList.add('baek-gray');
+      if (BAEK_HIDE_GRAY) tr.classList.add('baek-hidden');
+    }
+    const prevC = getBaekPrevVal(item, 'c');
+    const prevD = getBaekPrevVal(item, 'd');
+    const prevE = getBaekPrevVal(item, 'e');
+    const valH = getBaekCurrVal(item, 'h');
+    const valI = getBaekCurrVal(item, 'i');
+    const valJ = getBaekCurrVal(item, 'j');
+    const fmtPrevC = formatCommaInt(prevC);
+    const fmtPrevD = formatCommaInt(prevD);
+    const fmtPrevE = formatCommaInt(prevE);
+    tr.innerHTML = `
+      <td>${item.floor || '-'}</td>
+      <td style="text-align:left; font-weight:500;">${item.name}</td>
+      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_c_${item.row}" value="${fmtPrevC}" title="클릭하여 전월냉수 수정" oninput="onBaekPrevInputChange(${item.row}, 'c', this.value)"></td>
+      <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input" id="${idPrefix}baek_h_${item.row}" placeholder="미입력" value="${formatCommaInt(valH)}" oninput="onBaekCurrInputChange(${item.row}, 'h', this.value)"></td>
+      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_d_${item.row}" value="${fmtPrevD}" title="클릭하여 전월온수 수정" oninput="onBaekPrevInputChange(${item.row}, 'd', this.value)"></td>
+      <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input" id="${idPrefix}baek_i_${item.row}" placeholder="미입력" value="${formatCommaInt(valI)}" oninput="onBaekCurrInputChange(${item.row}, 'i', this.value)"></td>
+      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_e_${item.row}" value="${fmtPrevE}" title="클릭하여 전월환수 수정" oninput="onBaekPrevInputChange(${item.row}, 'e', this.value)"></td>
+      <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input" id="${idPrefix}baek_j_${item.row}" placeholder="미입력" value="${formatCommaInt(valJ)}" oninput="onBaekCurrInputChange(${item.row}, 'j', this.value)"></td>
+    `;
+    return tr;
+  }
+
+  function renderBaekTable() {
+    const tbody = document.getElementById('baekTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    const list = getActiveMeta().baek || [];
+    if (!LIVE_META.loaded) {
+      tbody.innerHTML = '<tr><td colspan="8" style="padding:20px; color:var(--text-sub);"><b>임대업체관리비산정자료</b> 파일을 업로드하면 백 검침 전월 지침이 표시됩니다.</td></tr>';
+      return;
+    }
+    const grayCount = list.filter(x => x.is_gray).length;
+    const label = BAEK_HIDE_GRAY ? `회색 음영 매장 펼치기 (${grayCount}개소)` : `회색 음영 매장 접기 (${grayCount}개소)`;
+    const b1 = document.getElementById('btnToggleBaekGray');
+    const b2 = document.getElementById('btnToggleBaekGrayModal');
+    if (b1) b1.textContent = label;
+    if (b2) b2.textContent = label;
+
+    const rowsToShow = FILTER_ANOMALIES_ONLY ? list.filter(isBaekAnomaly) : list;
+    if (!rowsToShow.length) {
+      tbody.innerHTML = '<tr><td colspan="8" style="padding:20px; color:#15803D;">미입력된 백 검침 항목이 없습니다.</td></tr>';
+      return;
+    }
+    rowsToShow.forEach((item) => {
+      tbody.appendChild(createBaekTr(item, ''));
+    });
+  }
+
+  function onFnbInputChange(row, field, rawVal) {
+    let clean = stripCommas(rawVal);
+    if (field === 'u' && clean.includes('.')) {
+      const pts = clean.split('.');
+      clean = pts[0] + '.' + pts[1].slice(0, 3);
+    }
+    const formatted = formatCommaInt(clean);
+    if (clean === '') {
+      if (FNB_EDITS[row]) {
+        delete FNB_EDITS[row][field];
+        if (!Object.keys(FNB_EDITS[row]).length) delete FNB_EDITS[row];
+      }
+    } else {
+      (FNB_EDITS[row] = FNB_EDITS[row] || {})[field] = clean;
+    }
+    const mainEl = document.getElementById(`fnb_${field}_${row}`);
+    const modalEl = document.getElementById(`m_fnb_${field}_${row}`);
+    const isUnfilled = (clean === '');
+    [mainEl, modalEl].forEach(el => {
+      if (!el) return;
+      if (el.value !== formatted) el.value = formatted;
+      el.classList.toggle('fnb-unfilled', isUnfilled);
+    });
+  }
+
+  function renderFnbNoteHtml(item) {
+    const pdfInfo = FNB_PDFS[item.row];
+    const parts = [];
+    if (pdfInfo) {
+      if (pdfInfo.parsedOk) {
+        parts.push('<span style="color:#15803D; font-weight:600;">고지서 추출 완료</span>');
+      } else {
+        parts.push('<span style="color:var(--error); font-weight:600;">고지서 수치 인식 실패</span>');
+      }
+    }
+    return parts.length ? parts.join(' · ') : '-';
+  }
+
+  function renderFnbPdfCellHtml(row) {
+    const info = FNB_PDFS[row];
+    if (info && info.imgUrl) {
+      return `
+        <div class="fnb-pdf-drop" onmouseenter="CURRENT_HOVERED_FNB_ROW=${row}" onmouseleave="if(CURRENT_HOVERED_FNB_ROW===${row}) CURRENT_HOVERED_FNB_ROW=null" ondragover="event.preventDefault(); this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="handleFnbPdfDrop(event, ${row})" onclick="pickFnbPdf(${row})">
+          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:78px;" title="${info.filename || ''}">${info.filename || '고지서'}</span>
+          <button type="button" class="fnb-pdf-btn" onclick="event.stopPropagation(); openFnbPdfPreview(${row})">보기</button>
+        </div>
+      `;
+    }
+    return `
+      <div class="fnb-pdf-drop" onmouseenter="CURRENT_HOVERED_FNB_ROW=${row}" onmouseleave="if(CURRENT_HOVERED_FNB_ROW===${row}) CURRENT_HOVERED_FNB_ROW=null" ondragover="event.preventDefault(); this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="handleFnbPdfDrop(event, ${row})" onclick="pickFnbPdf(${row})">
+        드래그·클릭·Ctrl+V
+      </div>
+    `;
+  }
+
+  function refreshFnbRowExtras(row) {
+    const item = (getActiveMeta().fnb || []).find(x => x.row === row);
+    if (!item) return;
+    ['', 'm_'].forEach(prefix => {
+      const noteEl = document.getElementById(`${prefix}fnb_note_${row}`);
+      if (noteEl) noteEl.innerHTML = renderFnbNoteHtml(item);
+      const pdfEl = document.getElementById(`${prefix}fnb_pdf_${row}`);
+      if (pdfEl) pdfEl.innerHTML = renderFnbPdfCellHtml(row);
+    });
+  }
+
+  function pickFnbPdf(row) {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.pdf,application/pdf,image/*';
+    inp.onchange = () => {
+      if (inp.files && inp.files[0]) uploadFnbPdf(row, inp.files[0]);
+    };
+    inp.click();
+  }
+
+  function handleFnbPdfDrop(event, row) {
+    event.preventDefault();
+    event.currentTarget.classList.remove('dragover');
+    const file = event.dataTransfer?.files?.[0];
+    if (file) uploadFnbPdf(row, file);
+  }
+
+  async function uploadFnbPdf(row, file, fallbackName) {
+    const fname = (file && file.name) || fallbackName || 'bill.pdf';
+    const period = getCurrentPeriodStr();
+    try {
+      const url = `${API_BASE}/api/parse_fnb_pdf?row=${encodeURIComponent(row)}&period=${encodeURIComponent(period)}&filename=${encodeURIComponent(fname)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': (file && file.type) || 'application/octet-stream' },
+        body: file
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') {
+        throw new Error(data.message || '고지서 처리 실패');
+      }
+      FNB_PDFS[row] = {
+        filename: data.filename || fname,
+        imgUrl: data.img_url ? (API_BASE + data.img_url) : '',
+        parsedOk: Boolean(data.parsed_ok),
+        msg: data.message || ''
+      };
+      if (data.usage !== null && data.usage !== undefined) onFnbInputChange(row, 'u', String(data.usage));
+      if (data.amount !== null && data.amount !== undefined) onFnbInputChange(row, 'a', String(data.amount));
+      refreshFnbRowExtras(row);
+      saveDraftToLocalStorage(false);
+    } catch (e) {
+      FNB_PDFS[row] = { filename: fname, imgUrl: '', parsedOk: false, msg: '고지서 수치 인식 실패' };
+      refreshFnbRowExtras(row);
+      alert('고지서 처리 중 오류: ' + e.message);
+    }
+  }
+
+  async function processFnbBatchFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    const fnbItems = (getActiveMeta().fnb || []).map(x => ({ row: x.row, idx: x.idx, name: x.name }));
+    if (!fnbItems.length) {
+      alert('먼저 1번 영역에서 임대업체관리비산정자료 파일을 첨부해 주세요.');
+      return;
+    }
+    const storesB64 = btoa(unescape(encodeURIComponent(JSON.stringify(fnbItems))));
+    const period = getCurrentPeriodStr();
+    let matchedCount = 0;
+    const unmatched = [];
+    for (const file of files) {
+      try {
+        const url = `${API_BASE}/api/parse_fnb_pdf?row=auto&period=${encodeURIComponent(period)}&filename=${encodeURIComponent(file.name)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': file.type || 'application/octet-stream',
+            'X-Fnb-Stores': storesB64
+          },
+          body: file
+        });
+        const data = await res.json();
+        if (res.ok && data.status === 'success' && data.matched && data.matched_row) {
+          const r = data.matched_row;
+          FNB_PDFS[r] = {
+            filename: data.filename || file.name,
+            imgUrl: data.img_url ? (API_BASE + data.img_url) : '',
+            parsedOk: Boolean(data.parsed_ok),
+            msg: data.message || ''
+          };
+          if (data.usage !== null && data.usage !== undefined) onFnbInputChange(r, 'u', String(data.usage));
+          if (data.amount !== null && data.amount !== undefined) onFnbInputChange(r, 'a', String(data.amount));
+          refreshFnbRowExtras(r);
+          matchedCount++;
+          saveDraftToLocalStorage(false);
+        } else {
+          unmatched.push(file.name);
+        }
+      } catch (e) {
+        unmatched.push(`${file.name} (${e.message})`);
+      }
+    }
+    saveDraftToLocalStorage(false);
+    showTopToast(`F&B 고지서 ${matchedCount}건 자동 매칭 완료`);
+    if (unmatched.length) {
+      alert('업소명을 자동 매칭하지 못한 파일이 있습니다. 해당 업소 행에 직접 올려 주세요:\n- ' + unmatched.join('\n- '));
+    }
+  }
+
+  let BAEK_PDF = null;
+
+  function renderBaekPdfBoxHtml() {
+    if (!BAEK_PDF || !BAEK_PDF.filename) {
+      return '<span class="fnb-pdf-name" style="max-width:210px;">수도계량기 검침표 PDF/이미지</span>';
+    }
+    const safeFn = String(BAEK_PDF.filename).replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const viewBtn = (BAEK_PDF.imgUrls && BAEK_PDF.imgUrls.length)
+      ? `<button type="button" class="btn-pdf-view" onclick="event.stopPropagation(); openBaekPdfPreview();">보기</button>`
+      : '';
+    return `<span class="fnb-pdf-name" style="max-width:170px;" title="${safeFn}">${safeFn}</span>${viewBtn}`;
+  }
+
+  function refreshBaekPdfBoxes() {
+    const html = renderBaekPdfBoxHtml();
+    ['baekPdfDropZone', 'modalBaekPdfDropZone'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.innerHTML = html;
+    });
+  }
+
+  function handleBaekPdfDrop(event) {
+    event.preventDefault();
+    event.currentTarget.classList.remove('dragover');
+    const file = event.dataTransfer?.files?.[0];
+    if (file) uploadBaekPdf(file);
+  }
+
+  async function uploadBaekPdf(file) {
+    const baekStores = (getActiveMeta().baek || []).map(x => ({
+      row: x.row,
+      floor: x.floor,
+      name: x.name,
+      is_gray: Boolean(x.is_gray)
+    }));
+    if (!baekStores.length) {
+      alert('먼저 1번 영역에서 임대업체관리비산정자료 파일을 첨부해 주세요.');
+      return;
+    }
+    const fname = file.name || 'baek_meter.pdf';
+    const period = getCurrentPeriodStr();
+    const storesB64 = btoa(unescape(encodeURIComponent(JSON.stringify(baekStores))));
+    try {
+      const url = `${API_BASE}/api/parse_baek_pdf?period=${encodeURIComponent(period)}&filename=${encodeURIComponent(fname)}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': file.type || 'application/octet-stream',
+          'X-Baek-Stores': storesB64
+        },
+        body: file
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') {
+        throw new Error(data.message || '백 검침표 처리 실패');
+      }
+      BAEK_PDF = {
+        filename: data.filename || fname,
+        imgUrls: (data.img_urls || []).map(u => API_BASE + u)
+      };
+      refreshBaekPdfBoxes();
+
+      const vals = data.values || {};
+      Object.entries(vals).forEach(([rowStr, fields]) => {
+        const rNum = parseInt(rowStr, 10);
+        if (fields.h !== undefined && fields.h !== null) onBaekCurrInputChange(rNum, 'h', String(fields.h));
+        if (fields.i !== undefined && fields.i !== null) onBaekCurrInputChange(rNum, 'i', String(fields.i));
+        if (fields.j !== undefined && fields.j !== null) onBaekCurrInputChange(rNum, 'j', String(fields.j));
+      });
+      saveDraftToLocalStorage(false);
+      showTopToast(`백 검침표 ${data.matched_count || 0}개소 반영 완료`);
+    } catch (e) {
+      alert('백 검침표 처리 중 오류: ' + e.message);
+    }
+  }
+
+  function openBaekPdfPreview() {
+    if (!BAEK_PDF || !BAEK_PDF.imgUrls || !BAEK_PDF.imgUrls.length) return;
+    document.getElementById('pdfPreviewTitle').textContent = `수도계량기 검침표 - ${BAEK_PDF.filename || ''}`;
+    document.getElementById('pdfPreviewImg').src = BAEK_PDF.imgUrls[0];
+    const extra = document.getElementById('pdfPreviewExtraImgs');
+    if (extra) {
+      extra.innerHTML = '';
+      BAEK_PDF.imgUrls.slice(1).forEach(u => {
+        const im = document.createElement('img');
+        im.src = u;
+        im.alt = '수도계량기 검침표 다음 페이지';
+        extra.appendChild(im);
+      });
+    }
+    document.getElementById('pdfPreviewModal').classList.add('active');
+  }
+
+  function openFnbPdfPreview(row) {
+    const info = FNB_PDFS[row];
+    if (!info || !info.imgUrl) return;
+    const item = (getActiveMeta().fnb || []).find(x => x.row === row);
+    document.getElementById('pdfPreviewTitle').textContent = `${item ? item.name + ' - ' : ''}${info.filename || '고지서 PDF'}`;
+    document.getElementById('pdfPreviewImg').src = info.imgUrl;
+    const extra = document.getElementById('pdfPreviewExtraImgs');
+    if (extra) extra.innerHTML = '';
+    document.getElementById('pdfPreviewModal').classList.add('active');
+  }
+
+  function closeFnbPdfPreview() {
+    document.getElementById('pdfPreviewModal').classList.remove('active');
+  }
+
+  function createFnbTr(item, idPrefix, seqNo) {
+    const tr = document.createElement('tr');
+    const ed = FNB_EDITS[item.row] || {};
+    const valU = formatCommaInt(ed.u ?? '');
+    const valA = formatCommaInt(ed.a ?? '');
+    const clsU = valU === '' ? 'fnb-curr-input fnb-unfilled' : 'fnb-curr-input';
+    const clsA = valA === '' ? 'fnb-curr-input fnb-unfilled' : 'fnb-curr-input';
+    tr.innerHTML = `
+      <td>${seqNo || item.idx}</td>
+      <td style="text-align:left; font-weight:500;">${item.name}</td>
+      <td><input type="text" inputmode="numeric" class="${clsU}" id="${idPrefix}fnb_u_${item.row}" placeholder="미입력" value="${valU}" oninput="onFnbInputChange(${item.row}, 'u', this.value)"></td>
+      <td><input type="text" inputmode="numeric" class="${clsA}" id="${idPrefix}fnb_a_${item.row}" placeholder="미입력" value="${valA}" oninput="onFnbInputChange(${item.row}, 'a', this.value)"></td>
+      <td id="${idPrefix}fnb_note_${item.row}" style="font-size:11px; color:#64748B;">${renderFnbNoteHtml(item)}</td>
+      <td id="${idPrefix}fnb_pdf_${item.row}">${renderFnbPdfCellHtml(item.row)}</td>
+    `;
+    return tr;
+  }
+
+  function renderFnbTable() {
+    const tbody = document.getElementById('fnbTableBody');
+    if (!tbody) return;
+    tbody.innerHTML = '';
+    const list = getActiveMeta().fnb || [];
+    if (!LIVE_META.loaded) {
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:20px; color:var(--text-sub);"><b>임대업체관리비산정자료</b> 파일을 업로드하면 F&B 업소 목록이 표시됩니다.</td></tr>';
+      return;
+    }
+    const rowsToShow = FILTER_ANOMALIES_ONLY ? list.filter(isFnbAnomaly) : list;
+    if (!rowsToShow.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:20px; color:#15803D;">미입력된 F&B 가스 업소가 없습니다.</td></tr>';
+      return;
+    }
+    rowsToShow.forEach((item) => {
+      tbody.appendChild(createFnbTr(item, '', list.indexOf(item) + 1));
+    });
+  }
+
+  function openFullscreenModal() {
+    renderModalElec();
+    renderModalBaek();
+    renderModalFnb();
+    updateElecDiffSummary();
+    document.getElementById('fsModal').classList.add('active');
+  }
+
+  function closeFullscreenModal() {
+    const meta = getActiveMeta();
+    (meta.elec || []).forEach(item => {
+      const mPrev = document.getElementById(`m_elec_d_${item.row}`);
+      if (mPrev) {
+        const basePrev = stripCommas(item.prev_d !== null && item.prev_d !== undefined ? Math.floor(Number(item.prev_d)) : '');
+        if ((item.row in ELEC_PREV_EDITS) || stripCommas(mPrev.value) !== basePrev) {
+          onElecPrevInputChange(item.row, mPrev.value);
+        }
+      }
+      const mI = document.getElementById(`m_elec_i_${item.row}`);
+      if (mI) {
+        const baseI = String(item.type_i || '').trim();
+        if ((item.row in ELEC_I_EDITS) || String(mI.value).trim() !== baseI) {
+          onElecIInputChange(item.row, mI.value);
+        }
+      }
+      if (item.is_multi_meter) {
+        (item.sub_meters || []).forEach(sm => {
+          const mSub = document.getElementById(`m_elec_sub_${item.row}_${sm.col_letter}`);
+          if (mSub) onElecSubInputChange(item.row, sm.col_letter, mSub.value);
+        });
+      } else {
+        const mInput = document.getElementById(`m_elec_c_${item.row}`);
+        if (mInput) {
+          onElecInputChange(item.row, mInput.value);
+        }
+      }
+    });
+
+    (meta.baek || []).forEach(item => {
+      ['c', 'd', 'e'].forEach(field => {
+        const mPrev = document.getElementById(`m_baek_prev_${field}_${item.row}`);
+        if (mPrev) onBaekPrevInputChange(item.row, field, mPrev.value);
+      });
+      ['h', 'i', 'j'].forEach(col => {
+        const mInput = document.getElementById(`m_baek_${col}_${item.row}`);
+        if (mInput) onBaekCurrInputChange(item.row, col, mInput.value);
+      });
+    });
+
+    (meta.fnb || []).forEach(item => {
+      const mU = document.getElementById(`m_fnb_u_${item.row}`);
+      if (mU) onFnbInputChange(item.row, 'u', mU.value);
+      const mA = document.getElementById(`m_fnb_a_${item.row}`);
+      if (mA) onFnbInputChange(item.row, 'a', mA.value);
+    });
+
+    document.getElementById('fsModal').classList.remove('active');
+  }
+
+  function switchModalTab(type) {
+    document.getElementById('modalSubElec').style.display = (type === 'elec') ? 'grid' : 'none';
+    document.getElementById('modalSubBaek').style.display = (type === 'baek') ? 'block' : 'none';
+    document.getElementById('modalSubFnb').style.display = (type === 'fnb') ? 'block' : 'none';
+
+    document.getElementById('modalTabBtnElec').classList.toggle('active', type === 'elec');
+    document.getElementById('modalTabBtnBaek').classList.toggle('active', type === 'baek');
+    document.getElementById('modalTabBtnFnb').classList.toggle('active', type === 'fnb');
+  }
+
+  function renderModalElec() {
+    const col1 = document.getElementById('modalElecCol1');
+    const col2 = document.getElementById('modalElecCol2');
+    col1.innerHTML = ''; col2.innerHTML = '';
+    const rawList = getActiveMeta().elec || [];
+    if (!LIVE_META.loaded) {
+      col1.innerHTML = '<tr><td colspan="10" style="padding:20px; color:var(--text-sub);">임대업체관리비산정자료 파일을 먼저 업로드해 주세요.</td></tr>';
+      return;
+    }
+    const list = FILTER_ANOMALIES_ONLY ? rawList.filter(isElecAnomaly) : rawList;
+    if (!list.length) {
+      col1.innerHTML = '<tr><td colspan="10" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
+      return;
+    }
+    let mid = Math.ceil(list.length / 2);
+    while (!FILTER_ANOMALIES_ONLY && mid < list.length && list[mid].merge_group_size === 0) {
+      mid++;
+    }
+
+    list.forEach((item, idx) => {
+      const tr = createElecTr(item, 'm_');
+      if (idx < mid) col1.appendChild(tr); else col2.appendChild(tr);
+    });
+  }
+
+  function renderModalBaek() {
+    const col1 = document.getElementById('modalBaekCol1');
+    const col2 = document.getElementById('modalBaekCol2');
+    col1.innerHTML = ''; col2.innerHTML = '';
+    const rawList = getActiveMeta().baek || [];
+    if (!LIVE_META.loaded) {
+      col1.innerHTML = '<tr><td colspan="8" style="padding:20px; color:var(--text-sub);">임대업체관리비산정자료 파일을 먼저 업로드해 주세요.</td></tr>';
+      return;
+    }
+    const list = FILTER_ANOMALIES_ONLY ? rawList.filter(isBaekAnomaly) : rawList;
+    if (!list.length) {
+      col1.innerHTML = '<tr><td colspan="8" style="padding:20px; color:#15803D;">미입력된 백 검침 항목이 없습니다.</td></tr>';
+      return;
+    }
+    let mid = Math.ceil(list.length / 2);
+
+    list.forEach((item, idx) => {
+      const tr = createBaekTr(item, 'm_');
+      if (idx < mid) col1.appendChild(tr); else col2.appendChild(tr);
+    });
+  }
+
+  function renderModalFnb() {
+    const tbody = document.getElementById('modalFnbTable');
+    tbody.innerHTML = '';
+    const list = getActiveMeta().fnb || [];
+    if (!LIVE_META.loaded) {
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:20px; color:var(--text-sub);">임대업체관리비산정자료 파일을 먼저 업로드해 주세요.</td></tr>';
+      return;
+    }
+    const rowsToShow = FILTER_ANOMALIES_ONLY ? list.filter(isFnbAnomaly) : list;
+    if (!rowsToShow.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="padding:20px; color:#15803D;">미입력된 F&B 가스 업소가 없습니다.</td></tr>';
+      return;
+    }
+    rowsToShow.forEach((item) => {
+      tbody.appendChild(createFnbTr(item, 'm_', list.indexOf(item) + 1));
+    });
+  }
+
+  function switchSubTab(type) {
+    document.getElementById('subTabElec').style.display = (type === 'elec') ? 'block' : 'none';
+    document.getElementById('subTabBaek').style.display = (type === 'baek') ? 'block' : 'none';
+    document.getElementById('subTabFnb').style.display = (type === 'fnb') ? 'block' : 'none';
+
+    document.getElementById('tabBtnElec').classList.toggle('active', type === 'elec');
+    document.getElementById('tabBtnBaek').classList.toggle('active', type === 'baek');
+    document.getElementById('tabBtnFnb').classList.toggle('active', type === 'fnb');
+  }
+
+  // 사진 첨부 인터랙션
+  // 사진 첨부 인터랙션 및 클립보드 붙여넣기(Ctrl+V) & 삭제 기능
+  const DEFAULT_BOX_HTML = {
+    boxSangsu: `
+      <input type="file" id="inputSangsuPhoto" accept="image/*" style="display:none">
+      <div class="ph-label">상수도 고지서 사진</div>
+      <div class="ph-desc" style="color:var(--navy); font-weight:600; margin-top:2px;">고객번호: 037853603</div>
+      <div class="ph-desc">마우스 올리고 [Ctrl+V] 또는 클릭</div>
+    `,
+    boxJiha: `
+      <input type="file" id="inputJihaPhoto" accept="image/*" style="display:none">
+      <div class="ph-label">지하수 고지서 사진</div>
+      <div class="ph-desc" style="color:var(--navy); font-weight:600; margin-top:2px;">고객번호: 038162912</div>
+      <div class="ph-desc">마우스 올리고 [Ctrl+V] 또는 클릭</div>
+    `,
+    boxEbi: `
+      <input type="file" id="inputEbiCapture" accept="image/*" style="display:none">
+      <div class="ph-label">에너지 현황보고 [에비뉴엘 계] 캡처 이미지</div>
+      <div class="ph-desc">마우스 올리고 [Ctrl+V] 또는 클릭하여 선택</div>
+    `
+  };
+
+  const API_BASE = (window.location.protocol === 'file:') ? 'http://127.0.0.1:8089' : '';
+
+  // 업로드된 서버 파일 경로 보관소
+  const UPLOADED_FILES = {
+    sugwang_prev: null,
+    mgmt_curr: null,
+    elec_bill: null,
+    energy_report: null,
+    water_op: null,
+    water_daily: null,
+    remote_meter: null,
+    manual_meter: null,
+    sangsu_photo: null,
+    jiha_photo: null,
+    ebi_capture: null
+  };
+
+  const SLOT_DOM_MAP = {
+    sugwang_prev: { slotId: 'slot-target-sugwang', fileId: 'file-target-sugwang' },
+    mgmt_curr: { slotId: 'slot-target-mgmt', fileId: 'file-target-mgmt' },
+    elec_bill: { slotId: 'slot-elec', fileId: 'file-elec' },
+    water_op: { slotId: 'slot-water-op', fileId: 'file-water-op' },
+    water_daily: { slotId: 'slot-water-daily', fileId: 'file-water-daily' },
+    remote_meter: { slotId: 'slot-remote', fileId: 'file-remote' },
+    manual_meter: { slotId: 'slot-manual-elec', fileId: 'file-manual-elec' }
+  };
+
+  // 기준 연월 선택기 초기화
+  function initPeriodPicker() {
+    const ySel = document.getElementById('targetYear');
+    const mSel = document.getElementById('targetMonth');
+    if (!ySel || !mSel) return;
+    const now = new Date();
+    const curY = now.getFullYear();
+    const curM = now.getMonth() + 1;
+    for (let y = curY - 2; y <= curY + 2; y++) {
+      const opt = document.createElement('option');
+      opt.value = y;
+      opt.textContent = y + '년';
+      if (y === curY) opt.selected = true;
+      ySel.appendChild(opt);
+    }
+    for (let m = 1; m <= 12; m++) {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m + '월 청구';
+      if (m === curM) opt.selected = true;
+      mSel.appendChild(opt);
+    }
+    ySel.addEventListener('change', onPeriodChanged);
+    mSel.addEventListener('change', onPeriodChanged);
+    PREV_PERIOD_KEY = getCurrentPeriodStr();
+    updatePeriodSummary();
+  }
+
+  let PREV_PERIOD_KEY = '';
+
+  function getCurrentPeriodStr() {
+    const ty = parseInt(document.getElementById('targetYear')?.value || new Date().getFullYear(), 10);
+    const tm = parseInt(document.getElementById('targetMonth')?.value || (new Date().getMonth() + 1), 10);
+    return `${ty}-${String(tm).padStart(2, '0')}`;
+  }
+
+  function clearSlotUi(slotKey) {
+    const dom = SLOT_DOM_MAP[slotKey];
+    if (!dom) return;
+    const slot = document.getElementById(dom.slotId);
+    if (slot) {
+      slot.classList.remove('ready');
+      const st = slot.querySelector('.slot-status');
+      if (st) { st.innerText = '대기중'; st.style.color = ''; }
+    }
+    const fnEl = document.getElementById(dom.fileId);
+    if (fnEl) fnEl.innerText = '선택된 파일 없음';
+  }
+
+  function resetWorkspaceForPeriodChange() {
+    Object.keys(UPLOADED_FILES).forEach(k => { UPLOADED_FILES[k] = null; });
+    Object.keys(SLOT_DOM_MAP).forEach(clearSlotUi);
+    ['boxSangsu', 'boxJiha', 'boxEbi'].forEach(boxId => {
+      const box = document.getElementById(boxId);
+      if (box && DEFAULT_BOX_HTML[boxId]) {
+        box.classList.remove('has-image');
+        box.innerHTML = DEFAULT_BOX_HTML[boxId];
+        const inputId = (boxId === 'boxSangsu') ? 'inputSangsuPhoto' : ((boxId === 'boxJiha') ? 'inputJihaPhoto' : 'inputEbiCapture');
+        setupPhotoBox(boxId, inputId);
+      }
+    });
+    ['valSangsu', 'valHasu', 'valWaterFund', 'valElecKwh'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    const hint = document.getElementById('elecKwhExtractHint');
+    if (hint) hint.textContent = '';
+    Object.keys(PHOTO_META).forEach(k => delete PHOTO_META[k]);
+    Object.keys(ELEC_EDITS).forEach(k => delete ELEC_EDITS[k]);
+    Object.keys(ELEC_PREV_EDITS).forEach(k => delete ELEC_PREV_EDITS[k]);
+    Object.keys(ELEC_I_EDITS).forEach(k => delete ELEC_I_EDITS[k]);
+    Object.keys(ELEC_SUB_EDITS).forEach(k => delete ELEC_SUB_EDITS[k]);
+    Object.keys(BAEK_EDITS).forEach(k => delete BAEK_EDITS[k]);
+    Object.keys(BAEK_PREV_EDITS).forEach(k => delete BAEK_PREV_EDITS[k]);
+    Object.keys(FNB_EDITS).forEach(k => delete FNB_EDITS[k]);
+    Object.keys(FNB_PDFS).forEach(k => delete FNB_PDFS[k]);
+    BAEK_PDF = null;
+    refreshBaekPdfBoxes();
+    LIVE_META = { loaded: false, elec: [], baek: [], fnb: [] };
+    updateDropZoneSummary();
+    renderElecTable();
+    renderBaekTable();
+    renderFnbTable();
+  }
+
+  async function resetAllInputs() {
+    const period = getCurrentPeriodStr();
+    if (!confirm(`현재 선택된 기준 월(${period})의 업로드 파일(7종), 고지서 사진, 입력된 수치를 모두 초기화하시겠습니까?`)) {
+      return;
+    }
+    try {
+      await fetch(`${API_BASE}/api/reset_period?period=${encodeURIComponent(period)}`, { method: 'POST' });
+    } catch (e) {
+      console.warn('서버 업로드 초기화 오류:', e);
+    }
+    resetWorkspaceForPeriodChange();
+    try {
+      localStorage.removeItem(getDraftStorageKey(period));
+    } catch (e) {}
+    if (document.getElementById('fsModal')?.classList.contains('active')) {
+      renderModalCurrentTab();
+    }
+    showTopToast(`전체 입력값과 첨부 파일이 초기화되었습니다 (${period})`);
+  }
+
+  async function onPeriodChanged() {
+    if (PREV_PERIOD_KEY) {
+      saveDraftToLocalStorage(false, PREV_PERIOD_KEY);
+    }
+    const newPeriod = getCurrentPeriodStr();
+    PREV_PERIOD_KEY = newPeriod;
+    try { localStorage.setItem(LAST_PERIOD_STORAGE_KEY, newPeriod); } catch (e) {}
+    resetWorkspaceForPeriodChange();
+    updatePeriodSummary();
+    restoreDraftFromLocalStorage(newPeriod);
+    await verifyServerFilesForCurrentPeriod();
+    if (UPLOADED_FILES.mgmt_curr && !LIVE_META.loaded) {
+      await refreshMetersPreview();
+    }
+  }
+
+  function clearMeterEdits(clearBaek = true) {
+    Object.keys(ELEC_EDITS).forEach(k => delete ELEC_EDITS[k]);
+    if (clearBaek) {
+      Object.keys(BAEK_EDITS).forEach(k => delete BAEK_EDITS[k]);
+    }
+  }
+
+  async function reloadMetersFromUploadedFiles() {
+    if (!UPLOADED_FILES.mgmt_curr) {
+      alert('1번 영역에서 임대업체관리비산정자료 파일을 먼저 첨부해 주세요.');
+      return;
+    }
+    clearMeterEdits(true);
+    await refreshMetersPreview(true);
+  }
+
+  async function refreshMetersPreview(showNotify = false) {
+    if (!UPLOADED_FILES.mgmt_curr) return;
+    const el1 = document.getElementById('elecDiffSummary');
+    const reloadBtn = document.getElementById('btnReloadMeters');
+    if (el1) el1.textContent = '업로드된 파일에서 실제 전월·금월 지침을 불러오는 중...';
+    if (reloadBtn) {
+      reloadBtn.disabled = true;
+      reloadBtn.textContent = '읽는 중...';
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/preview_meters`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          target_year: parseInt(document.getElementById('targetYear').value, 10),
+          target_month: parseInt(document.getElementById('targetMonth').value, 10),
+          mgmt_curr_path: UPLOADED_FILES.mgmt_curr,
+          remote_meter_path: UPLOADED_FILES.remote_meter || '',
+          manual_meter_path: UPLOADED_FILES.manual_meter || ''
+        })
+      });
+      const data = await res.json();
+      if (data.status === 'success') {
+        LIVE_META = {
+          loaded: true,
+          elec: data.elec || [],
+          baek: data.baek || [],
+          fnb: data.fnb || []
+        };
+        renderElecTable();
+        renderBaekTable();
+        renderFnbTable();
+        if (document.getElementById('fsModal')?.classList.contains('active')) {
+          renderModalElec();
+          renderModalBaek();
+          renderModalFnb();
+        }
+        saveDraftToLocalStorage(false);
+        if (showNotify) {
+          showTopToast('첨부된 검침 문서를 다시 읽어 검침값에 반영했습니다.');
+        }
+      } else {
+        const msg = data.message || '검침값 파싱 실패';
+        if (el1) el1.textContent = '미리보기 로드 실패: ' + msg;
+        alert('검침값 다시 읽기 오류: ' + msg);
+      }
+    } catch (e) {
+      if (el1) el1.textContent = '미리보기 로드 중 오류: ' + e.message;
+      alert('검침값 다시 읽기 중 오류: ' + e.message);
+    } finally {
+      if (reloadBtn) {
+        reloadBtn.disabled = false;
+        reloadBtn.textContent = '다시 읽어들이기';
+      }
+    }
+  }
+
+  function updatePeriodSummary() {
+    const ty = parseInt(document.getElementById('targetYear').value, 10);
+    const tm = parseInt(document.getElementById('targetMonth').value, 10);
+    const um = tm > 1 ? tm - 1 : 12;
+    const uy = tm > 1 ? ty : ty - 1;
+    const prevM = um > 1 ? um - 1 : 12;
+    const lastDay = new Date(uy, um, 0).getDate();
+    const sumEl = document.getElementById('periodSummary');
+    if (sumEl) {
+      sumEl.textContent = `사용분: ${uy}.${String(um).padStart(2, '0')}월 (${uy}.${String(um).padStart(2, '0')}.01 ~ ${uy}.${String(um).padStart(2, '0')}.${String(lastDay).padStart(2, '0')})`;
+    }
+    const badgeEl = document.getElementById('meterPeriodBadge');
+    if (badgeEl) {
+      badgeEl.textContent = `${uy}.${String(um).padStart(2, '0')}월 사용분`;
+    }
+    const thPrev = document.getElementById('thElecPrev');
+    const thCurr = document.getElementById('thElecCurr');
+    if (thPrev) thPrev.textContent = `전월지침(${prevM}월/D)`;
+    if (thCurr) thCurr.textContent = `금월지침(${um}월/C) [수정]`;
+  }
+
+  async function uploadFileToServer(slotKey, fileOrBlob, fileName) {
+    const name = fileName || (fileOrBlob && fileOrBlob.name) || 'upload.bin';
+    const period = getCurrentPeriodStr();
+    const url = `${API_BASE}/api/upload?slot=${encodeURIComponent(slotKey)}&period=${encodeURIComponent(period)}&filename=${encodeURIComponent(name)}`;
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': (fileOrBlob && fileOrBlob.type) || 'application/octet-stream' },
+        body: fileOrBlob
+      });
+    } catch (e) {
+      throw new Error("로컬 서버(server.py)가 실행 중이지 않습니다. 먼저 폴더의 'run_app.bat'을 더블클릭해 실행해 주세요.");
+    }
+    const data = await res.json();
+    if (!res.ok || data.status !== 'success') {
+      throw new Error(data.message || '파일 업로드 실패');
+    }
+    UPLOADED_FILES[slotKey] = data.path;
+    if (['sangsu_photo', 'jiha_photo', 'ebi_capture'].includes(slotKey) && data.rel_url) {
+      PHOTO_META[slotKey] = { filename: data.filename || name, url: API_BASE + data.rel_url };
+      saveDraftToLocalStorage(false);
+    }
+    return data;
+  }
+
+  // 현재 마우스가 올라가 있는(호버링 중인) 사진 박스 ID / F&B 고지서 행
+  let CURRENT_HOVERED_BOX_ID = null;
+  let CURRENT_HOVERED_FNB_ROW = null;
+
+  function renderPhotoBoxWithDelete(boxId, imgSrc, fileName) {
+    const box = document.getElementById(boxId);
+    box.classList.add('has-image');
+    box.innerHTML = `
+      <div style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center;">
+        <img src="${imgSrc}" style="width:100%; height:100%; min-height:100px; object-fit:contain; display:block;">
+        <button type="button" onclick="resetPhotoBox('${boxId}', event)" style="position:absolute; top:4px; right:4px; width:20px; height:20px; border-radius:2px; background:#B42318; color:#FFFFFF; border:none; font-size:11px; font-weight:700; cursor:pointer; line-height:1; display:flex; align-items:center; justify-content:center;" title="사진 삭제">✕</button>
+      </div>
+    `;
+  }
+
+  function resetPhotoBox(boxId, event) {
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    const box = document.getElementById(boxId);
+    box.classList.remove('has-image');
+    box.innerHTML = DEFAULT_BOX_HTML[boxId];
+    const slotKey = (boxId === 'boxSangsu') ? 'sangsu_photo' : ((boxId === 'boxJiha') ? 'jiha_photo' : 'ebi_capture');
+    UPLOADED_FILES[slotKey] = null;
+    delete PHOTO_META[slotKey];
+    saveDraftToLocalStorage(false);
+
+    const inputId = (boxId === 'boxSangsu') ? 'inputSangsuPhoto' : ((boxId === 'boxJiha') ? 'inputJihaPhoto' : 'inputEbiCapture');
+    setupPhotoBox(boxId, inputId);
+  }
+
+  function handlePhotoFile(boxId, file, fallbackName) {
+    const slotKey = (boxId === 'boxSangsu') ? 'sangsu_photo' : ((boxId === 'boxJiha') ? 'jiha_photo' : 'ebi_capture');
+    const displayName = file.name || fallbackName || 'clipboard.png';
+    const reader = new FileReader();
+    reader.onload = function(evt) {
+      renderPhotoBoxWithDelete(boxId, evt.target.result, displayName);
+    };
+    reader.readAsDataURL(file);
+
+    uploadFileToServer(slotKey, file, displayName).catch(err => {
+      alert('사진 업로드 오류: ' + err.message);
+    });
+  }
+
+  function setupPhotoBox(boxId, inputId) {
+    const box = document.getElementById(boxId);
+    const input = document.getElementById(inputId);
+
+    box.addEventListener('mouseenter', () => { CURRENT_HOVERED_BOX_ID = boxId; box.style.borderColor = '#1E3A5F'; });
+    box.addEventListener('mouseleave', () => { if (CURRENT_HOVERED_BOX_ID === boxId) CURRENT_HOVERED_BOX_ID = null; box.style.borderColor = '#D8DDE5'; });
+    box.addEventListener('focus', () => { CURRENT_HOVERED_BOX_ID = boxId; });
+    box.addEventListener('click', (e) => {
+      CURRENT_HOVERED_BOX_ID = boxId;
+      if (e.target.tagName !== 'BUTTON') {
+        const inp = document.getElementById(inputId);
+        if (inp) inp.click();
+      }
+    });
+
+    if (input) {
+      input.addEventListener('change', function() {
+        if (this.files && this.files[0]) {
+          handlePhotoFile(boxId, this.files[0]);
+        }
+      });
+    }
+
+    box.addEventListener('dragover', (e) => { e.preventDefault(); CURRENT_HOVERED_BOX_ID = boxId; box.style.borderColor = '#1E3A5F'; });
+    box.addEventListener('dragleave', () => { box.style.borderColor = '#D8DDE5'; });
+    box.addEventListener('drop', (e) => {
+      e.preventDefault();
+      box.style.borderColor = '#D8DDE5';
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+        handlePhotoFile(boxId, e.dataTransfer.files[0]);
+      }
+    });
+  }
+
+  // 전역 클립보드 붙여넣기 (Ctrl+V) 리스너
+  window.addEventListener('paste', (e) => {
+    if (document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA')) {
+      return;
+    }
+
+    const targetBoxId = CURRENT_HOVERED_BOX_ID;
+    const targetFnbRow = CURRENT_HOVERED_FNB_ROW;
+    if (!targetBoxId && targetFnbRow === null) return;
+
+    const items = (e.clipboardData || window.clipboardData).items;
+    for (let item of items) {
+      if (item.type.indexOf('image') !== -1) {
+        e.preventDefault();
+        const blob = item.getAsFile();
+        const ext = (blob.type && blob.type.split('/')[1]) || 'png';
+        const fallback = `clipboard_${Date.now()}.${ext}`;
+        if (targetBoxId) {
+          handlePhotoFile(targetBoxId, blob, fallback);
+        } else if (targetFnbRow !== null) {
+          uploadFnbPdf(targetFnbRow, blob, fallback);
+        }
+        break;
+      }
+    }
+  });
+
+  setupPhotoBox('boxSangsu', 'inputSangsuPhoto');
+  setupPhotoBox('boxJiha', 'inputJihaPhoto');
+  setupPhotoBox('boxEbi', 'inputEbiCapture');
+
+  function formatCommaNumber(val) {
+    if (val === null || val === undefined || val === '') return '';
+    const str = String(val).replace(/,/g, '').replace(/[^0-9.]/g, '');
+    if (!str) return '';
+    const parts = str.split('.');
+    const intPart = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return parts.length > 1 ? `${intPart}.${parts[1]}` : intPart;
+  }
+
+  function formatCommaField(el) {
+    if (!el) return;
+    const formatted = formatCommaNumber(el.value);
+    if (el.value !== formatted) {
+      el.value = formatted;
+    }
+  }
+
+  function numOrZero(elId) {
+    const raw = document.getElementById(elId)?.value;
+    if (raw === undefined || raw === null || raw === '') return 0;
+    const clean = String(raw).replace(/,/g, '').trim();
+    const v = parseFloat(clean);
+    return isNaN(v) ? 0 : v;
+  }
+
+  function closePreflightModal() {
+    document.getElementById('preflightModal')?.classList.remove('active');
+  }
+
+  function collectPreflightIssues() {
+    const issues = [];
+    const reqLabels = {
+      sugwang_prev: '01 수광비 분석 (지난달)',
+      mgmt_curr: '임대업체관리비산정자료',
+      elec_bill: '전력요금 (몰 수도광열비_전기)',
+      water_op: '수도광열비 운영사',
+      water_daily: '일일 물 사용량',
+      remote_meter: '원격검침',
+      manual_meter: '전력량계 수검침'
+    };
+    const missingSlots = Object.keys(reqLabels).filter(k => !UPLOADED_FILES[k]).map(k => reqLabels[k]);
+    if (missingSlots.length) {
+      issues.push(`<b>1번 미첨부 문서 (${missingSlots.length}건)</b>: ${missingSlots.join(', ')}`);
+    }
+    const missingPhotos = [];
+    if (!UPLOADED_FILES.sangsu_photo) missingPhotos.push('상수도 영수증');
+    if (!UPLOADED_FILES.jiha_photo) missingPhotos.push('지하수 영수증');
+    if (!UPLOADED_FILES.ebi_capture) missingPhotos.push('에비뉴엘 계 캡처');
+    if (missingPhotos.length) {
+      issues.push(`<b>2번 미첨부 사진 (${missingPhotos.length}건)</b>: ${missingPhotos.join(', ')}`);
+    }
+    const activeMeta = getActiveMeta();
+    const elecAnomalies = (activeMeta.elec || []).filter(isElecAnomaly);
+    if (elecAnomalies.length) {
+      issues.push(`<b>전기검침 확인필요 (${elecAnomalies.length}개소)</b>: 금월&lt;전월·전월동일·미입력 항목이 있습니다.`);
+    }
+    const unfilledFnb = [];
+    (activeMeta.fnb || []).forEach(item => {
+      const uRaw = (document.getElementById(`fnb_u_${item.row}`)?.value ?? (FNB_EDITS[item.row]?.u ?? '')).toString().trim();
+      const aRaw = (document.getElementById(`fnb_a_${item.row}`)?.value ?? (FNB_EDITS[item.row]?.a ?? '')).toString().trim();
+      if (uRaw === '' || aRaw === '') unfilledFnb.push(item.name);
+    });
+    if (unfilledFnb.length) {
+      issues.push(`<b>F&amp;B 가스 미입력 (${unfilledFnb.length}개소, 0으로 저장됨)</b>: ${unfilledFnb.join(', ')}`);
+    }
+    return issues;
+  }
+
+  function runAutomation(skipPreflight = false) {
+    if (!UPLOADED_FILES.sugwang_prev || !UPLOADED_FILES.mgmt_curr) {
+      const missing = [];
+      if (!UPLOADED_FILES.sugwang_prev) missing.push('01 수광비 분석(지난달 파일)');
+      if (!UPLOADED_FILES.mgmt_curr) missing.push('임대업체관리비산정자료');
+      alert('필수 작성 대상 파일이 아직 업로드되지 않았습니다:\n- ' + missing.join('\n- '));
+      return;
+    }
+
+    const activeMeta = getActiveMeta();
+    if (!skipPreflight) {
+      const issues = collectPreflightIssues();
+      if (issues.length > 0) {
+        const listEl = document.getElementById('preflightList');
+        if (listEl) {
+          listEl.innerHTML = '<div style="margin-bottom:8px; color:var(--ink-muted);">아래 항목을 확인한 뒤 계속 진행하시겠습니까?</div>' +
+            issues.map(i => `<div style="margin-bottom:6px;">• ${i}</div>`).join('');
+        }
+        document.getElementById('preflightModal')?.classList.add('active');
+        return;
+      }
+    }
+
+    const btn = document.getElementById('btnRun');
+    btn.disabled = true;
+    btn.innerText = "파일생성 중...";
+
+    const targetYear = parseInt(document.getElementById('targetYear').value, 10);
+    const targetMonth = parseInt(document.getElementById('targetMonth').value, 10);
+
+    const payload = {
+      target_year: targetYear,
+      target_month: targetMonth,
+      sugwang_prev_path: UPLOADED_FILES.sugwang_prev,
+      mgmt_curr_path: UPLOADED_FILES.mgmt_curr,
+      elec_bill_path: UPLOADED_FILES.elec_bill || "",
+      energy_report_path: UPLOADED_FILES.energy_report || "",
+      water_op_path: UPLOADED_FILES.water_op || "",
+      water_daily_path: UPLOADED_FILES.water_daily || "",
+      remote_meter_path: UPLOADED_FILES.remote_meter || "",
+      manual_meter_path: UPLOADED_FILES.manual_meter || "",
+      user_inputs: {
+        sangsu_won: numOrZero('valSangsu'),
+        hasu_won: numOrZero('valHasu'),
+        water_fund_won: numOrZero('valWaterFund'),
+        elec_kwh: numOrZero('valElecKwh'),
+        sangsu_photo_path: UPLOADED_FILES.sangsu_photo,
+        jiha_photo_path: UPLOADED_FILES.jiha_photo,
+        ebi_capture_path: UPLOADED_FILES.ebi_capture,
+        elec_meter_inputs: [],
+        baek_meter_inputs: [],
+        fnb_gas_inputs: []
+      }
+    };
+
+    // 전기 검침 수기 수정값 수집 (전월 D열 수정, I열 수정, 금월 C열 또는 다중 계량기 sub_vals)
+    (activeMeta.elec || []).forEach(item => {
+      const entry = { row: item.row };
+      let hasData = false;
+      if (item.row in ELEC_PREV_EDITS && stripCommas(ELEC_PREV_EDITS[item.row]) !== '') {
+        entry.d_val = stripCommas(ELEC_PREV_EDITS[item.row]);
+        hasData = true;
+      }
+      if (item.row in ELEC_I_EDITS && String(ELEC_I_EDITS[item.row]).trim() !== '') {
+        entry.i_val = String(ELEC_I_EDITS[item.row]).trim();
+        hasData = true;
+      }
+      if (item.is_multi_meter) {
+        const subVals = {};
+        let hasSub = false;
+        (item.sub_meters || []).forEach(sm => {
+          const el = document.getElementById(`elec_sub_${item.row}_${sm.col_letter}`);
+          const raw = el ? stripCommas(el.value) : stripCommas(getMultiMeterVal(item, sm.col_letter, sm.curr_val));
+          if (raw !== '') {
+            subVals[sm.col_letter] = roundHalfUpInt(raw);
+            hasSub = true;
+          }
+        });
+        if (hasSub) {
+          entry.sub_vals = subVals;
+          hasData = true;
+        }
+      } else {
+        const inputEl = document.getElementById(`elec_c_${item.row}`);
+        const cleanVal = inputEl ? stripCommas(inputEl.value) : '';
+        if (cleanVal !== "") {
+          entry.c_val = roundHalfUpInt(cleanVal);
+          hasData = true;
+        }
+      }
+      if (hasData) {
+        payload.user_inputs.elec_meter_inputs.push(entry);
+      }
+    });
+
+    // 백 검침 입력값 수집 (회색 음영 매장은 기본 0 표시; 전월값이 있는 경우 사용자가 수정하지 않았다면 전월 유지해 마이너스 사용량 방지)
+    (activeMeta.baek || []).forEach(item => {
+      const ed = BAEK_EDITS[item.row] || {};
+      const prevEd = BAEK_PREV_EDITS[item.row] || {};
+      const hRaw = stripCommas(document.getElementById(`baek_h_${item.row}`)?.value ?? ed.h ?? '');
+      const iRaw = stripCommas(document.getElementById(`baek_i_${item.row}`)?.value ?? ed.i ?? '');
+      const jRaw = stripCommas(document.getElementById(`baek_j_${item.row}`)?.value ?? ed.j ?? '');
+      const h = parseFloat(hRaw);
+      const i = parseFloat(iRaw);
+      const j = parseFloat(jRaw);
+      const baseC = (prevEd.c !== undefined && !isNaN(parseFloat(prevEd.c))) ? parseFloat(prevEd.c) : item.prev_c;
+      const baseD = (prevEd.d !== undefined && !isNaN(parseFloat(prevEd.d))) ? parseFloat(prevEd.d) : item.prev_d;
+      const baseE = (prevEd.e !== undefined && !isNaN(parseFloat(prevEd.e))) ? parseFloat(prevEd.e) : item.prev_e;
+      const hasPrevEdit = ('c' in prevEd) || ('d' in prevEd) || ('e' in prevEd);
+      let entry = null;
+      if (item.is_gray) {
+        const useH = (ed.h !== undefined && ed.h !== '') ? (!isNaN(h) ? h : baseC) : (baseC > 0 ? baseC : 0);
+        const useI = (ed.i !== undefined && ed.i !== '') ? (!isNaN(i) ? i : baseD) : (baseD > 0 ? baseD : 0);
+        const useJ = (ed.j !== undefined && ed.j !== '') ? (!isNaN(j) ? j : baseE) : (baseE > 0 ? baseE : 0);
+        entry = { row: item.row, h: useH, i: useI, j: useJ };
+      } else if (!isNaN(h) || !isNaN(i) || !isNaN(j) || hasPrevEdit) {
+        entry = {
+          row: item.row,
+          h: !isNaN(h) ? h : baseC,
+          i: !isNaN(i) ? i : baseD,
+          j: !isNaN(j) ? j : baseE
+        };
+      }
+      if (entry) {
+        if ('c' in prevEd && !isNaN(parseFloat(prevEd.c))) entry.prev_c = parseFloat(prevEd.c);
+        if ('d' in prevEd && !isNaN(parseFloat(prevEd.d))) entry.prev_d = parseFloat(prevEd.d);
+        if ('e' in prevEd && !isNaN(parseFloat(prevEd.e))) entry.prev_e = parseFloat(prevEd.e);
+        payload.user_inputs.baek_meter_inputs.push(entry);
+      }
+    });
+
+    // F&B 가스 입력값 수집 (미입력 칸은 0으로 전송)
+    (activeMeta.fnb || []).forEach(item => {
+      const u = parseFloat(stripCommas(document.getElementById(`fnb_u_${item.row}`)?.value ?? (FNB_EDITS[item.row]?.u ?? '')));
+      const a = parseFloat(stripCommas(document.getElementById(`fnb_a_${item.row}`)?.value ?? (FNB_EDITS[item.row]?.a ?? '')));
+      payload.user_inputs.fnb_gas_inputs.push({
+        row: item.row,
+        usage: !isNaN(u) ? u : 0,
+        amount: !isNaN(a) ? a : 0
+      });
+    });
+
+    fetch(`${API_BASE}/api/run_automation`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+    .then(res => res.json())
+    .then(res => {
+      btn.disabled = false;
+      btn.innerText = "파일생성";
+      if (res.status === 'success') {
+        const val = res.validation || {};
+        document.getElementById('chk1').textContent = (val.mrv_j10_mgmt_i5 ? '일치' : '확인필요') + ` (${Number(val.elec_kwh || 0).toLocaleString()} kWh)`;
+        document.getElementById('chk2').textContent = (val.mrv_p10_mgmt_e5 ? '일치' : '확인필요') + ` (${Number(val.elec_supply || 0).toLocaleString()}원)`;
+        document.getElementById('chk3').textContent = `합계 ${Number(val.water_sum || 0).toLocaleString()}원 (내림 적용)`;
+        document.getElementById('chk4').textContent = val.mgmt_g22_winter_factor === 42 ? '42 (동절기 자동적용)' : '40 (하절기 자동적용)';
+
+        const detailEl = document.getElementById('valDetailAnalysis');
+        if (detailEl) {
+          const an = val.analysis || {};
+          const elA = an.elec || {};
+          const bkA = an.baek || {};
+          const fbA = an.fnb || {};
+          const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const lowerList = (elA.lower_stores && elA.lower_stores.length)
+            ? ` <span style="color:#B42318; font-weight:600;">(금월 &lt; 전월 ${elA.lower_stores.length}개소: ${elA.lower_stores.map(escHtml).join(', ')})</span>`
+            : '';
+          const files = [
+            res.out_sugwang_name,
+            res.out_mgmt_name,
+            res.out_elec_name,
+            res.html_elec_name,
+            res.html_baek_name,
+            res.html_fnb_name
+          ].filter(Boolean);
+          const backupHtml = res.backup_dir
+            ? `<div style="color:var(--ink-muted);">• <b>기존 결과물 백업 (${res.backup_count || 0}건)</b>: ${escHtml(res.backup_dir)}</div>`
+            : '';
+          detailEl.innerHTML =
+            `<div style="font-weight:700; color:var(--navy); margin-bottom:4px;">세부 분석 요약</div>` +
+            `<div>• <b>전력·수도 청구 연동</b>: 전력기금 ${Number(val.elec_kigeum || 0).toLocaleString()}원 · 상수도 ${Number(val.sangsu_bill || 0).toLocaleString()}원 · 하수도 ${Number(val.hasu_bill || 0).toLocaleString()}원 · 물이용부담금 ${Number(val.water_fund_bill || 0).toLocaleString()}원 (E비 ${Number(val.ebi_water_ton || 0).toLocaleString()}㎥ / 전체 ${Number(val.tot_water_ton || 0).toLocaleString()}㎥)</div>` +
+            `<div>• <b>전기검침 (${elA.total || 0}개소)</b>: 정상 ${elA.normal || 0} · 전월동일 ${elA.equal || 0} · 미입력 ${elA.empty || 0} · 수식 ${elA.formula || 0} · 산정 사용량 합계 ${Number(elA.usage_sum || 0).toLocaleString(undefined, {maximumFractionDigits:2})} kWh${lowerList}</div>` +
+            `<div>• <b>백 검침</b>: 활성 ${bkA.active || 0}개소 (회색음영 제외 ${bkA.gray || 0}개소) · 냉수 합계 ${Number(bkA.cold_sum || 0).toLocaleString()}㎥ · 온수 합계 ${Number(bkA.hot_sum || 0).toLocaleString()}㎥ · 환수 합계 ${Number(bkA.ret_sum || 0).toLocaleString()}㎥</div>` +
+            `<div>• <b>F&amp;B 가스 (${fbA.count || 0}개소)</b>: 사용량 합계 ${Number(fbA.usage_sum || 0).toLocaleString(undefined, {maximumFractionDigits:3})}㎥ · 금액 합계 ${Number(fbA.amount_sum || 0).toLocaleString()}원 (직원식당 ${Number(fbA.staff_usage || 0).toLocaleString(undefined, {maximumFractionDigits:3})}㎥ / ${Number(fbA.staff_amount || 0).toLocaleString()}원)</div>` +
+            `<div style="margin-top:4px; color:var(--ink-muted);">• <b>생성 파일 (${files.length}종)</b>: ${files.map(escHtml).join(' / ')}</div>` +
+            backupHtml;
+        }
+
+        const warnEl = document.getElementById('valWarnings');
+        if (res.warnings && res.warnings.length) {
+          warnEl.innerHTML = '<b>참고 및 알림:</b><br>' + res.warnings.map(w => '• ' + w).join('<br>');
+          warnEl.classList.add('show');
+        } else {
+          warnEl.classList.remove('show');
+        }
+
+        const dlBox = document.getElementById('downloadBox');
+        const suUrl = res.download_sugwang_url ? (API_BASE + res.download_sugwang_url) : '';
+        const mgUrl = res.download_mgmt_url ? (API_BASE + res.download_mgmt_url) : '';
+        const elUrl = res.download_elec_url ? (API_BASE + res.download_elec_url) : '';
+        dlBox.classList.add('show');
+        document.getElementById('valBox').classList.add('show');
+
+        // 자동 다운로드 트리거
+        if (suUrl) {
+          const a1 = document.createElement('a');
+          a1.href = suUrl;
+          a1.download = res.out_sugwang_name || '';
+          document.body.appendChild(a1);
+          a1.click();
+          a1.remove();
+        }
+        if (mgUrl) {
+          setTimeout(() => {
+            const a2 = document.createElement('a');
+            a2.href = mgUrl;
+            a2.download = res.out_mgmt_name || '';
+            document.body.appendChild(a2);
+            a2.click();
+            a2.remove();
+          }, 400);
+        }
+        if (elUrl) {
+          setTimeout(() => {
+            const a3 = document.createElement('a');
+            a3.href = elUrl;
+            a3.download = res.out_elec_name || '';
+            document.body.appendChild(a3);
+            a3.click();
+            a3.remove();
+          }, 800);
+        }
+      } else {
+        alert("오류 발생: " + res.message);
+      }
+    })
+    .catch(err => {
+      btn.disabled = false;
+      btn.innerText = "파일생성";
+      alert("로컬 서버(server.py)가 실행 중이지 않습니다.\n폴더 안의 'run_app.bat'을 먼저 실행해 주세요.\n(" + err.message + ")");
+    });
+  }
+
+  function openOutputFolder() {
+    fetch(`${API_BASE}/api/open_output_dir`, { method: 'POST' })
+      .then(res => res.json())
+      .then(res => {
+        if (res.status !== 'success') {
+          alert('폴더 열기 오류: ' + (res.message || '알 수 없는 오류'));
+        }
+      })
+      .catch(err => {
+        alert('폴더 열기 실패: ' + err.message);
+      });
+  }
+
+  let PENDING_SINGLE_SLOT = null;
+  function pickSingleSlot(slotKey) {
+    PENDING_SINGLE_SLOT = slotKey;
+    const inp = document.getElementById('singleSlotInput');
+    if (inp) {
+      inp.value = '';
+      inp.click();
+    }
+  }
+
+  function detectSlotKey(fileName) {
+    const name = (fileName || '').trim();
+    if (name.includes('수광비 분석') || (/^01\b/.test(name) && name.includes('수광비'))) return 'sugwang_prev';
+    if (name.includes('임대업체관리비') || name.includes('부대사업')) return 'mgmt_curr';
+    if (name.includes('전력요금') || (/^01\b/.test(name) && name.includes('전기')) || name.includes('몰 수도광열비_전기')) return 'elec_bill';
+    if (name.includes('수도광열비 운영사') || /^04[\s._-]/.test(name) || /^06[\s._-]/.test(name)) return 'water_op';
+    if (name.includes('물 사용량') || name.includes('일일 물') || name.includes('고가수조실')) return 'water_daily';
+    if (name.includes('원격검침') || name.includes('그룹별') || name.toLowerCase().endsWith('.xls')) return 'remote_meter';
+    if (name.includes('수검침') || name.includes('월말 전력량계')) return 'manual_meter';
+    if (name.includes('에너지 현황보고')) return 'energy_report';
+    return null;
+  }
+
+  let EXTRACTED_ELEC_KWH = null;
+
+  function checkElecKwhMatch() {
+    const hint = document.getElementById('elecKwhExtractHint');
+    const inp = document.getElementById('valElecKwh');
+    if (!hint || !inp || EXTRACTED_ELEC_KWH === null || EXTRACTED_ELEC_KWH === undefined) return;
+    const raw = inp.value.replace(/,/g, '').trim();
+    if (!raw) {
+      hint.style.color = 'var(--error)';
+      hint.innerHTML = `파일 추출값(${Number(EXTRACTED_ELEC_KWH).toLocaleString()} kWh) 미입력 <button type="button" onclick="applyExtractedElecKwh()" style="margin-left:4px; padding:1px 6px; border:1px solid var(--navy); background:var(--white); color:var(--navy); border-radius:2px; font-size:11px; cursor:pointer;">자동입력</button>`;
+      return;
+    }
+    const val = Number(raw);
+    if (val === Number(EXTRACTED_ELEC_KWH)) {
+      hint.style.color = '#15803D';
+      hint.textContent = `✔ 전력요금 파일 추출값(${Number(EXTRACTED_ELEC_KWH).toLocaleString()} kWh)과 일치`;
+    } else {
+      hint.style.color = 'var(--error)';
+      hint.innerHTML = `⚠ 전력요금 파일 추출값(${Number(EXTRACTED_ELEC_KWH).toLocaleString()} kWh)과 다름 <button type="button" onclick="applyExtractedElecKwh()" style="margin-left:4px; padding:1px 6px; border:1px solid var(--navy); background:var(--white); color:var(--navy); border-radius:2px; font-size:11px; cursor:pointer;">추출값 적용</button>`;
+    }
+  }
+
+  function applyExtractedElecKwh() {
+    const inp = document.getElementById('valElecKwh');
+    if (inp && EXTRACTED_ELEC_KWH !== null) {
+      inp.value = formatCommaNumber(EXTRACTED_ELEC_KWH);
+      checkElecKwhMatch();
+    }
+  }
+
+  async function refreshElecBillExtract() {
+    if (!UPLOADED_FILES.elec_bill) return;
+    const hint = document.getElementById('elecKwhExtractHint');
+    try {
+      const res = await fetch(`${API_BASE}/api/extract_elec_bill`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ elec_bill_path: UPLOADED_FILES.elec_bill })
+      });
+      const data = await res.json();
+      if (hint) {
+        if (data.status === 'success' && data.valid_elec_bill) {
+          hint.style.color = '#15803D';
+          hint.textContent = `✔ 전력요금 '15.2 세부내역' 공급가·전력기금 확인 완료`;
+        } else {
+          hint.style.color = 'var(--error)';
+          hint.textContent = `⚠ 전력요금 파일에서 '15.2 세부내역' 시트를 확인해 주세요`;
+        }
+      }
+    } catch (e) {
+      console.warn('extract_elec_bill error:', e);
+    }
+  }
+
+  async function assignAndUploadSlot(slotKey, file, skipPreviewRefresh) {
+    const dom = SLOT_DOM_MAP[slotKey];
+    if (dom) {
+      const slot = document.getElementById(dom.slotId);
+      const st = slot && slot.querySelector('.slot-status');
+      const fnEl = document.getElementById(dom.fileId);
+      if (st) { st.innerText = '업로드 중...'; st.style.color = '#1E3A5F'; }
+      if (fnEl) { fnEl.innerText = file.name; }
+    }
+    try {
+      await uploadFileToServer(slotKey, file, file.name);
+      if (dom) markSlot(dom.slotId, file);
+      if (!skipPreviewRefresh) {
+        if (slotKey === 'mgmt_curr' || slotKey === 'remote_meter' || slotKey === 'manual_meter') {
+          clearMeterEdits(slotKey === 'mgmt_curr');
+          await refreshMetersPreview(true);
+        } else {
+          saveDraftToLocalStorage(false);
+        }
+        if (slotKey === 'elec_bill') {
+          await refreshElecBillExtract();
+        }
+      }
+    } catch (err) {
+      if (dom) {
+        const slot = document.getElementById(dom.slotId);
+        slot.classList.remove('ready');
+        const st = slot && slot.querySelector('.slot-status');
+        if (st) { st.innerText = '실패'; st.style.color = '#B42318'; }
+      }
+      alert(`${file.name} 업로드 실패: ${err.message}`);
+    }
+    updateDropZoneSummary();
+  }
+
+  function updateDropZoneSummary() {
+    const dropZone = document.getElementById('allFilesDropZone');
+    const readySlots = document.querySelectorAll('.slot-item.ready').length;
+    const descEl = dropZone && dropZone.querySelector('.drop-zone-desc');
+    if (descEl) {
+      if (readySlots === 7) {
+        descEl.innerHTML = `<span style="color:#15803D; font-weight:700;">✔ 필수 7종 문서가 모두 정상 업로드되었습니다! (7/7 완료)</span>`;
+      } else if (readySlots > 0) {
+        descEl.innerHTML = `<span style="color:#1E3A5F; font-weight:700;">총 7개 대상 중 ${readySlots}개 문서가 업로드되었습니다. (남은 문서 ${7 - readySlots}개)</span>`;
+      }
+    }
+  }
+
+  async function processDroppedFiles(fileList) {
+    const files = Array.from(fileList || []);
+    if (!files.length) return;
+    const unmatched = [];
+    let needsPreview = false;
+    let needsClearBaek = false;
+    let needsElecExtract = false;
+    for (const file of files) {
+      const slotKey = detectSlotKey(file.name);
+      if (slotKey) {
+        await assignAndUploadSlot(slotKey, file, true);
+        if (slotKey === 'mgmt_curr' || slotKey === 'remote_meter' || slotKey === 'manual_meter') {
+          needsPreview = true;
+          if (slotKey === 'mgmt_curr') needsClearBaek = true;
+        }
+        if (slotKey === 'elec_bill') {
+          needsElecExtract = true;
+        }
+      } else {
+        unmatched.push(file.name);
+      }
+    }
+    if (needsPreview) {
+      clearMeterEdits(needsClearBaek);
+      await refreshMetersPreview(true);
+    } else {
+      saveDraftToLocalStorage(false);
+    }
+    if (needsElecExtract) {
+      await refreshElecBillExtract();
+    }
+    if (unmatched.length) {
+      alert('파일명을 자동 분류하지 못한 항목이 있습니다. 해당 슬롯을 직접 클릭해서 선택해 주세요:\n- ' + unmatched.join('\n- '));
+    }
+  }
+
+  const DRAFT_STORAGE_KEY = 'avenuel_sugwang_draft_v1';
+  let _toastTimer = null;
+
+  function showTopToast(msg, durationMs = 3500) {
+    const el = document.getElementById('toastBanner');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('show');
+    if (_toastTimer) clearTimeout(_toastTimer);
+    _toastTimer = setTimeout(() => {
+      el.classList.remove('show');
+    }, durationMs);
+  }
+
+  function formatTimeHHMM(date) {
+    const hh = String(date.getHours()).padStart(2, '0');
+    const mm = String(date.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  }
+
+  const LAST_PERIOD_STORAGE_KEY = 'avenuel_sugwang_last_period';
+
+  function getDraftStorageKey(periodStr) {
+    const p = periodStr || getCurrentPeriodStr();
+    return `${DRAFT_STORAGE_KEY}_${p}`;
+  }
+
+  function saveDraftToLocalStorage(showNotify = false, periodOverride = null) {
+    try {
+      const targetPeriod = periodOverride || getCurrentPeriodStr();
+      const slotFileNames = {};
+      Object.entries(SLOT_DOM_MAP).forEach(([slotKey, dom]) => {
+        const fnEl = document.getElementById(dom.fileId);
+        if (fnEl && fnEl.innerText) slotFileNames[slotKey] = fnEl.innerText;
+      });
+      const draft = {
+        savedAt: new Date().toISOString(),
+        targetYear: document.getElementById('targetYear')?.value || '',
+        targetMonth: document.getElementById('targetMonth')?.value || '',
+        inputs: {
+          valSangsu: document.getElementById('valSangsu')?.value || '',
+          valHasu: document.getElementById('valHasu')?.value || '',
+          valWaterFund: document.getElementById('valWaterFund')?.value || '',
+          valElecKwh: document.getElementById('valElecKwh')?.value || ''
+        },
+        slotFileNames,
+        UPLOADED_FILES: { ...UPLOADED_FILES },
+        LIVE_META,
+        ELEC_EDITS,
+        ELEC_PREV_EDITS,
+        ELEC_I_EDITS,
+        ELEC_SUB_EDITS,
+        BAEK_EDITS,
+        BAEK_PREV_EDITS,
+        FNB_EDITS,
+        FNB_PDFS,
+        BAEK_PDF,
+        PHOTO_META,
+        BAEK_HIDE_GRAY
+      };
+      localStorage.setItem(getDraftStorageKey(targetPeriod), JSON.stringify(draft));
+      if (!periodOverride) {
+        localStorage.setItem(LAST_PERIOD_STORAGE_KEY, targetPeriod);
+      }
+      if (showNotify) {
+        showTopToast(`임시저장되었습니다 (${targetPeriod} · ${formatTimeHHMM(new Date())})`);
+      }
+    } catch (e) {
+      console.warn('임시저장 실패:', e);
+    }
+  }
+
+  function restoreDraftFromLocalStorage(periodOverride = null) {
+    try {
+      if (!periodOverride) {
+        const lastPeriod = localStorage.getItem(LAST_PERIOD_STORAGE_KEY);
+        if (lastPeriod && /^\d{4}-\d{2}$/.test(lastPeriod)) {
+          const [ly, lm] = lastPeriod.split('-');
+          const yEl = document.getElementById('targetYear');
+          const mEl = document.getElementById('targetMonth');
+          if (yEl && mEl) {
+            yEl.value = ly;
+            mEl.value = String(parseInt(lm, 10));
+            PREV_PERIOD_KEY = getCurrentPeriodStr();
+            updatePeriodSummary();
+          }
+        }
+      }
+      const targetPeriod = periodOverride || getCurrentPeriodStr();
+      let raw = localStorage.getItem(getDraftStorageKey(targetPeriod));
+      if (!raw && !periodOverride) {
+        const legacyRaw = localStorage.getItem(DRAFT_STORAGE_KEY);
+        if (legacyRaw) {
+          const leg = JSON.parse(legacyRaw);
+          if (leg && leg.targetYear && leg.targetMonth) {
+            const legPeriod = `${leg.targetYear}-${String(leg.targetMonth).padStart(2, '0')}`;
+            if (legPeriod === targetPeriod) raw = legacyRaw;
+          }
+        }
+      }
+      if (!raw) return;
+      const draft = JSON.parse(raw);
+      if (!draft || typeof draft !== 'object') return;
+
+      if (!periodOverride) {
+        if (draft.targetYear && document.getElementById('targetYear')) {
+          document.getElementById('targetYear').value = draft.targetYear;
+        }
+        if (draft.targetMonth && document.getElementById('targetMonth')) {
+          document.getElementById('targetMonth').value = draft.targetMonth;
+        }
+        PREV_PERIOD_KEY = getCurrentPeriodStr();
+        updatePeriodSummary();
+      }
+
+      if (draft.inputs) {
+        Object.entries(draft.inputs).forEach(([id, val]) => {
+          const el = document.getElementById(id);
+          if (el && val !== undefined) el.value = val;
+        });
+      }
+
+      if (draft.UPLOADED_FILES) {
+        Object.keys(UPLOADED_FILES).forEach(k => {
+          if (draft.UPLOADED_FILES[k]) UPLOADED_FILES[k] = draft.UPLOADED_FILES[k];
+        });
+      }
+      if (draft.slotFileNames) {
+        Object.entries(draft.slotFileNames).forEach(([slotKey, fileName]) => {
+          const dom = SLOT_DOM_MAP[slotKey];
+          if (dom && UPLOADED_FILES[slotKey]) {
+            markSlot(dom.slotId, { name: fileName });
+          }
+        });
+        updateDropZoneSummary();
+      }
+
+      Object.assign(ELEC_EDITS, draft.ELEC_EDITS || {});
+      Object.assign(ELEC_PREV_EDITS, draft.ELEC_PREV_EDITS || {});
+      Object.assign(ELEC_I_EDITS, draft.ELEC_I_EDITS || {});
+      Object.assign(ELEC_SUB_EDITS, draft.ELEC_SUB_EDITS || {});
+      Object.assign(BAEK_EDITS, draft.BAEK_EDITS || {});
+      Object.assign(BAEK_PREV_EDITS, draft.BAEK_PREV_EDITS || {});
+      Object.assign(FNB_EDITS, draft.FNB_EDITS || {});
+      Object.assign(FNB_PDFS, draft.FNB_PDFS || {});
+      BAEK_PDF = draft.BAEK_PDF || null;
+      refreshBaekPdfBoxes();
+      Object.assign(PHOTO_META, draft.PHOTO_META || {});
+      if (typeof draft.BAEK_HIDE_GRAY === 'boolean') BAEK_HIDE_GRAY = draft.BAEK_HIDE_GRAY;
+
+      const PHOTO_BOX_MAP = {
+        sangsu_photo: 'boxSangsu',
+        jiha_photo: 'boxJiha',
+        ebi_capture: 'boxEbi'
+      };
+      Object.entries(PHOTO_BOX_MAP).forEach(([slotKey, boxId]) => {
+        const info = PHOTO_META[slotKey];
+        if (info && info.url && UPLOADED_FILES[slotKey]) {
+          renderPhotoBoxWithDelete(boxId, info.url, info.filename);
+        }
+      });
+
+      if (draft.LIVE_META && draft.LIVE_META.loaded) {
+        LIVE_META = draft.LIVE_META;
+        renderElecTable();
+        renderBaekTable();
+        renderFnbTable();
+      }
+
+      const t = draft.savedAt ? formatTimeHHMM(new Date(draft.savedAt)) : '';
+      showTopToast(t ? `이전 임시저장 내용을 불러왔습니다 (${t})` : '이전 임시저장 내용을 불러왔습니다');
+    } catch (e) {
+      console.warn('임시저장 복원 실패:', e);
+    }
+  }
+
+  async function checkServerConnection() {
+    const badge = document.getElementById('serverStatusBadge');
+    try {
+      const res = await fetch(`${API_BASE}/api/status?period=${encodeURIComponent(getCurrentPeriodStr())}`);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      if (badge) {
+        badge.textContent = '서버 연결됨 (8089)';
+        badge.style.borderColor = 'rgba(255,255,255,0.6)';
+        badge.style.color = '#FFFFFF';
+      }
+      return true;
+    } catch (e) {
+      if (badge) {
+        badge.textContent = '서버 연결 끊김';
+        badge.style.borderColor = '#FCA5A5';
+        badge.style.color = '#FEE2E2';
+      }
+      return false;
+    }
+  }
+
+  async function verifyServerFilesForCurrentPeriod() {
+    const period = getCurrentPeriodStr();
+    try {
+      const res = await fetch(`${API_BASE}/api/verify_files`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ period, paths: UPLOADED_FILES })
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') return;
+      const exists = data.exists || {};
+      const serverFiles = data.server_files || {};
+      let changed = false;
+      Object.keys(UPLOADED_FILES).forEach(slotKey => {
+        if (UPLOADED_FILES[slotKey] && !exists[slotKey]) {
+          UPLOADED_FILES[slotKey] = null;
+          clearSlotUi(slotKey);
+          if (['sangsu_photo', 'jiha_photo', 'ebi_capture'].includes(slotKey)) {
+            delete PHOTO_META[slotKey];
+          }
+          changed = true;
+        }
+        if (!UPLOADED_FILES[slotKey] && serverFiles[slotKey]) {
+          const sf = serverFiles[slotKey];
+          UPLOADED_FILES[slotKey] = sf.path;
+          const dom = SLOT_DOM_MAP[slotKey];
+          if (dom) markSlot(dom.slotId, { name: sf.filename });
+          if (['sangsu_photo', 'jiha_photo', 'ebi_capture'].includes(slotKey)) {
+            PHOTO_META[slotKey] = { filename: sf.filename, url: API_BASE + sf.rel_url };
+            const boxId = slotKey === 'sangsu_photo' ? 'boxSangsu' : (slotKey === 'jiha_photo' ? 'boxJiha' : 'boxEbi');
+            renderPhotoBoxWithDelete(boxId, API_BASE + sf.rel_url, sf.filename);
+          }
+          changed = true;
+        }
+      });
+      if (changed) {
+        updateDropZoneSummary();
+        saveDraftToLocalStorage(false);
+      }
+    } catch (e) {
+      console.warn('서버 파일 검증 실패:', e);
+    }
+  }
+
+  function setupTableKeyboardNav() {
+    const containerIds = [
+      'elecTableBody', 'baekTableBody', 'fnbTableBody',
+      'modalElecCol1', 'modalElecCol2', 'modalBaekCol1', 'modalBaekCol2', 'modalFnbTable'
+    ];
+    containerIds.forEach(cid => {
+      const tbody = document.getElementById(cid);
+      if (!tbody) return;
+      tbody.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        const inp = e.target;
+        if (!inp || inp.tagName !== 'INPUT') return;
+        const td = inp.closest('td');
+        const tr = inp.closest('tr');
+        if (!td || !tr) return;
+        e.preventDefault();
+        const colIdx = Array.from(tr.children).indexOf(td);
+        const dir = (e.key === 'ArrowUp') ? -1 : 1;
+        let cur = (dir === 1) ? tr.nextElementSibling : tr.previousElementSibling;
+        while (cur) {
+          if (cur.offsetParent !== null && !cur.classList.contains('baek-hidden')) {
+            const targetCell = cur.children[colIdx];
+            const nextInp = targetCell && targetCell.querySelector('input:not([disabled])');
+            if (nextInp) {
+              nextInp.focus();
+              nextInp.select();
+              return;
+            }
+          }
+          cur = (dir === 1) ? cur.nextElementSibling : cur.previousElementSibling;
+        }
+      });
+    });
+  }
+
+  // 드롭존 파일 자동인식 및 서버 업로드
+  window.addEventListener('DOMContentLoaded', () => {
+    initPeriodPicker();
+    restoreDraftFromLocalStorage();
+    checkServerConnection().then(ok => {
+      if (ok) verifyServerFilesForCurrentPeriod();
+    });
+    setupTableKeyboardNav();
+    setInterval(() => saveDraftToLocalStorage(true), 5 * 60 * 1000);
+    setInterval(checkServerConnection, 30 * 1000);
+
+    const dropZone = document.getElementById('allFilesDropZone');
+    const allInput = document.getElementById('allFilesInput');
+    const singleInput = document.getElementById('singleSlotInput');
+
+    if (allInput) {
+      allInput.addEventListener('change', (e) => {
+        const files = Array.from(e.target.files || []);
+        e.target.value = '';
+        processDroppedFiles(files);
+      });
+    }
+    if (singleInput) {
+      singleInput.addEventListener('change', (e) => {
+        if (PENDING_SINGLE_SLOT && e.target.files && e.target.files[0]) {
+          assignAndUploadSlot(PENDING_SINGLE_SLOT, e.target.files[0]);
+        }
+        PENDING_SINGLE_SLOT = null;
+      });
+    }
+
+    if (!dropZone) return;
+    ['dragenter', 'dragover'].forEach(name => {
+      dropZone.addEventListener(name, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add('dragover');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach(name => {
+      dropZone.addEventListener(name, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('dragover');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      processDroppedFiles(e.dataTransfer.files);
+    });
+  });
+
+  function markSlot(slotId, file) {
+    const slot = document.getElementById(slotId);
+    if (slot) {
+      slot.classList.add('ready');
+      const st = slot.querySelector('.slot-status');
+      if (st) {
+        st.innerText = '준비완료';
+        st.style.color = '#15803D';
+      }
+      const fnEl = slot.querySelector('.slot-file');
+      if (fnEl && file) {
+        fnEl.innerText = file.name;
+      }
+    }
+  }
+</script>
+</body>
+</html>
