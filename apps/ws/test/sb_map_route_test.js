@@ -141,6 +141,25 @@ async function open(b, opts) {
   ok(xl && xl.t === '2F 3번 EPS' && xl.s === '오메가' && xl.o === '1F 3번 EPS' && xl.of === '1F' && xl.p0.x === 10350, '2F 3번 EPS → 오메가 선이 2F에 저장 · 시작 기능실은 1F 3번 EPS ' + JSON.stringify(xl));
   ok(xl && /전기 일반 \(50A\)\/1F 3번 EPS/.test(xl.lab), '선 문구 「전기 일반 (50A)/1F 3번 EPS」 ' + (xl && xl.lab));
   await shot(p, 'shot_util_cross_floor_line.png');
+
+  // 후방복도 도형 통과 연결: 바닥 면 없이 후방복도만 있어도 통과해 연결 + 후방복도·바닥 이어서 통과
+  const corRes = await f.evaluate(() => {
+    saveFloorZones('2F', []);
+    const svg = document.querySelector('#map-container svg'), NS = 'http://www.w3.org/2000/svg';
+    let corLayer = svg.querySelector('#corridor-layer');
+    if (!corLayer) { corLayer = document.createElementNS(NS, 'g'); corLayer.id = 'corridor-layer'; svg.appendChild(corLayer); }
+    const cg = document.createElementNS(NS, 'g'); cg.setAttribute('class', 'store-group');
+    cg.innerHTML = `<path class="store-polygon" d="M9300 4500H11000V4700H9300Z" fill="#b4bfcc"/>`;
+    corLayer.appendChild(cg);
+    const r1 = routeBetweenStores(window.__U2, window.__O);
+    // 후방복도(위) + 바닥(아래) 이어진 경우도 통과
+    cg.querySelector('path').setAttribute('d', 'M10000 4500H10700V4700H10000Z');
+    saveFloorZones('2F', [{ id: 'z2_part', category: 'floor', name: '바닥 일부', points: [{ x: 9300, y: 4500 }, { x: 10020, y: 4500 }, { x: 10020, y: 4700 }, { x: 9300, y: 4700 }] }]);
+    const r2 = routeBetweenStores(window.__U2, window.__O);
+    cg.remove();
+    return { ok1: r1.ok, pts1: r1.points && r1.points.length, ok2: r2.ok, pts2: r2.points && r2.points.length };
+  });
+  ok(corRes.ok1 && corRes.pts1 >= 2 && corRes.ok2 && corRes.pts2 >= 2, '후방복도 도형 통과 연결 (단독 · 바닥 연동 모두) ' + JSON.stringify(corRes));
   ok(p.errs.length === 0, '화면 오류 없음 ' + p.errs.join('|'));
   await b.close(); srv.close(); process.exit(fail ? 1 : 0);
 })();
