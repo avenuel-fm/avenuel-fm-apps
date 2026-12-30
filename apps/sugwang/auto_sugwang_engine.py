@@ -364,12 +364,15 @@ def _load_manual_meter_dict(manual_meter_path, use_month):
         eff_b = raw_b or merged_b
         if eff_b:
             norm_s = re.sub(r'\s+', '', eff_b)
-            if raw_b:
+            c_norm = re.sub(r'\s+', '', c_lbl)
+            if raw_b and '비상' not in c_norm:
+                manual_dict[raw_b] = val
+                manual_dict[norm_s] = val
+            elif raw_b:
                 manual_dict.setdefault(raw_b, val)
                 manual_dict.setdefault(norm_s, val)
             if floor_lbl:
                 fl_norm = re.sub(r'\s+', '', floor_lbl)
-                c_norm = re.sub(r'\s+', '', c_lbl)
                 if '비상' in c_norm:
                     manual_dict[f"{fl_norm}{norm_s}-비상"] = val
                     manual_dict[f"{fl_norm}{norm_s}비상"] = val
@@ -730,7 +733,7 @@ def extract_meters_preview(config):
             if _is_excluded_elec_row(r, raw_b, b_merged.get(r, ''), type_i, ref_j, is_formula, is_hidden=is_hidden):
                 continue
 
-            is_manual = ('수검침' in type_i) or (norm_b in ('1층구찌', '1층구찌-비상'))
+            is_manual = ('수검침' in type_i) or (norm_b in ('1층구찌', '1층구찌-비상', '다미아니'))
             sub_meters = _get_multi_meter_info(ws_v, ws_v, r, raw_b, formula_c_map.get(r, ''), avenuel_remote, all_remote, manual_dict)
             is_multi_meter = bool(sub_meters)
 
@@ -1303,7 +1306,7 @@ def process_automation(config):
             _safe_set_cell(ws_elec_rec, r, 3, round_half_up_int(elec_user_overrides[r]))
         else:
             new_c_val = None
-            if '수검침' in type_i or norm_b in ('1층구찌', '1층구찌-비상'):
+            if '수검침' in type_i or norm_b in ('1층구찌', '1층구찌-비상', '다미아니'):
                 if store_b:
                     new_c_val = _lookup_manual_val([store_b], manual_dict)
             else:
