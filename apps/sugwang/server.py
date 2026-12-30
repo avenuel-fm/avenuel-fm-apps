@@ -16,6 +16,8 @@ from auto_sugwang_engine import (
     parse_baek_meter_file,
     match_fnb_store_from_text,
     parse_sangsu_receipt_image,
+    parse_remote_meter_xls_list,
+    save_remote_mapping_override,
 )
 from koone_gas_fetcher import fetch_koone_bills, get_public_koone_accounts
 
@@ -414,6 +416,39 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                 os.makedirs(OUTPUT_DIR, exist_ok=True)
                 os.startfile(OUTPUT_DIR)
                 self._send_json(200, {"status": "success", "output_dir": OUTPUT_DIR})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/remote_meters":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+                xls_path = (payload.get("remote_meter_path") or "").strip()
+                if not xls_path or not os.path.isfile(xls_path):
+                    period = safe_period(payload.get("period") or "")
+                    slots = scan_slot_files(get_period_upload_dir(period), period)
+                    xls_path = (slots.get("remote_meter") or {}).get("path", "")
+                if not xls_path or not os.path.isfile(xls_path):
+                    self._send_json(400, {"status": "error", "message": "업로드된 원격검침(.xls) 파일이 없습니다."})
+                    return
+                items = parse_remote_meter_xls_list(xls_path)
+                self._send_json(200, {"status": "success", "items": items})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/save_remote_mapping":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+                store_key = (payload.get("store_key") or "").strip()
+                panel_name = (payload.get("panel_name") or "").strip()
+                if not store_key:
+                    self._send_json(400, {"status": "error", "message": "매장명이 비어 있습니다."})
+                    return
+                save_remote_mapping_override(store_key, panel_name, BASE_DIR)
+                self._send_json(200, {"status": "success", "store_key": store_key, "panel_name": panel_name})
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})
             return

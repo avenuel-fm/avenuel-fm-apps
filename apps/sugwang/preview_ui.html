@@ -3341,18 +3341,35 @@ tr.baek-gray.baek-hidden {
     return (item.type_i !== undefined && item.type_i !== null) ? String(item.type_i) : '';
   }
 
-  function formatUsageDiffHtml(prevRaw, curRaw) {
+  function calcElecUsageNumber(prevRaw, curRaw, ratioRaw) {
     const pClean = stripCommas(prevRaw);
     const cClean = stripCommas(curRaw);
-    if (pClean === '' || cClean === '') {
-      return '<span style="color:#94A3B8;">-</span>';
-    }
+    if (pClean === '' || cClean === '') return null;
     const p = Number(pClean);
     const c = Number(cClean);
-    if (isNaN(p) || isNaN(c)) return '<span style="color:#94A3B8;">-</span>';
-    const diff = Math.round((c - p) * 100) / 100;
-    const color = diff < 0 ? 'var(--error)' : 'var(--navy)';
-    return `<span style="font-weight:600; color:${color};">${diff.toLocaleString()}</span>`;
+    if (isNaN(p) || isNaN(c)) return null;
+    const rNum = Number(stripCommas(ratioRaw));
+    const mult = (!isNaN(rNum) && rNum > 0) ? rNum : 1;
+    return Math.round((c - p) * mult * 100) / 100;
+  }
+
+  function isElecBelowAvg3m(item) {
+    if (!item || !item.avg_3m || Number(item.avg_3m) <= 0) return false;
+    const u = calcElecUsageNumber(getElecPrevVal(item), getElecCurrVal(item), item.ratio);
+    if (u === null || u < 0) return false;
+    return u < Number(item.avg_3m);
+  }
+
+  function formatUsageDiffHtml(prevRaw, curRaw, item = null) {
+    const usage = calcElecUsageNumber(prevRaw, curRaw, item ? item.ratio : 1);
+    if (usage === null) {
+      return '<span style="color:#94A3B8;">-</span>';
+    }
+    const color = usage < 0 ? 'var(--error)' : 'var(--navy)';
+    const belowHtml = (item && isElecBelowAvg3m(item))
+      ? `<div style="font-size:10px; color:var(--error); font-weight:600; white-space:nowrap; margin-top:2px;" title="3개월 평균: ${Number(item.avg_3m).toLocaleString()}">3개월 평균값보다 낮음</div>`
+      : '';
+    return `<span style="font-weight:600; color:${color};">${usage.toLocaleString()}</span>${belowHtml}`;
   }
 
   function refreshElecRowUi(row) {
@@ -3376,7 +3393,7 @@ tr.baek-gray.baek-hidden {
     });
     ['elec_diff_val_', 'm_elec_diff_val_'].forEach(prefix => {
       const td = document.getElementById(prefix + row);
-      if (td) td.innerHTML = formatUsageDiffHtml(prevVal, curVal);
+      if (td) td.innerHTML = formatUsageDiffHtml(prevVal, curVal, item);
     });
     if (item.is_multi_meter) {
       ['elec_sub_sum_', 'm_elec_sub_sum_'].forEach(prefix => {
@@ -3420,7 +3437,7 @@ tr.baek-gray.baek-hidden {
       if (el2) el2.textContent = msg;
       return;
     }
-    let eq = 0, low = 0, emp = 0;
+    let eq = 0, low = 0, emp = 0, belowAvg = 0;
     list.forEach(item => {
       const cur = getElecCurrVal(item);
       const prevD = getElecPrevVal(item);
@@ -3428,19 +3445,29 @@ tr.baek-gray.baek-hidden {
       if (d.kind === 'equal') eq++;
       else if (d.kind === 'lower') low++;
       else if (d.kind === 'empty') emp++;
+      if (isElecBelowAvg3m(item)) belowAvg++;
     });
-    const empBtnStyle = FILTER_ELEC_EMPTY_ONLY
-      ? 'display:inline-flex; align-items:center; padding:1px 6px; border:1px solid var(--navy); border-radius:var(--radius); background:var(--navy); color:var(--white); font-weight:600; cursor:pointer;'
-      : (emp > 0
-        ? 'display:inline-flex; align-items:center; padding:1px 6px; border:1px solid var(--navy); border-radius:var(--radius); background:var(--white); color:var(--navy); font-weight:600; cursor:pointer;'
-        : 'display:inline-flex; align-items:center; padding:1px 4px; color:var(--text-sub);');
-    const empClick = (emp > 0 || FILTER_ELEC_EMPTY_ONLY) ? 'onclick="toggleElecEmptyFilter()" title="클릭하면 미입력 항목만 모아봅니다"' : '';
+    const mkSummaryBtn = (kind, label, cnt, isDanger) => {
+      const active = (ELEC_SUMMARY_FILTER === kind);
+      const clickable = cnt > 0 || active;
+      const accent = isDanger ? 'var(--error)' : 'var(--navy)';
+      if (!clickable) {
+        const txtColor = isDanger ? 'var(--error)' : 'var(--text-sub)';
+        return `<span style="display:inline-flex; align-items:center; padding:1px 4px; color:${txtColor};">${label}: <b>${cnt}건</b></span>`;
+      }
+      const bg = active ? accent : 'var(--white)';
+      const fg = active ? 'var(--white)' : accent;
+      return `<button type="button" onclick="toggleElecSummaryFilter('${kind}')" style="display:inline-flex; align-items:center; padding:2px 8px; border:1px solid ${accent}; border-radius:var(--radius); background:${bg}; color:${fg}; font-size:12px; font-weight:600; cursor:pointer; font-family:inherit;" title="클릭하면 해당 항목만 모아봅니다">${label}: ${cnt}건</button>`;
+    };
+    const filterLabels = { equal: '전월과 동일만 보기', lower: '전월보다 낮음만 보기', empty: '미입력만 보기', belowAvg: '3개월 평균값보다 낮음만 보기' };
+    const filterTag = ELEC_SUMMARY_FILTER ? ` (${filterLabels[ELEC_SUMMARY_FILTER] || ''})` : '';
     const html = `
-      <span>총 <b>${list.length}</b>개소 로드됨${FILTER_ELEC_EMPTY_ONLY ? ' (미입력만 보기)' : ''}</span>
-      <span>
-        전월과 동일: <b style="color:var(--navy);">${eq}건</b> ·
-        전월보다 낮음: <b style="color:var(--error);">${low}건</b> ·
-        <span style="${empBtnStyle}" ${empClick}>미입력: ${emp}건</span>
+      <span>총 <b>${list.length}</b>개소 로드됨${filterTag}</span>
+      <span style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        ${mkSummaryBtn('equal', '전월과 동일', eq, false)}
+        ${mkSummaryBtn('lower', '전월보다 낮음', low, true)}
+        ${mkSummaryBtn('empty', '미입력', emp, false)}
+        ${mkSummaryBtn('belowAvg', '3개월 평균값보다 낮음', belowAvg, true)}
       </span>`;
     if (el1) el1.innerHTML = html;
     if (el2) el2.innerHTML = html;
@@ -3615,17 +3642,20 @@ tr.baek-gray.baek-hidden {
     const noDisplay = (isRemote && item.remote_no !== '' && item.remote_no !== null && item.remote_no !== undefined) ? item.remote_no : '-';
     const iVal = getElecIVal(item).replace(/"/g, '&quot;');
     const iCellHtml = isRemote
-      ? `<td class="col-tight"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value)"></td>`
+      ? `<td class="col-tight"><div style="display:inline-flex; align-items:center; gap:3px;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value)">${!item.is_multi_meter ? `<button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 5px; border:1px solid var(--navy); border-radius:var(--radius); background:var(--white); color:var(--navy); font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap;" title="원격검침(.xls) 판넬 다시 연결">연결</button>` : ''}</div></td>`
       : `<td class="col-tight" style="color:#94A3B8;">-</td>`;
 
     const renameHtml = item.rename_to
       ? `<div style="font-size:11px; color:var(--text-sub); font-weight:400; margin-top:2px;">→ 저장 시 '${item.rename_to}'(으)로 변경됨</div>`
       : '';
+    const linkedHtml = item.linked_panel
+      ? `<div style="font-size:10px; color:var(--navy); font-weight:500; margin-top:2px;">원격 연결: ${item.linked_panel}</div>`
+      : '';
     let nameTdHtml = '';
     if (item.merge_group_size > 0) {
       nameTdHtml = `<td class="col-name" rowspan="${item.merge_group_size}" style="font-weight:600; vertical-align:middle; background:var(--tint);">${item.merge_group_name}<div style="font-size:11px; font-weight:400; color:var(--text-sub); margin-top:2px;">(${item.merge_group_panels})</div><div style="font-size:11px; font-weight:400; color:var(--text-sub); margin-top:2px;">→ 엑셀 저장 시 병합·변경됨</div></td>`;
     } else if (item.merge_group_size !== 0) {
-      nameTdHtml = `<td class="col-name" style="font-weight:500;">${item.name}${renameHtml}</td>`;
+      nameTdHtml = `<td class="col-name" style="font-weight:500;">${item.name}${linkedHtml}${renameHtml}</td>`;
     }
 
     tr.innerHTML = `
@@ -3637,32 +3667,34 @@ tr.baek-gray.baek-hidden {
       ${buildElecInputTd(item, prefix)}
       <td class="col-ratio" style="color:#64748B;">${item.ratio || '1'}</td>
       <td class="col-tight" id="${prefix}elec_st_${item.row}">${diff.badge}</td>
-      <td class="col-tight" id="${prefix}elec_diff_val_${item.row}">${formatUsageDiffHtml(prevVal, curVal)}</td>
+      <td class="col-tight" id="${prefix}elec_diff_val_${item.row}">${formatUsageDiffHtml(prevVal, curVal, item)}</td>
       ${iCellHtml}
     `;
     return tr;
   }
 
   let FILTER_ANOMALIES_ONLY = false;
-  let FILTER_ELEC_EMPTY_ONLY = false;
+  let ELEC_SUMMARY_FILTER = ''; // '' | 'equal' | 'lower' | 'empty' | 'belowAvg'
 
-  function isElecEmpty(item) {
+  function matchElecSummaryFilter(item, kind) {
+    if (!kind) return true;
+    if (kind === 'belowAvg') return isElecBelowAvg3m(item);
     const prevVal = getElecPrevVal(item);
     const curVal = getElecCurrVal(item);
     const diff = evaluateMeterDiff(prevVal, curVal, Boolean(item.is_formula && !item.is_multi_meter));
-    return diff.kind === 'empty';
+    return diff.kind === kind;
   }
 
   function isElecAnomaly(item) {
     const prevVal = getElecPrevVal(item);
     const curVal = getElecCurrVal(item);
     const diff = evaluateMeterDiff(prevVal, curVal, Boolean(item.is_formula && !item.is_multi_meter));
-    return diff.kind === 'lower' || diff.kind === 'equal' || diff.kind === 'empty';
+    return diff.kind === 'lower' || diff.kind === 'equal' || diff.kind === 'empty' || isElecBelowAvg3m(item);
   }
 
-  function toggleElecEmptyFilter() {
-    FILTER_ELEC_EMPTY_ONLY = !FILTER_ELEC_EMPTY_ONLY;
-    if (FILTER_ELEC_EMPTY_ONLY && FILTER_ANOMALIES_ONLY) {
+  function toggleElecSummaryFilter(kind) {
+    ELEC_SUMMARY_FILTER = (ELEC_SUMMARY_FILTER === kind) ? '' : kind;
+    if (ELEC_SUMMARY_FILTER && FILTER_ANOMALIES_ONLY) {
       FILTER_ANOMALIES_ONLY = false;
       [document.getElementById('btnFilterAnomalies'), document.getElementById('btnModalFilterAnomalies')].forEach(b => {
         if (!b) return;
@@ -3689,7 +3721,7 @@ tr.baek-gray.baek-hidden {
 
   function toggleAnomalyFilter() {
     FILTER_ANOMALIES_ONLY = !FILTER_ANOMALIES_ONLY;
-    if (FILTER_ANOMALIES_ONLY) FILTER_ELEC_EMPTY_ONLY = false;
+    if (FILTER_ANOMALIES_ONLY) ELEC_SUMMARY_FILTER = '';
     [document.getElementById('btnFilterAnomalies'), document.getElementById('btnModalFilterAnomalies')].forEach(b => {
       if (!b) return;
       b.style.background = FILTER_ANOMALIES_ONLY ? 'var(--navy)' : 'var(--white)';
@@ -3706,6 +3738,134 @@ tr.baek-gray.baek-hidden {
     }
   }
 
+  let REMOTE_METERS_CACHE = [];
+  let REMAP_TARGET_ROW = null;
+
+  async function openRemoteRemapModal(row) {
+    const item = getElecItem(row);
+    if (!item) return;
+    REMAP_TARGET_ROW = row;
+    let modal = document.getElementById('remapRemoteModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'remapRemoteModal';
+      modal.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(30,58,95,0.45); z-index:9999; align-items:center; justify-content:center;';
+      modal.onclick = (e) => { if (e.target === modal) closeRemoteRemapModal(); };
+      modal.innerHTML = `
+        <div style="width:720px; max-width:94vw; max-height:84vh; background:var(--white); border:1px solid var(--navy); border-radius:var(--radius); display:flex; flex-direction:column;">
+          <div style="padding:10px 16px; background:var(--navy); color:var(--white); display:flex; align-items:center; justify-content:space-between; font-weight:600; font-size:14px;">
+            <span id="remapRemoteTitle">원격검침 계량기 재연결</span>
+            <button type="button" class="btn-nav" onclick="closeRemoteRemapModal()" style="height:26px; background:var(--white); color:var(--navy); border-color:var(--white);">닫기</button>
+          </div>
+          <div style="padding:14px 16px; overflow-y:auto;">
+            <div style="font-size:12px; color:var(--text-sub); margin-bottom:10px;">업로드된 <b>그룹별 기간별 .xls</b>에서 연결할 판넬을 검색해 선택하면 즉시 지침과 NO가 반영되며, 다음 달에도 같은 연결이 유지됩니다.</div>
+            <div style="display:flex; gap:8px; margin-bottom:10px;">
+              <input type="text" id="remapRemoteSearch" placeholder="NO, 동, 판넬명 검색 (예: 알렉산드르, 945, 닐리)" oninput="renderRemoteRemapList()" style="flex:1; height:36px; padding:0 10px; border:1px solid var(--line); border-radius:var(--radius); font-size:13px;">
+            </div>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th style="width:60px;">NO</th>
+                  <th style="width:160px;">동</th>
+                  <th>원격 판넬명 (E열)</th>
+                  <th style="width:95px; text-align:right;">종료지침(G)</th>
+                  <th style="width:70px;">선택</th>
+                </tr>
+              </thead>
+              <tbody id="remapRemoteListBody"></tbody>
+            </table>
+          </div>
+        </div>`;
+      document.body.appendChild(modal);
+    }
+    document.getElementById('remapRemoteTitle').textContent = `원격검침 재연결 — ${item.name}`;
+    document.getElementById('remapRemoteSearch').value = '';
+    modal.style.display = 'flex';
+    const tbody = document.getElementById('remapRemoteListBody');
+    tbody.innerHTML = '<tr><td colspan="5" style="padding:16px; color:var(--text-sub);">원격검침(.xls) 목록을 불러오는 중...</td></tr>';
+
+    try {
+      const res = await fetch(`${API_BASE}/api/remote_meters`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          remote_meter_path: UPLOADED_FILES.remote_meter || '',
+          period: getCurrentPeriodStr()
+        })
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') throw new Error(data.message || '조회 실패');
+      REMOTE_METERS_CACHE = data.items || [];
+      renderRemoteRemapList();
+    } catch (e) {
+      tbody.innerHTML = `<tr><td colspan="5" style="padding:16px; color:var(--error);">불러오기 오류: ${e.message}</td></tr>`;
+    }
+  }
+
+  function closeRemoteRemapModal() {
+    const modal = document.getElementById('remapRemoteModal');
+    if (modal) modal.style.display = 'none';
+    REMAP_TARGET_ROW = null;
+  }
+
+  function renderRemoteRemapList() {
+    const tbody = document.getElementById('remapRemoteListBody');
+    if (!tbody) return;
+    const q = (document.getElementById('remapRemoteSearch')?.value || '').trim().toLowerCase();
+    const filtered = REMOTE_METERS_CACHE.filter(r =>
+      !q || String(r.no).includes(q) || (r.panel || '').toLowerCase().includes(q) || (r.dong || '').toLowerCase().includes(q)
+    ).slice(0, 120);
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="padding:16px; color:var(--text-sub);">검색 결과가 없습니다.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = filtered.map((r, idx) => {
+      const safePanel = String(r.panel || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const valDisp = (r.end_val !== null && r.end_val !== undefined) ? Number(r.end_val).toLocaleString() : '-';
+      return `
+        <tr>
+          <td>${r.no}</td>
+          <td style="font-size:11px; color:var(--text-sub);">${r.dong || '-'}</td>
+          <td style="text-align:left; font-weight:600;">${safePanel}</td>
+          <td style="text-align:right; font-weight:600;">${valDisp}</td>
+          <td><button type="button" onclick="applyRemoteRemap(${r.no}, ${idx})" style="height:26px; padding:0 10px; border:1px solid var(--navy); border-radius:var(--radius); background:var(--navy); color:var(--white); font-size:11px; font-weight:600; cursor:pointer;">연결</button></td>
+        </tr>`;
+    }).join('');
+    tbody._filtered = filtered;
+  }
+
+  async function applyRemoteRemap(no, filteredIdx) {
+    const tbody = document.getElementById('remapRemoteListBody');
+    const chosen = (tbody && tbody._filtered) ? tbody._filtered[filteredIdx] : null;
+    const item = getElecItem(REMAP_TARGET_ROW);
+    if (!chosen || !item) return;
+    const storeKey = item.raw_b || item.name;
+    try {
+      const res = await fetch(`${API_BASE}/api/save_remote_mapping`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ store_key: storeKey, panel_name: chosen.panel })
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') throw new Error(data.message || '연결 저장 실패');
+      item.remote_no = chosen.no;
+      item.linked_panel = chosen.panel;
+      if (chosen.end_val !== null && chosen.end_val !== undefined) {
+        item.curr_c = chosen.end_val;
+        ELEC_EDITS[item.row] = String(chosen.end_val);
+      }
+      closeRemoteRemapModal();
+      renderElecTable();
+      if (document.getElementById('fsModal')?.classList.contains('active')) {
+        renderModalElec();
+      }
+      saveDraftToLocalStorage(false);
+      showTopToast(`'${item.name}' → 원격 판넬 '${chosen.panel}' (NO ${chosen.no}) 연결 완료`);
+    } catch (e) {
+      alert('원격검침 연결 저장 오류: ' + e.message);
+    }
+  }
+
   function renderElecTable() {
     const tbody = document.getElementById('elecTableBody');
     if (!tbody) return;
@@ -3716,8 +3876,8 @@ tr.baek-gray.baek-hidden {
       updateElecDiffSummary();
       return;
     }
-    const rowsToShow = FILTER_ELEC_EMPTY_ONLY
-      ? list.filter(isElecEmpty)
+    const rowsToShow = ELEC_SUMMARY_FILTER
+      ? list.filter(item => matchElecSummaryFilter(item, ELEC_SUMMARY_FILTER))
       : (FILTER_ANOMALIES_ONLY ? list.filter(isElecAnomaly) : list);
     if (!rowsToShow.length) {
       tbody.innerHTML = '<tr><td colspan="10" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
@@ -4409,15 +4569,15 @@ tr.baek-gray.baek-hidden {
       col1.innerHTML = '<tr><td colspan="10" style="padding:20px; color:var(--text-sub);">임대업체관리비산정자료 파일을 먼저 업로드해 주세요.</td></tr>';
       return;
     }
-    const list = FILTER_ELEC_EMPTY_ONLY
-      ? rawList.filter(isElecEmpty)
+    const list = ELEC_SUMMARY_FILTER
+      ? rawList.filter(item => matchElecSummaryFilter(item, ELEC_SUMMARY_FILTER))
       : (FILTER_ANOMALIES_ONLY ? rawList.filter(isElecAnomaly) : rawList);
     if (!list.length) {
       col1.innerHTML = '<tr><td colspan="10" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
       return;
     }
     let mid = Math.ceil(list.length / 2);
-    while (!FILTER_ANOMALIES_ONLY && !FILTER_ELEC_EMPTY_ONLY && mid < list.length && list[mid].merge_group_size === 0) {
+    while (!FILTER_ANOMALIES_ONLY && !ELEC_SUMMARY_FILTER && mid < list.length && list[mid].merge_group_size === 0) {
       mid++;
     }
 

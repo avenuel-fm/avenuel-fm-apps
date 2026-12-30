@@ -308,6 +308,133 @@ def parse_remote_meter_xls(xls_path):
     return avenuel_data, all_data
 
 
+ENGINE_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def parse_remote_meter_xls_list(xls_path):
+    """원격검침 .xls 전체 행 목록 반환 (재연결 검색 모달용)."""
+    if not _has_file(xls_path):
+        return []
+    with open(xls_path, 'r', encoding='utf-8', errors='ignore') as f:
+        text = f.read()
+    text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', text)
+    fixed_text = re.sub(r'&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)', '&amp;', text)
+    root = ET.fromstring(fixed_text)
+    ns = {'ss': SS_NS}
+    ws = root.find('ss:Worksheet', ns)
+    if ws is None:
+        return []
+    table = ws.find('ss:Table', ns)
+    if table is None:
+        return []
+    items = []
+    for r in table.findall('ss:Row', ns):
+        row_cells = {}
+        col_idx = 1
+        for c in r.findall('ss:Cell', ns):
+            idx_attr = c.attrib.get(f'{{{SS_NS}}}Index')
+            if idx_attr:
+                try:
+                    col_idx = int(idx_attr)
+                except ValueError:
+                    pass
+            d = c.find('ss:Data', ns)
+            row_cells[col_idx] = (d.text or '').strip() if d is not None and d.text is not None else ''
+            col_idx += 1
+        no_str = row_cells.get(1, '').strip()
+        dong = row_cells.get(2, '').strip()
+        panel_name = row_cells.get(5, '').strip()
+        end_val_str = row_cells.get(7, '').strip()
+        if not panel_name or not no_str.isdigit():
+            continue
+        end_val = None
+        if end_val_str and end_val_str != '-':
+            try:
+                end_val = round_half_up_int(float(end_val_str))
+            except ValueError:
+                end_val = None
+        is_avenuel = (dong in AVENUE_DONG_CANDIDATES or '에비뉴엘전용' in dong)
+        items.append({
+            "no": int(no_str),
+            "dong": dong,
+            "panel": panel_name,
+            "end_val": end_val,
+            "is_avenuel": is_avenuel,
+        })
+    items.sort(key=lambda x: (0 if x["is_avenuel"] else 1, x["no"]))
+    return items
+
+
+def load_remote_mapping_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "remote_mapping_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_remote_mapping_override(store_key, panel_name, base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "remote_mapping_overrides.json")
+    data = load_remote_mapping_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    if panel_name:
+        data[norm_key] = str(panel_name).strip()
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def load_elec_usage_history(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_usage_history.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_elec_usage_history(period, usage_map, base_dir=None):
+    if not period or not usage_map:
+        return
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_usage_history.json")
+    data = load_elec_usage_history(bdir)
+    data[period] = usage_map
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def _compute_avg_3m(history, current_period, norm_key, prev_month_usage=None):
+    vals = []
+    if history and norm_key:
+        prior_periods = sorted([p for p in history.keys() if p < current_period], reverse=True)
+        for p in prior_periods:
+            v = (history.get(p) or {}).get(norm_key)
+            if isinstance(v, (int, float)) and v >= 0:
+                vals.append(float(v))
+                if len(vals) >= 3:
+                    break
+    if not vals and isinstance(prev_month_usage, (int, float)) and prev_month_usage > 0:
+        vals.append(float(prev_month_usage))
+    if not vals:
+        return None
+    return round(sum(vals) / len(vals), 1)
+
+
 def _lookup_remote_val(store_b, norm_b, avenuel_data, all_data):
     for data in (avenuel_data, all_data):
         if store_b in data:
@@ -688,6 +815,9 @@ def extract_meters_preview(config):
     if _has_file(config.get('remote_meter_path')):
         avenuel_remote, all_remote, avenuel_no, all_no = parse_remote_meter_xls_full(config['remote_meter_path'])
     manual_dict = _load_manual_meter_dict(config.get('manual_meter_path'), use_month)
+    remote_overrides = load_remote_mapping_overrides()
+    elec_history = load_elec_usage_history()
+    current_period = f"{target_year:04d}-{target_month:02d}"
 
     # 1. 전기검침기록-전기팀 입력@
     elec_list = []
@@ -778,27 +908,37 @@ def extract_meters_preview(config):
                     if curr_c is not None:
                         match_source = 'manual'
             else:
-                if (avenuel_remote or all_remote) and raw_b:
-                    curr_c = _lookup_remote_val(raw_b, norm_b, avenuel_remote, all_remote)
+                override_panel = remote_overrides.get(norm_b, '')
+                if override_panel and (avenuel_remote or all_remote):
+                    ov_norm = _norm_label(override_panel)
+                    curr_c = _lookup_remote_val(override_panel, ov_norm, avenuel_remote, all_remote)
                     if curr_c is not None:
-                        match_source = 'remote'
-                elif (avenuel_remote or all_remote) and not raw_b and r in b_merged:
-                    for ck in _get_merged_child_remote_candidates(b_merged[r]):
-                        curr_c = _lookup_remote_val(ck, _norm_label(ck), avenuel_remote, all_remote)
-                        if curr_c is not None:
-                            match_source = 'remote'
-                            matched_child_label = ck
-                            break
-                if (avenuel_no or all_no) and raw_b:
-                    n_val = _lookup_remote_val(raw_b, norm_b, avenuel_no, all_no)
+                        match_source = 'remote_override'
+                    n_val = _lookup_remote_val(override_panel, ov_norm, avenuel_no, all_no)
                     if isinstance(n_val, int):
                         remote_no = n_val
-                elif (avenuel_no or all_no) and not raw_b and r in b_merged:
-                    for ck in ([matched_child_label] if matched_child_label else _get_merged_child_remote_candidates(b_merged[r])):
-                        n_val = _lookup_remote_val(ck, _norm_label(ck), avenuel_no, all_no)
+                else:
+                    if (avenuel_remote or all_remote) and raw_b:
+                        curr_c = _lookup_remote_val(raw_b, norm_b, avenuel_remote, all_remote)
+                        if curr_c is not None:
+                            match_source = 'remote'
+                    elif (avenuel_remote or all_remote) and not raw_b and r in b_merged:
+                        for ck in _get_merged_child_remote_candidates(b_merged[r]):
+                            curr_c = _lookup_remote_val(ck, _norm_label(ck), avenuel_remote, all_remote)
+                            if curr_c is not None:
+                                match_source = 'remote'
+                                matched_child_label = ck
+                                break
+                    if (avenuel_no or all_no) and raw_b:
+                        n_val = _lookup_remote_val(raw_b, norm_b, avenuel_no, all_no)
                         if isinstance(n_val, int):
                             remote_no = n_val
-                            break
+                    elif (avenuel_no or all_no) and not raw_b and r in b_merged:
+                        for ck in ([matched_child_label] if matched_child_label else _get_merged_child_remote_candidates(b_merged[r])):
+                            n_val = _lookup_remote_val(ck, _norm_label(ck), avenuel_no, all_no)
+                            if isinstance(n_val, int):
+                                remote_no = n_val
+                                break
 
             # 병합 셀로 인해 B열이 비어있던 서브계량기 행은 상위 매장명(또는 매칭된 -비상명) 표시
             if raw_b:
@@ -819,6 +959,9 @@ def extract_meters_preview(config):
                 curr_c = round_half_up_int(curr_c)
 
             rename_to = ELEC_SAVE_RENAME_MAP.get(norm_b, '')
+            prev_usage_f = ws_v.cell(r, 6).value
+            avg_3m = _compute_avg_3m(elec_history, current_period, norm_b or _norm_label(display_name), prev_usage_f)
+            linked_panel = remote_overrides.get(norm_b, '')
 
             elec_list.append({
                 "row": r,
@@ -831,6 +974,8 @@ def extract_meters_preview(config):
                 "prev_d": prev_d_disp,
                 "curr_c": curr_c if isinstance(curr_c, (int, float)) else "",
                 "ratio": ratio if ratio is not None else "",
+                "avg_3m": avg_3m,
+                "linked_panel": linked_panel,
                 "is_manual": is_manual,
                 "is_formula": is_formula,
                 "is_multi_meter": is_multi_meter,
@@ -1195,6 +1340,8 @@ def process_automation(config):
         warnings.append("원격검침(.xls) 파일이 없어 원격 검침값 자동 입력을 건너뛰었습니다.")
 
     manual_dict = _load_manual_meter_dict(config.get('manual_meter_path'), use_month)
+    remote_overrides = load_remote_mapping_overrides()
+    usage_history_curr = {}
     if not _has_file(config.get('manual_meter_path')):
         warnings.append("월말 전력량계 수검침 파일이 없어 수검침 매장 자동 매칭을 건너뛰었습니다.")
 
@@ -1310,7 +1457,10 @@ def process_automation(config):
                 if store_b:
                     new_c_val = _lookup_manual_val([store_b], manual_dict)
             else:
-                if (avenuel_remote or all_remote) and store_b:
+                ov_panel = remote_overrides.get(norm_b, '')
+                if ov_panel and (avenuel_remote or all_remote):
+                    new_c_val = _lookup_remote_val(ov_panel, _norm_label(ov_panel), avenuel_remote, all_remote)
+                elif (avenuel_remote or all_remote) and store_b:
                     new_c_val = _lookup_remote_val(store_b, norm_b, avenuel_remote, all_remote)
                 elif (avenuel_remote or all_remote) and not store_b and r in b_merged_rec:
                     for ck in _get_merged_child_remote_candidates(b_merged_rec[r]):
@@ -1321,11 +1471,25 @@ def process_automation(config):
             if new_c_val is not None:
                 _safe_set_cell(ws_elec_rec, r, 3, round_half_up_int(new_c_val))
 
+        # 당월 사용량 히스토리 수집 (3개월 평균 계산용)
+        try:
+            c_final = ws_elec_rec.cell(r, 3).value
+            d_final = ws_elec_rec.cell(r, 4).value
+            e_ratio = ws_elec_rec.cell(r, 5).value
+            if isinstance(c_final, (int, float)) and isinstance(d_final, (int, float)):
+                mult = float(e_ratio) if isinstance(e_ratio, (int, float)) and float(e_ratio) > 0 else 1.0
+                u_calc = (float(c_final) - float(d_final)) * mult
+                if u_calc >= 0 and norm_b:
+                    usage_history_curr[norm_b] = round(u_calc, 1)
+        except Exception:
+            pass
+
         # 저장 시 매장명 일괄 변경 (브리오슈도레주방, 포멜라토, 던힐, 벨그라비아, 11-55, 스페이스눌, 쌩메죵 등)
         if norm_b in ELEC_SAVE_RENAME_MAP:
             _safe_set_cell(ws_elec_rec, r, 2, ELEC_SAVE_RENAME_MAP[norm_b])
 
     # MCP-A6-쇼케이스 ~ PECK순환펌프: 엑셀 B열 병합 및 '더 페어링'으로 변경 저장
+    save_elec_usage_history(f"{target_year:04d}-{target_month:02d}", usage_history_curr)
     if tp_start_r is not None and tp_end_r is not None and tp_end_r > tp_start_r:
         ws_elec_rec.merge_cells(start_row=tp_start_r, start_column=2, end_row=tp_end_r, end_column=2)
         _safe_set_cell(ws_elec_rec, tp_start_r, 2, '더 페어링')
