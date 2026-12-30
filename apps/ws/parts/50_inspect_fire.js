@@ -203,18 +203,18 @@ function renderFire() {
     '<div class="card" style="padding:var(--sp-3) var(--sp-4);display:flex;flex-direction:column;gap:var(--sp-2)"><div style="display:flex;justify-content:space-between;font-size:var(--size-m)"><span style="color:var(--muted)">이번 달 점검</span><span><b style="color:var(--green)">' + done + '</b> / ' + c.total + '대</span></div>' +
     '<div class="bar" style="height:8px"><span style="width:' + pct + '%;background:var(--green)"></span></div></div>' +
     periodBanner(st, c) + eqNotice() +
-    '<button class="row" onclick="openQr()"><span class="ico" style="background:var(--blue-bg);color:var(--blue);width:48px;height:48px">' + ICON.qr + '</span><span class="fname"><b style="font-size:var(--size-l)">① 소화기/소화전/공기호흡기 QR 관리</b><small>소화기 · 소화전 · 공기호흡기 등록 · 삭제 · QR' + (CAN_PRINT ? ' · 출력' : ' (출력은 PC에서)') + '</small></span>' + ICON.chev + '</button>' +
-    '<button class="row" onclick="openStatus()"><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">' + ICON.stat + '</span><span class="fname"><b style="font-size:var(--size-l)">② 매장별 소화기 점검 현황</b><small>월별 · 층별(B3~10F) · 매장별</small></span>' + ICON.chev + '</button>' +
-    '<button class="row" onclick="openHyd()"><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">' + ICON.hyd + '</span><span class="fname"><b style="font-size:var(--size-l)">③ 층별 소화전/소화기/공기호흡기 점검 현황</b><small>월별 · 층별(B3~10F) · 소화전 · 공기호흡기 · 조회만</small></span>' + ICON.chev + '</button>' +
+    '<button class="row" onclick="openQr()"><span class="ico" style="background:var(--blue-bg);color:var(--blue);width:48px;height:48px">' + ICON.qr + '</span><span class="fname"><b style="font-size:var(--size-m)">소화기/소화전/공기호흡기 QR 관리</b></span>' + ICON.chev + '</button>' +
+    '<button class="row" onclick="openStatus()"><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">' + ICON.stat + '</span><span class="fname"><b style="font-size:var(--size-m)">매장별 소화기 점검 현황</b></span>' + ICON.chev + '</button>' +
+    '<button class="row" onclick="openHyd()"><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">' + ICON.hyd + '</span><span class="fname"><b style="font-size:var(--size-m)">공용부 소화기/소화전/공기호흡기 점검 현황</b></span>' + ICON.chev + '</button>' +
     '</div>';
 }
-/* ── ③ 층별 소화전/소화기/공기호흡기 점검 현황 (결정 224 · 230, supabase/23_fire_equip.sql) ──
+/* ── ③ 공용부 소화기/소화전/공기호흡기 점검 현황 (결정 224 · 230, supabase/23_fire_equip.sql) ──
    앱에서는 조회만. 점검 입력은 붙어 있는 QR을 휴대폰으로 찍어 여는 eq.html 에서만 함 */
 const EQ_KIND = { hyd: '소화전', com: '공용부 소화기', air: '공기호흡기' };
 async function openHyd(ym) { go('hyd'); await loadHyd(ym || ''); }
 async function loadHyd(ym) { S.hq = null; render(); S.hq = await call('eqStatus', ym); S.hym = S.hq.ym; render(); }
 function renderHyd() {
-  const st = S.hq, T = topbar('소화기/소화전/공기호흡기 점검 ›', '층별 소화전/소화기/공기호흡기 점검 현황');
+  const st = S.hq, T = topbar('소화기/소화전/공기호흡기 점검 ›', '공용부 소화기/소화전/공기호흡기 점검 현황');
   if (!st) return T + '<div class="wrap"><div class="banner b-gray">불러오는 중…</div></div>';
   const c = st.counts, idx = st.months.indexOf(st.ym);
   const prev = idx > 0 ? st.months[idx - 1] : '';
@@ -241,7 +241,15 @@ function renderHyd() {
     '<small style="text-align:center;color:var(--muted)">이 화면은 조회만 됩니다. 점검 입력은 소화전·공용부 소화기·공기호흡기에 붙어 있는 QR을 휴대폰으로 찍어서 합니다.</small>' +
     '<button class="btn" onclick="loadHyd(\'' + st.ym + '\')">새로고침</button></div>';
 }
-function openHydFloor(fl) { S.hdel = false; S.hsel = {}; S.hfloor = fl; go('hydfl'); }
+function openHydFloor(fl) { S.hdel = false; S.hsel = {}; S.hflt = 'all'; S.hfloor = fl; go('hydfl'); }
+function flMatch(i, f) { return f === 'miss' ? (i.state === 'miss' || i.state === 'wait') : f === 'bad' ? i.state === 'bad' : true; }
+function flFilterBar(cur, items, key) {
+  const all = items.length, miss = items.filter(i => i.state === 'miss' || i.state === 'wait').length, bad = items.filter(i => i.state === 'bad').length;
+  return '<div class="seg" role="group" aria-label="상태 필터">' +
+    [['all', '전체 (' + all + ')'], ['miss', '미입력 (' + miss + ')'], ['bad', '이상 있음 (' + bad + ')']].map(([k, lb]) =>
+      '<button class="' + (cur === k ? 'on' : '') + '" aria-pressed="' + (cur === k) + '" onclick="S.' + key + '=\'' + k + '\';render()">' + lb + '</button>'
+    ).join('') + '</div>';
+}
 /* ── ②·③ 층 화면 [점검 삭제] (결정 384 → 386): 점검완료·이상 있음 점검표만 골라 지움, 등록된 장비는 안 지움.
    소장·부소장·파트장만 (서버 ws_fe_check_delete·ws_eq_check_delete 에서도 막음) ── */
 const eqDelCan = () => !!S.user && ['소장', '부소장', '파트장'].indexOf(S.user.role) !== -1;
@@ -277,26 +285,28 @@ async function hdelGo() {
 }
 function renderHydFloor() {
   const st = S.hq, it = st.items.filter(i => i.floor === S.hfloor), m = Number(st.ym.slice(5, 7));
-  const chips = FLOORS.map(f => '<button class="fl' + (f === S.hfloor ? ' on' : '') + '" aria-pressed="' + (f === S.hfloor) + '" onclick="S.hfloor=\'' + f + '\';S.hsel={};render()">' + f + '</button>').join('');
+  const flt = S.hflt || 'all', vis = it.filter(i => flMatch(i, flt));
+  const chips = FLOORS.map(f => '<button class="fl' + (f === S.hfloor ? ' on' : '') + '" aria-pressed="' + (f === S.hfloor) + '" onclick="S.hfloor=\'' + f + '\';S.hsel={};S.hflt=\'all\';render()">' + f + '</button>').join('');
   const del = !!S.hdel, sel = S.hsel || {}, n = hdelIds().length;
   const sect = k => {
-    const list = it.filter(i => i.kind === k);
+    const list = vis.filter(i => i.kind === k);
     if (!list.length) return '';
-    const done = list.filter(i => i.state === 'ok' || i.state === 'bad').length;
-    return '<div class="store"><div class="store-h"><b>' + EQ_KIND[k] + '</b><small style="color:var(--muted)">' + done + ' / ' + list.length + '</small></div>' +
+    const allK = it.filter(i => i.kind === k), done = allK.filter(i => i.state === 'ok' || i.state === 'bad').length;
+    return '<div class="store"><div class="store-h"><b>' + EQ_KIND[k] + '</b><small style="color:var(--muted)">' + done + ' / ' + allK.length + '</small></div><div class="fl-grid">' +
       list.map(i => {
         const has = i.state === 'ok' || i.state === 'bad';
         const sub = has ? h(i.by) + ' · ' + h(String(i.at).slice(5, 16)) + ' 입력' + (i.late ? ' · 기한 후' : '') : (i.state === 'miss' ? m + '월 ' + st.window.end + '일까지 입력 없음' : m + '월 ' + st.window.end + '일까지 입력 받는 중');
-        if (del && has) return '<button class="feb" aria-pressed="' + !!sel[i.checkId] + '" onclick="hdelPick(\'' + i.checkId + '\')"><span style="font-size:22px;width:28px">' + (sel[i.checkId] ? '☑' : '☐') + '</span><span class="fname"><b>' + h(i.name) + '</b><small>' + sub + '</small></span><span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
-        return '<button class="feb" ' + (has && !del ? 'onclick="hydDetail(\'' + i.checkId + '\')"' : 'disabled') + '><span class="fname"><b>' + h(i.name) + '</b><small>' + sub + '</small></span>' +
+        if (del && has) return '<button class="feb" aria-pressed="' + !!sel[i.checkId] + '" onclick="hdelPick(\'' + i.checkId + '\')"><span style="font-size:22px;width:28px">' + (sel[i.checkId] ? '☑' : '☐') + '</span><span class="fname"><b>' + h(i.name) + '</b><small>' + sub + '</small></span><span class="fl-dots" aria-hidden="true"></span><span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
+        return '<button class="feb" ' + (has && !del ? 'onclick="hydDetail(\'' + i.checkId + '\')"' : 'disabled') + '><span class="fname"><b>' + h(i.name) + '</b><small>' + sub + '</small></span><span class="fl-dots" aria-hidden="true"></span>' +
           (i.late ? '<span class="chip c-wait">기한 후</span>' : '') + '<span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
-      }).join('') + '</div>';
+      }).join('') + '</div></div>';
   };
-  return topbar('층별 점검 현황 › ' + ymLabel(st.ym) + ' ›', S.hfloor + ' · 소화전 ' + it.filter(i => i.kind === 'hyd').length + ' · 소화기 ' + it.filter(i => i.kind === 'com').length + ' · 공기호흡기 ' + it.filter(i => i.kind === 'air').length) + '<div class="wrap list">' +
+  return topbar('공용부 점검 현황 › ' + ymLabel(st.ym) + ' ›', S.hfloor + ' · 소화전 ' + it.filter(i => i.kind === 'hyd').length + ' · 소화기 ' + it.filter(i => i.kind === 'com').length + ' · 공기호흡기 ' + it.filter(i => i.kind === 'air').length) + '<div class="wrap list">' +
     '<div style="display:flex;gap:var(--sp-1);overflow-x:auto;padding-bottom:var(--sp-1)">' + chips + '</div>' +
+    (it.length ? flFilterBar(flt, it, 'hflt') : '') +
     (del ? ckDelBanner + '<div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="hdelOff()">취소</button><button class="btn big delpri" style="flex:2" ' + (n ? '' : 'disabled ') + 'onclick="hdelAsk()">선택 ' + n + '개 삭제</button></div>'
       : eqDelCan() && it.some(i => i.checkId) ? '<button class="btn del" style="min-height:52px" onclick="hdelOn()">점검 삭제</button>' : '') +
-    (it.length ? sect('hyd') + sect('com') + sect('air') : '<div class="banner b-gray">' + S.hfloor + '에 등록된 소화전·소화기·공기호흡기가 없습니다.</div>') +
+    (it.length ? (vis.length ? sect('hyd') + sect('com') + sect('air') : '<div class="banner b-gray">고른 상태에 해당하는 장비가 없습니다.</div>') : '<div class="banner b-gray">' + S.hfloor + '에 등록된 소화전·소화기·공기호흡기가 없습니다.</div>') +
     '<small style="text-align:center;color:var(--muted)">점검완료 · 이상 있음을 누르면 입력한 사진과 내용을 봅니다 (입력은 QR로)' + (eqDelCan() ? '' : '<br>점검 삭제는 소장 · 부소장 · 파트장만 할 수 있습니다') + '</small></div>';
 }
 async function hydDetail(id) {
@@ -391,7 +401,7 @@ function renderQr() {
   const head = (key, label, cnt, items, big) => {
     const ids = items.map(i => i.id), n = ids.filter(id => S.sel[id]).length, open = qrIsOpen(key), unp = items.filter(i => i.printed === false).length;
     return '<div class="ac-h' + (open ? ' open' : '') + '"><input type="checkbox" data-k="' + h(key) + '" ' + (ids.length && n === ids.length ? 'checked' : '') + (n && n < ids.length ? ' data-part="1"' : '') + ' onchange="qrSelKey(this.dataset.k,this.checked)" aria-label="' + h(label) + ' 전체 고르기">' +
-      '<button class="ac-t' + (big ? ' big' : '') + '" data-k="' + h(key) + '" aria-expanded="' + open + '" onclick="qrTog(this.dataset.k)">' + chev + '<span class="ac-n">' + h(label) + '</span><span class="cnt">' + cnt + (unp ? ' · <span class="unp">미인쇄 ' + unp + '</span>' : '') + '</span></button></div>';
+      '<button class="ac-t' + (big ? ' big' : '') + '" data-k="' + h(key) + '" aria-expanded="' + open + '" onclick="qrTog(this.dataset.k)">' + chev + '<span class="ac-n">' + h(label) + '</span>' + (big ? '' : '<span class="ac-dots" aria-hidden="true"></span>') + '<span class="cnt">' + cnt + (unp ? ' · <span class="unp">미인쇄 ' + unp + '</span>' : '') + '</span></button></div>';
   };
   if (r) {
     const q = S.q.trim().toLowerCase().replace(/\s+/g, '');
@@ -407,9 +417,9 @@ function renderQr() {
         return '<div class="ac">' + head(fk, g.fl, '위치 ' + g.locs.length + '곳 · ' + kn + ' ' + g.items.length + unit, g.items, true) +
           (fo && kind === 'fe' ? qrStoreBtns(g.fl) : '') +   // 매장추가·매장삭제 (결정 418)
           (fo && kind === 'com' ? '<div style="display:flex;gap:var(--sp-2);padding:0 var(--sp-3) var(--sp-3)"><button class="btn sm pri" style="flex:1" data-f="' + h(g.fl) + '" onclick="storeAddDlg(this.dataset.f)">+ 위치추가</button></div>' : '') +   // 공용부 소화기 (결정 458)
-          (fo ? '<div class="ac-b">' + g.locs.map(l => {
+          (fo ? '<div class="ac-b qr-grid">' + g.locs.map(l => {
             const lk = [kind, g.fl, l.place].join(KSEP), lo = qrIsOpen(lk);
-            return '<div class="ac">' + head(lk, l.place, kn + ' ' + l.items.length + unit, l.items, false) +
+            return '<div class="ac' + (lo ? ' open' : '') + '">' + head(lk, l.place, kn + ' ' + l.items.length + unit, l.items, false) +
               (kind === 'fe' && g.fl === 'POPUP' ? '<small style="display:block;padding:0 var(--sp-3) var(--sp-2) 44px;color:var(--blue);font-weight:600">' + h(periodText(l.items[0])) + '</small>' : '') +
               (lo ? '<div class="ac-b"><div class="ac-act"><button class="btn sm" data-k="' + h(lk) + '" onclick="qrMore(this.dataset.k)">+ 1' + unit + ' 추가</button><button class="btn sm warn" data-k="' + h(lk) + '" onclick="qrDelHere(this.dataset.k)" ' + (qrIdsOf(lk).some(id => S.sel[id]) ? '' : 'disabled') + '>- 삭제' + (qrIdsOf(lk).filter(id => S.sel[id]).length ? ' (' + qrIdsOf(lk).filter(id => S.sel[id]).length + ')' : '') + '</button><button class="btn sm" data-k="' + h(lk) + '" onclick="qrRenameDlg(this.dataset.k)">이름 고치기</button>' + (kind === 'fe' && g.fl === 'POPUP' ? '<button class="btn sm" data-k="' + h(l.place) + '" onclick="periodDlg(this.dataset.k)">' + (l.items[0].to ? '기간 변경' : '기간 입력') + '</button>' : '') + '</div>' + l.items.map(row).join('') + '</div>' : '') + '</div>';
           }).join('') + '</div>' : '') + '</div>';
@@ -1140,29 +1150,30 @@ async function fdelGo() {
   await ckDelRun('feCheckDelete', fdelIds()); S.fdel = false; S.fsel = {};
   if (S.st) await stRefresh(); else render();
 }
-function openFloor(fl) { S.fdel = false; S.fsel = {}; S.floor = fl; go('floor'); }
+function openFloor(fl) { S.fdel = false; S.fsel = {}; S.fflt = 'all'; S.floor = fl; go('floor'); }
 function renderFloor() {
   const st = S.st;
   const it = st.items.filter(i => i.floor === S.floor);
-  const stores = [...new Set(it.map(i => i.store))];
-  const chips = FLOORS.map(f => '<button class="fl' + (f === S.floor ? ' on' : '') + '" aria-pressed="' + (f === S.floor) + '" onclick="S.floor=\'' + f + '\';S.fsel={};render()">' + f + '</button>').join('');
+  const flt = S.fflt || 'all', vis = it.filter(i => flMatch(i, flt));
+  const stores = [...new Set(vis.map(i => i.store))];
+  const chips = FLOORS.map(f => '<button class="fl' + (f === S.floor ? ' on' : '') + '" aria-pressed="' + (f === S.floor) + '" onclick="S.floor=\'' + f + '\';S.fsel={};S.fflt=\'all\';render()">' + f + '</button>').join('');
   const m = Number(st.ym.slice(5, 7)), del = !!S.fdel, sel = S.fsel || {};
   S.fdelStores = stores;
-  const body = stores.length ? stores.map((s, si) => {
-    const list = it.filter(i => i.store === s);
-    const done = list.filter(i => i.state === 'ok' || i.state === 'bad').length;
+  const body = it.length ? (stores.length ? '<div class="fl-grid">' + stores.map((s, si) => {
+    const list = vis.filter(i => i.store === s);
+    const allS = it.filter(i => i.store === s), done = allS.filter(i => i.state === 'ok' || i.state === 'bad').length;
     const can = list.filter(x => x.checkId);
-    return '<div class="store"><div class="store-h"><b>' + h(s) + '</b>' + (del && can.length ? '<button class="btn sm" onclick="fdelStore(' + si + ')">' + (can.every(x => sel[x.checkId]) ? '전체 해제' : '전체 선택') + '</button>' : '<small style="color:var(--muted)">' + done + ' / ' + list.length + '</small>') + '</div>' +
+    return '<div class="store"><div class="store-h"><b>' + h(s) + '</b>' + (del && can.length ? '<button class="btn sm" onclick="fdelStore(' + si + ')">' + (can.every(x => sel[x.checkId]) ? '전체 해제' : '전체 선택') + '</button>' : '<small style="color:var(--muted)">' + done + ' / ' + allS.length + '</small>') + '</div>' +
       list.map(i => {
         const has = i.state === 'ok' || i.state === 'bad';
         const sub = has ? i.at + ' 입력' + (i.late ? ' · 기한 후' : '') : (i.state === 'miss' ? m + '월 ' + st.window.end + '일까지 입력 없음' : m + '월 ' + st.window.end + '일까지 입력 받는 중');
-        if (del && has) return '<button class="feb" aria-pressed="' + !!sel[i.checkId] + '" onclick="fdelPick(\'' + i.checkId + '\')"><span style="font-size:22px;width:28px">' + (sel[i.checkId] ? '☑' : '☐') + '</span><span class="fname"><b>' + h(i.name) + '</b><small>' + h(sub) + '</small></span><span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
-        return '<button class="feb" ' + (has && !del ? 'onclick="detail(\'' + i.checkId + '\')"' : 'disabled') + '><span class="fname"><b>' + h(i.name) + '</b><small>' + h(sub) + '</small></span>' +
+        if (del && has) return '<button class="feb" aria-pressed="' + !!sel[i.checkId] + '" onclick="fdelPick(\'' + i.checkId + '\')"><span style="font-size:22px;width:28px">' + (sel[i.checkId] ? '☑' : '☐') + '</span><span class="fname"><b>' + h(i.name) + '</b><small>' + h(sub) + '</small></span><span class="fl-dots" aria-hidden="true"></span><span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
+        return '<button class="feb" ' + (has && !del ? 'onclick="detail(\'' + i.checkId + '\')"' : 'disabled') + '><span class="fname"><b>' + h(i.name) + '</b><small>' + h(sub) + '</small></span><span class="fl-dots" aria-hidden="true"></span>' +
           (i.late ? '<span class="chip c-wait">기한 후</span>' : '') + '<span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
       }).join('') + '</div>';
-  }).join('') : '<div class="banner b-gray">' + S.floor + '에 등록된 소화기가 없습니다.</div>';
+  }).join('') + '</div>' : '<div class="banner b-gray">고른 상태에 해당하는 소화기가 없습니다.</div>') : '<div class="banner b-gray">' + S.floor + '에 등록된 소화기가 없습니다.</div>';
   return topbar('월별 점검 현황 › ' + ymLabel(st.ym) + ' ›', S.floor + ' · 소화기 ' + it.length + '대') + '<div class="wrap list">' +
-    '<div style="display:flex;gap:var(--sp-1);overflow-x:auto;padding-bottom:var(--sp-1)">' + chips + '</div>' + (del ? ckDelBanner + '<div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="fdelOff()">취소</button><button class="btn big delpri" style="flex:2" ' + (fdelIds().length ? '' : 'disabled ') + 'onclick="fdelAsk()">선택 ' + fdelIds().length + '개 삭제</button></div>' : (eqDelCan() && it.some(i => i.checkId) ? '<button class="btn del" style="min-height:52px" onclick="fdelOn()">점검 삭제</button>' : '')) + body +
+    '<div style="display:flex;gap:var(--sp-1);overflow-x:auto;padding-bottom:var(--sp-1)">' + chips + '</div>' + (it.length ? flFilterBar(flt, it, 'fflt') : '') + (del ? ckDelBanner + '<div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="fdelOff()">취소</button><button class="btn big delpri" style="flex:2" ' + (fdelIds().length ? '' : 'disabled ') + 'onclick="fdelAsk()">선택 ' + fdelIds().length + '개 삭제</button></div>' : (eqDelCan() && it.some(i => i.checkId) ? '<button class="btn del" style="min-height:52px" onclick="fdelOn()">점검 삭제</button>' : '')) + body +
     '<small style="text-align:center;color:var(--muted)">점검완료 · 이상 있음을 누르면 매장에서 입력한 내용을 봅니다' + (eqDelCan() ? '' : '<br>점검 삭제는 소장 · 부소장 · 파트장만 할 수 있습니다') + '</small></div>';
 }
 /* 점검 내용 팝업 (②·③ 공통, 결정 290): 제목 줄 · 내용(스크롤) · 아래 [점검 기록 삭제] [닫기]. 삭제 버튼은 소장·부소장·파트장만 (결정 386), 서버도 거절 */

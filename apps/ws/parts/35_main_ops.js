@@ -6,6 +6,7 @@ let opsHoHist = false;
 let opsHoHistFilter = '전체';
 let opsHoHistQ = '';
 let opsHoMonths = {};
+let opsHoWeeks = {};
 let opsCalSel = '';
 let opsAnoHist = false;
 
@@ -36,6 +37,7 @@ function opsHoHistToggle() { opsHoHist = !opsHoHist; render(); }
 function opsHoHistSetFilter(f) { opsHoHistFilter = f; render(); }
 function opsHoHistSearch(v) { opsHoHistQ = v; render(); }
 function opsHoMonToggle(ym) { opsHoMonths[ym] = opsHoMonths[ym] === false ? true : false; render(); }
+function opsHoWeekToggle(wk) { opsHoWeeks[wk] = opsHoWeeks[wk] === false ? true : false; render(); }
 function opsCanEditHo() { return !!(S.user && ['소장', '부소장', '파트장'].includes(S.user.role)); }
 function opsParseMemos(raw) {
   const s = String(raw || '').trim();
@@ -193,18 +195,35 @@ function renderOpsPanel() {
         });
         if (blocks.length) {
           const ymKey = day.slice(0, 7);
-          (byMon[ymKey] = byMon[ymKey] || []).push('<div class="ho-hday"><div class="ho-hday-hd">' + h(day) + (day === o.day ? ' (오늘)' : '') + '</div>' + blocks.join('') + '</div>');
+          const dNum = Number(day.slice(8, 10));
+          const wNum = Math.ceil(dNum / 7);
+          const wkKey = ymKey + '-W' + wNum;
+          const mMap = byMon[ymKey] = byMon[ymKey] || {};
+          (mMap[wNum] = mMap[wNum] || []).push('<div class="ho-hday"><div class="ho-hday-hd">' + h(day) + (day === o.day ? ' (오늘)' : '') + '</div>' + blocks.join('') + '</div>');
         }
       });
       const monKeys = Object.keys(byMon).sort((a, b) => a < b ? 1 : -1);
       const cards = monKeys.map((ymKey, idx) => {
-        const list = byMon[ymKey];
+        const mMap = byMon[ymKey];
+        const wNums = Object.keys(mMap).map(Number).sort((a, b) => b - a);
+        const dayTotal = wNums.reduce((s, w) => s + mMap[w].length, 0);
         const open = q ? true : (idx === 0 ? opsHoMonths[ymKey] !== false : opsHoMonths[ymKey] === true);
         const [my, mm] = ymKey.split('-');
+        const lastD = new Date(Date.UTC(Number(my), Number(mm), 0)).getUTCDate();
+        const weekCards = open ? wNums.map((w, wIdx) => {
+          const list = mMap[w];
+          const wkKey = ymKey + '-W' + w;
+          const wOpen = q ? true : (idx === 0 && wIdx === 0 ? opsHoWeeks[wkKey] !== false : opsHoWeeks[wkKey] === true);
+          const d1 = (w - 1) * 7 + 1, d2 = Math.min(w * 7, lastD);
+          return '<div class="ho-wacc"><button type="button" class="ho-wacc-hd" onclick="opsHoWeekToggle(\'' + wkKey + '\')">' +
+            '<span>' + w + '주차 (' + Number(mm) + '/' + d1 + '~' + Number(mm) + '/' + d2 + ' · ' + list.length + '일)</span>' +
+            '<span>' + (wOpen ? '▾' : '▸') + '</span></button>' +
+            (wOpen ? '<div class="ho-wacc-bd">' + list.join('') + '</div>' : '') + '</div>';
+        }).join('') : '';
         return '<div class="ho-acc"><button type="button" class="ho-acc-hd" onclick="opsHoMonToggle(\'' + ymKey + '\')">' +
-          '<span>' + Number(my) + '년 ' + Number(mm) + '월 (' + list.length + '일)</span>' +
+          '<span>' + Number(my) + '년 ' + Number(mm) + '월 (' + dayTotal + '일)</span>' +
           '<span>' + (open ? '▾' : '▸') + '</span></button>' +
-          (open ? '<div class="ho-acc-bd">' + list.join('') + '</div>' : '') + '</div>';
+          (open ? '<div class="ho-acc-bd">' + weekCards + '</div>' : '') + '</div>';
       }).join('');
       return '<div class="card"><div class="card-hd"><span>교대 인수인계 지난 내역</span><button type="button" class="btn sm" onclick="opsHoHistToggle()">‹ 오늘 인수인계</button></div>' +
         '<div style="padding:var(--sp-2) var(--sp-3);display:flex;gap:6px;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line2)">' +
