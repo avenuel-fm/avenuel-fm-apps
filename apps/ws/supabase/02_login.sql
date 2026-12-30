@@ -54,9 +54,8 @@ returns void language sql security definer set search_path = public as $$
 $$;
 
 -- ---------------------------------------------------------------------------
--- 출근현황으로 로그인 나누기 (결정 92) — Code.gs atValue_ · loginMode_
---   주간 출근 = 'sign'(PIN + 서명) / 야·A반·A검진·연·법·병가·전반 = 'pin'(PIN만) / 휴·비 = 'block'
---   전날 야간 근무자는 다음 날 오전 9시까지 PIN만. 소장·부소장·총무는 막지 않음(쉬는 날은 PIN만).
+-- 출근현황으로 로그인 나누기 (결정 92 · 휴일 접속 허용) — Code.gs atValue_ · loginMode_
+--   주간 출근 = 'sign'(PIN + 서명) / 야·A반·A검진·연·법·병가·전반·휴·비 = 'pin'(PIN만, TBM·서명 없이 앱 사용)
 --   근무표가 없거나 이름이 없으면 'sign'
 -- ---------------------------------------------------------------------------
 create or replace function public.ws_at_value(p_name text, p_days jsonb, p_date date)
@@ -87,27 +86,16 @@ returns text language plpgsql stable security definer set search_path = public a
 declare
   me public.staff;
   d date := public.ws_work_day(p_now);
-  early boolean := extract(hour from (p_now at time zone 'Asia/Seoul')) < 9;
   v_ym text := to_char(d, 'YYYY-MM');
   mine public.roster;
-  prev_row public.roster;
   v text;
 begin
   select * into me from public.staff where staff_id = p_staff_id;
   select * into mine from public.roster where ym = v_ym and name = me.name and not deleted order by seq limit 1;
   if not found then return 'sign'; end if;
   v := public.ws_at_value(mine.name, mine.days, d);
-  if v = any (array['야','A반','A검진','연','법','병가','전반']) then return 'pin'; end if;
-  if not (v = any (array['휴','비'])) then return 'sign'; end if;
-  if early then
-    select * into prev_row from public.roster where ym = to_char(d - 1, 'YYYY-MM') and name = me.name and not deleted order by seq limit 1;
-    if found and public.ws_at_value(prev_row.name, prev_row.days, d - 1) = '야' then return 'pin'; end if;
-  end if;
-  if me.role in ('소장','부소장')
-     or exists (select 1 from public.roster where ym = v_ym and name = me.name and role in ('소장','부소장','총무') and not deleted) then
-    return 'pin';
-  end if;
-  return 'block';
+  if v = any (array['야','A반','A검진','연','법','병가','전반','휴','비']) then return 'pin'; end if;
+  return 'sign';
 exception when others then
   return 'sign';   -- 근무표가 이상해도 예전 방식으로
 end $$;

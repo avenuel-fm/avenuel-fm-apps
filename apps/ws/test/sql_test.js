@@ -120,11 +120,15 @@ alter default privileges in schema public grant all on sequences to anon, authen
   await q("delete from ws_pin_guard");
   ok(/PIN 4자리/.test((await login('12a4', 'z', null, null, 'S001')).error), 'PIN 모양이 틀리면 안내');
 
-  // ── 출근현황으로 나누기 (결정 92) ──
+  // ── 출근현황으로 나누기 (결정 92 · 휴일 접속 허용) ──
   const days = v => JSON.stringify(Array.from({ length: 31 }, (_, i) => i === di ? v : ''));
   await q("insert into roster (ym, seq, section, role, name, days) values ($1, 1, '기계', '기사', '김철수', $2::jsonb)", [ym, days('휴')]);
   r = await login('5678', 'k1');
-  ok(r.blocked === true && /휴일 접속 불가/.test(r.error), '휴무(휴) → 막음');
+  const bh = r.ok ? (await as('authenticated', 'select ws_bootstrap($1) r', [r.token]))[0].r : {};
+  ok(r.ok === true && !r.needSign && !r.blocked && bh.ok === true && bh.needSign === false, '휴무(휴) → TBM·서명 없이 PIN만으로 접속');
+  await q("update roster set days = $1::jsonb where name = '김철수'", [days('비')]);
+  r = await login('5678', 'k1');
+  ok(r.ok === true && !r.needSign && !r.blocked, '비번(비) → TBM·서명 없이 PIN만으로 접속');
   await q("update roster set days = $1::jsonb where name = '김철수'", [days('야')]);
   r = await login('5678', 'k1');
   ok(r.ok === true, '야간(야) → PIN만 (서명 없이)');
@@ -137,7 +141,8 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok((await login('5678', 'k1')).needSign === true, '되돌림 → 엑셀 값(빈칸 = 주간)으로');
   const wd = ['일', '월', '화', '수', '목', '금', '토'][new Date(D + 'T00:00:00Z').getUTCDay()];
   await q("insert into default_holidays (name, weekday) values ('김철수', $1)", ['월,' + wd]);
-  ok((await login('5678', 'k1')).blocked === true, '기본 휴일 요일 → 휴 → 막음');
+  r = await login('5678', 'k1');
+  ok(r.ok === true && !r.needSign && !r.blocked, '기본 휴일 요일 → 휴 → TBM·서명 없이 PIN만으로 접속');
   await q("insert into roster (ym, seq, section, role, name, days) values ($1, 2, '전기', '총무', '이영희', $2::jsonb)", [ym, days('휴')]);
   r = await login('2468', 'k2');
   ok(r.ok === true, '총무(엑셀 직책)는 쉬는 날에도 PIN만');
@@ -1241,6 +1246,17 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok((await as('anon', 'select ws_bootstrap($1) r', [tk]))[0].r.ok === true, '무메일 접속: anon 으로 ws_bootstrap 호출 가능');
   ok(/permission denied/.test(await asErr('anon', 'select * from staff')), '무메일 접속 후에도 anon 의 staff 표 직접 접근 차단 유지');
   ok(/permission denied/.test(await asErr('anon', "select ws_auth('x')")), '무메일 접속 후에도 anon 의 ws_auth 직접 호출 차단 유지');
+
+  await db.exec(SQL('45_holiday_login_allow.sql')); await db.exec(SQL('45_holiday_login_allow.sql'));
+  ok(/permission denied/.test(await asErr('anon', "select ws_login_mode('S002')")), '45_holiday_login_allow 후에도 anon 의 ws_login_mode 직접 호출 차단 유지');
+
+  await db.exec(SQL('46_att_edu_hire.sql')); await db.exec(SQL('46_att_edu_hire.sql'));
+  ok((await one("select ws_at_is_day('입사') v")).v === true, '입사는 주간 근무 인원으로 셈');
+  ok(/permission denied/.test(await asErr('anon', "select ws_at_is_day('입사')")), '46_att_edu_hire 후에도 anon 의 ws_at_is_day 직접 호출 차단 유지');
+  await q("delete from roster where ym = $1", [ym]);
+  await q("insert into roster (ym, seq, section, role, name, days) values ($1, 1, '관리', '소장', '홍길동', $2::jsonb), ($1, 2, '전기', '기사', '김철수', $3::jsonb)", [ym, days(''), days('입사')]);
+  const fxEdu = await call('ws_att_fix', [tk, D, '김철수', '교육']);
+  ok(fxEdu.ok && fxEdu.people.find(x => x.name === '김철수').v === '교육', '당일 상태 고치기: 교육 저장 가능');
 
   await db.close();
   console.log(fail ? '\nSQL 시험 실패 ' + fail + '개' : '\nSQL 시험 통과');

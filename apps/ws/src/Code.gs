@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.3.8', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.3.9', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -1376,7 +1376,7 @@ function logAc_(day) { return { err: '가동시간은 Supabase 판에서 봅니�
 
 /* ───────────────────────── 출근현황 (WS_출근현황 15.3.19, 결정 88) ───────────────────────── */
 
-const AT_CODES = ['', '9-7', '휴', '연', '법', '야', '비', '병가', 'A반', 'P반', 'A검진', 'P검진'];   // '' = 출근
+const AT_CODES = ['', '9-7', '휴', '연', '법', '야', '비', '병가', '교육', 'A반', 'P반', 'A검진', 'P검진'];   // '' = 출근
 const AT_BOSS = ['소장', '부소장', '총무'];
 const AT_UNDO = '(되돌림)';
 const WEEK_KO = ['일', '월', '화', '수', '목', '금', '토'];
@@ -1430,7 +1430,7 @@ function atValue_(p, date, fixes, hol) {
   const wd = WEEK_KO[new Date(Date.parse(date + 'T00:00:00Z')).getUTCDay()];
   return String(hol[p.name] || '').split(',').indexOf(wd) !== -1 ? '휴' : '';
 }
-function atIsDay_(v) { return v === '' || v === '9-7' || /^[AP](반|검진)$|^[전후]반$/.test(v); }   // 엑셀 「근무인원합계」와 같은 셈 (반차·검진 = 주)
+function atIsDay_(v) { return v === '' || v === '9-7' || v === '입사' || /^[AP](반|검진)$|^[전후]반$/.test(v); }   // 엑셀 「근무인원합계」와 같은 셈 (반차·검진·입사 = 주)
 
 /** 소장·부소장·총무: 직원 탭 역할 또는 그 달 엑셀 직책(이름으로 찾음) — 관리자 역할은 넣지 않음 (사용자 11-07) */
 function atBoss_(me, rows) {
@@ -1459,12 +1459,11 @@ function atCanFix_(me, date, rows, fixes, hol) {
   return atValue_(mine, prev, fixes, hol) === '야';
 }
 
-/* ── 출근현황으로 로그인 나누기 (결정 92) ──
-   주간 출근(빈칸·9-7·P반·P검진·후반) = PIN + 서명(TBM 서명란) / 야·A반·A검진·연·법·병가·전반 = PIN만 / 휴·비 = 「휴일 접속 불가」
-   전날 야간 근무자는 다음 날 오전 9시까지 PIN만(퇴근 8시 30분). 소장·부소장·총무는 막지 않음(쉬는 날은 PIN만).
+/* ── 출근현황으로 로그인 나누기 (결정 92 · 휴일 접속 허용) ──
+   주간 출근(빈칸·9-7·P반·P검진·후반) = PIN + 서명(TBM 서명란) / 야·A반·A검진·연·법·병가·전반·휴·비 = PIN만(TBM·서명 없이 앱 사용)
    근무표가 없거나 이름이 없으면 예전처럼 PIN + 서명 */
-const AT_PIN_ONLY = ['야', 'A반', 'A검진', '연', '법', '병가', '전반'];
-const AT_BLOCK = ['휴', '비'];
+const AT_PIN_ONLY = ['야', 'A반', 'A검진', '연', '법', '병가', '전반', '휴', '비'];
+const AT_BLOCK = [];
 function loginMode_(me, nowMs) {
   const day = workDay_(nowMs), early = new Date(nowMs + KST_MS).getUTCHours() < 9;
   const cache = CacheService.getScriptCache();
@@ -1478,16 +1477,8 @@ function loginMode_(me, nowMs) {
     if (mine) {
       const fixes = atFixes_(ym), hol = atHolidays_();
       const v = atValue_(mine, day, fixes, hol);
-      const prev = new Date(Date.parse(day + 'T00:00:00Z') - DAY_MS).toISOString().slice(0, 10);
-      const prevNight = function () {
-        if (prev.slice(0, 7) === ym) return atValue_(mine, prev, fixes, hol) === '야';
-        const pr = atMonthRows_(prev.slice(0, 7)).filter(function (p) { return p.name === me['이름']; })[0];
-        return !!pr && atValue_(pr, prev, atFixes_(prev.slice(0, 7)), hol) === '야';
-      };
       if (AT_PIN_ONLY.indexOf(v) !== -1) mode = 'pin';
-      else if (AT_BLOCK.indexOf(v) === -1) mode = 'sign';
-      else if (early && prevNight()) mode = 'pin';
-      else mode = atBoss_(me, rows) ? 'pin' : 'block';
+      else mode = 'sign';
     }
   } catch (e) { mode = 'sign'; }   // 근무표 탭이 아직 없음 등 → 예전 방식
   cache.put(key, mode, 60);
