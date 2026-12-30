@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.3.10', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.3.11', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -1950,8 +1950,7 @@ function ehSave(token, d) {
     '용량W': String(d.w == null ? '' : d.w).replace(/[,\sWw]/g, ''), '승인일자': String(d.date || ''),
     '리튬배터리': d.li ? 'Y' : ''
   };
-  if (!v['기기명']) return { ok: false, error: '기기명을 넣어 주세요.' };
-  if (!/^\d{1,5}(\.\d)?$/.test(v['용량W']) || !(Number(v['용량W']) > 0)) return { ok: false, error: '용량은 W 숫자로 넣어 주세요 (예: 1500).' };
+  if (v['용량W'] && (!/^\d{1,5}(\.\d)?$/.test(v['용량W']) || !(Number(v['용량W']) > 0))) return { ok: false, error: '용량은 W 숫자로 넣어 주세요 (예: 1500).' };
   if (!v['책임자정']) return { ok: false, error: '책임자(정)를 넣어 주세요.' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v['승인일자'])) return { ok: false, error: '승인일자를 골라 주세요.' };
   ensureTabs_(EH_TABS);
@@ -1969,7 +1968,7 @@ function ehSave(token, d) {
       v['수정일시'] = now_();
       updateRow_('전열기기', r._row, v);
       Object.assign(r, v);
-      log_(me['이름'], '전열기기 편집', r['eh_id'], r['관리번호'] + ' · ' + v['기기명']);
+      log_(me['이름'], '전열기기 편집', r['eh_id'], r['관리번호'] + (v['기기명'] ? ' · ' + v['기기명'] : ''));
       return Object.assign(ehOut_(T, r['층']), { saved: r['관리번호'] });
     }
     const s = T.st.rows.filter(function (x) { return x['es_id'] === d.esId && ehLive_(x); })[0];
@@ -1983,7 +1982,7 @@ function ehSave(token, d) {
       'qr_token': shortToken_(used), '출력일시': '', '사용여부': 'Y', '등록일시': now_(), '등록자': me['이름'], '수정일시': '', '삭제일시': '' }, v);
     appendRow_('전열기기', row);
     T.dv.rows.push(row);
-    log_(me['이름'], '전열기기 추가', row['eh_id'], row['관리번호'] + ' · ' + v['기기명']);
+    log_(me['이름'], '전열기기 추가', row['eh_id'], row['관리번호'] + (v['기기명'] ? ' · ' + v['기기명'] : ''));
     return Object.assign(ehOut_(T, s['층']), { saved: row['관리번호'] });
   } finally {
     lock.releaseLock();
@@ -2045,8 +2044,8 @@ function ehViewPage_(qr) {
   const row = function (k, x) { return '<tr><th>' + k + '</th><td>' + esc(x) + '</td></tr>'; };
   const per = function (a, b) { return (a ? String(a).replace(/-/g, '.') + ' ~ ' : '~ ') + String(b).replace(/-/g, '.'); };
   const body = v.ok
-    ? '<table class="eht">' + row('관리번호', i.no) + row('사용장소', i.floor + ' · ' + i.store) + row('기기명', i.name) + row('용량', i.w ? Number(i.w).toLocaleString() + ' W' : '') +
-      row('제조사', i.maker) + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) +
+    ? '<table class="eht">' + row('관리번호', i.no) + row('사용장소', i.floor + ' · ' + i.store) + row('기기명', i.name || '-') + row('용량', i.w ? Number(i.w).toLocaleString() + ' W' : '-') +
+      row('제조사', i.maker || '-') + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) +
       (i.pEnd ? row('사용기한', per(i.pStart, i.pEnd)) : '') + (i.li ? row('배터리', '리튬배터리 사용') : '') + row('승인', '시설소장') + '</table>'
     : (v.expired
       ? '<div class="banner"><b>사용불가 (사용기한 만료)</b><br>' + esc(v.error) + '<br><small>' + esc(v.no) + ' · ' + esc(v.floor + ' ' + v.store) + ' · 사용기한 ' + esc(per(v.pStart, v.pEnd)) + '</small></div>'

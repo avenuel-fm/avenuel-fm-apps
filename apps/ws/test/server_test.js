@@ -511,8 +511,7 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   assert(jm.no === 14 && jm.items[0].no === 'B1-14-1', '전열: 겹친 번호(B1-13-1)는 새 매장번호로 ' + jm.items[0].no);
   assert(gd.items[0].w === '3200' && gd.items[0].date === '2019-11-30' && gd.items[1].date === '2024-08-29', '전열: 용량 W 빼기 · 날짜 모양 맞춤');
   assert(b1.floors.find(f => f.code === 'B1').items === 3 && b1.floors.find(f => f.code === '1F').stores === 1, '전열: 층별 개수');
-  // 기기 추가 · 편집
-  assert(!ehSave(tk, { esId: gd.id, name: '', w: '10', m1: 'x', date: '2026-12-26' }).ok, '전열: 기기명 없으면 거부');
+  // 기기 추가 · 편집 (기기명·용량·제조사 빈칸 허용)
   assert(!ehSave(tk, { esId: gd.id, name: 'a', w: '열', m1: 'x', date: '2026-12-26' }).ok, '전열: 용량 숫자 아니면 거부');
   assert(!ehSave(tk, { esId: gd.id, name: 'a', w: '10', m1: 'x', date: '26.12.26' }).ok, '전열: 날짜 모양 거부');
   r = ehSave(tk, { esId: gd.id, name: '전기포트', w: '1,500W', maker: '필립스', m1: '지하1층파트리더', m2: '매장관리자', date: '2026-12-26' });
@@ -521,6 +520,10 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   assert(kettle.w === '1500' && /^[2-9a-km-np-z]{12}$/.test(kettle.token), '전열: 용량 숫자 · QR 12자리');
   ehPrinted(tk, [kettle.id], 'B1');
   const one = x => x.stores.find(s => s.name === '고디바').items.find(i => i.id === kettle.id);
+  const opt = ehSave(tk, { esId: gd.id, name: '', w: '', maker: '', m1: '지하1층파트리더', date: '2026-12-26' });
+  const optItem = opt.stores.find(s => s.name === '고디바').items.find(i => i.no === opt.saved);
+  assert(opt.ok && optItem && optItem.name === '' && optItem.w === '' && optItem.maker === '', '전열: 기기명·용량·제조사 비어도 저장됨 ' + opt.saved);
+  ehDelete(tk, [optItem.id], 'B1');
   r = ehSave(tk, { id: kettle.id, name: '전기포트2', w: '1500', maker: '필립스', m1: '지하1층파트리더', m2: '매장관리자', date: '2026-12-26' });
   assert(one(r).printed, '전열: 필증에 없는 칸(기기명) 고치면 출력 표시 그대로');
   r = ehSave(tk, { id: kettle.id, name: '전기포트2', w: '1800', maker: '필립스', m1: '지하1층파트리더', m2: '매장관리자', date: '2026-12-26' });
