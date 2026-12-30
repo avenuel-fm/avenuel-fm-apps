@@ -1271,15 +1271,12 @@ tr.baek-gray.baek-hidden {
 
         <!-- 백 검침 테이블 -->
         <div id="subTabBaek" style="display:none;">
-          <div class="baek-toolbar">
-            <div class="field-tip" style="margin-bottom:0;">※ 전월 지침이 좌측에 표시되며, 회색 음영 매장은 기본 0으로 설정되어 있습니다.</div>
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              <button type="button" class="btn-toggle-gray" id="btnToggleBaekGray" onclick="toggleBaekGray()">회색 음영 매장 접기</button>
-              <div id="baekPdfDropZone" class="fnb-pdf-box" style="min-width:260px; height:32px; justify-content:space-between;" onclick="document.getElementById('baekPdfInput').click()" ondragover="event.preventDefault(); this.classList.add('dragover');" ondragleave="this.classList.remove('dragover');" ondrop="handleBaekPdfDrop(event)" title="수도계량기 검침표 PDF 또는 이미지를 드래그하거나 클릭하세요">
-                <span class="fnb-pdf-name" style="max-width:210px;">수도계량기 검침표 PDF/이미지</span>
-              </div>
-              <input type="file" id="baekPdfInput" accept=".pdf,image/*" style="display:none;" onchange="const f=this.files&&this.files[0]; this.value=''; if(f) uploadBaekPdf(f);">
+          <div class="baek-toolbar" style="justify-content:flex-start; gap:8px;">
+            <button type="button" class="btn-toggle-gray" id="btnToggleBaekGray" onclick="toggleBaekGray()">회색 음영 매장 접기</button>
+            <div id="baekPdfDropZone" class="btn-nav" style="display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; background:var(--white); color:var(--navy); border:1px solid var(--navy); border-radius:var(--radius); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;" onclick="document.getElementById('baekPdfInput').click()" ondragover="event.preventDefault(); this.style.background='var(--tint)';" ondragleave="this.style.background='var(--white)';" ondrop="this.style.background='var(--white)'; handleBaekPdfDrop(event)" title="수도계량기 검침표 PDF 또는 이미지를 드래그하거나 클릭하세요">
+              <span class="fnb-pdf-name" style="max-width:210px;">수도계량기 검침표 PDF/이미지</span>
             </div>
+            <input type="file" id="baekPdfInput" accept=".pdf,image/*" style="display:none;" onchange="const f=this.files&&this.files[0]; this.value=''; if(f) uploadBaekPdf(f);">
           </div>
           <div class="data-table-wrap">
             <table class="data-table baek-table">
@@ -1421,13 +1418,10 @@ tr.baek-gray.baek-hidden {
 
       <!-- 2. 백 검침 모달 (좌/우 2단 분할: 한 화면에 56개 전 매장 전수 노출) -->
       <div id="modalSubBaek" style="display:none;">
-        <div class="baek-toolbar" style="margin-bottom:10px;">
-          <div class="field-tip" style="margin-bottom:0;">※ 회색 음영 처리된 매장은 기본값 0으로 설정되어 있으며, 접기 버튼으로 숨길 수 있습니다.</div>
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-toggle-gray" id="btnToggleBaekGrayModal" onclick="toggleBaekGray()">회색 음영 매장 접기</button>
-            <div id="modalBaekPdfDropZone" class="fnb-pdf-box" style="min-width:260px; height:32px; justify-content:space-between;" onclick="document.getElementById('baekPdfInput').click()" ondragover="event.preventDefault(); this.classList.add('dragover');" ondragleave="this.classList.remove('dragover');" ondrop="handleBaekPdfDrop(event)" title="수도계량기 검침표 PDF 또는 이미지를 드래그하거나 클릭하세요">
-              <span class="fnb-pdf-name" style="max-width:210px;">수도계량기 검침표 PDF/이미지</span>
-            </div>
+        <div class="baek-toolbar" style="margin-bottom:10px; justify-content:flex-start; gap:8px;">
+          <button type="button" class="btn-toggle-gray" id="btnToggleBaekGrayModal" onclick="toggleBaekGray()">회색 음영 매장 접기</button>
+          <div id="modalBaekPdfDropZone" class="btn-nav" style="display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; background:var(--white); color:var(--navy); border:1px solid var(--navy); border-radius:var(--radius); font-size:12px; font-weight:600; cursor:pointer; white-space:nowrap;" onclick="document.getElementById('baekPdfInput').click()" ondragover="event.preventDefault(); this.style.background='var(--tint)';" ondragleave="this.style.background='var(--white)';" ondrop="this.style.background='var(--white)'; handleBaekPdfDrop(event)" title="수도계량기 검침표 PDF 또는 이미지를 드래그하거나 클릭하세요">
+            <span class="fnb-pdf-name" style="max-width:210px;">수도계량기 검침표 PDF/이미지</span>
           </div>
         </div>
         <div class="multi-col-grid">
@@ -1435,7 +1429,7 @@ tr.baek-gray.baek-hidden {
             <div class="col-panel-title">백 검침 1구역 (B3F ~ 1F)</div>
             <table class="data-table baek-table">
               <thead>
-                <tr><th>층</th><th>매장명</th><th class="col-prev">전냉</th><th class="col-curr" style="width:85px;">금냉(H)</th><th class="col-prev">전온</th><th class="col-curr" style="width:85px;">금온(I)</th><th class="col-prev">전환</th><th class="col-curr" style="width:85px;">금환(J)</th></tr>
+                <tr><th>층</th><th>매장명</th><th class="col-prev">전월냉수</th><th class="col-curr" style="width:85px;">금월냉수(H)</th><th class="col-prev">전월온수</th><th class="col-curr" style="width:85px;">금월온수(I)</th><th class="col-prev">전월환수</th><th class="col-curr" style="width:85px;">금월환수(J)</th></tr>
               </thead>
               <tbody id="modalBaekCol1"></tbody>
             </table>
@@ -1444,7 +1438,7 @@ tr.baek-gray.baek-hidden {
             <div class="col-panel-title">백 검침 2구역 (2F ~ 6F)</div>
             <table class="data-table baek-table">
               <thead>
-                <tr><th>층</th><th>매장명</th><th class="col-prev">전냉</th><th class="col-curr" style="width:85px;">금냉(H)</th><th class="col-prev">전온</th><th class="col-curr" style="width:85px;">금온(I)</th><th class="col-prev">전환</th><th class="col-curr" style="width:85px;">금환(J)</th></tr>
+                <tr><th>층</th><th>매장명</th><th class="col-prev">전월냉수</th><th class="col-curr" style="width:85px;">금월냉수(H)</th><th class="col-prev">전월온수</th><th class="col-curr" style="width:85px;">금월온수(I)</th><th class="col-prev">전월환수</th><th class="col-curr" style="width:85px;">금월환수(J)</th></tr>
               </thead>
               <tbody id="modalBaekCol2"></tbody>
             </table>
@@ -3435,12 +3429,18 @@ tr.baek-gray.baek-hidden {
       else if (d.kind === 'lower') low++;
       else if (d.kind === 'empty') emp++;
     });
+    const empBtnStyle = FILTER_ELEC_EMPTY_ONLY
+      ? 'display:inline-flex; align-items:center; padding:1px 6px; border:1px solid var(--navy); border-radius:var(--radius); background:var(--navy); color:var(--white); font-weight:600; cursor:pointer;'
+      : (emp > 0
+        ? 'display:inline-flex; align-items:center; padding:1px 6px; border:1px solid var(--navy); border-radius:var(--radius); background:var(--white); color:var(--navy); font-weight:600; cursor:pointer;'
+        : 'display:inline-flex; align-items:center; padding:1px 4px; color:var(--text-sub);');
+    const empClick = (emp > 0 || FILTER_ELEC_EMPTY_ONLY) ? 'onclick="toggleElecEmptyFilter()" title="클릭하면 미입력 항목만 모아봅니다"' : '';
     const html = `
-      <span>총 <b>${list.length}</b>개소 로드됨</span>
+      <span>총 <b>${list.length}</b>개소 로드됨${FILTER_ELEC_EMPTY_ONLY ? ' (미입력만 보기)' : ''}</span>
       <span>
         전월과 동일: <b style="color:var(--navy);">${eq}건</b> ·
         전월보다 낮음: <b style="color:var(--error);">${low}건</b> ·
-        미입력: <b>${emp}건</b>
+        <span style="${empBtnStyle}" ${empClick}>미입력: ${emp}건</span>
       </span>`;
     if (el1) el1.innerHTML = html;
     if (el2) el2.innerHTML = html;
@@ -3644,12 +3644,37 @@ tr.baek-gray.baek-hidden {
   }
 
   let FILTER_ANOMALIES_ONLY = false;
+  let FILTER_ELEC_EMPTY_ONLY = false;
+
+  function isElecEmpty(item) {
+    const prevVal = getElecPrevVal(item);
+    const curVal = getElecCurrVal(item);
+    const diff = evaluateMeterDiff(prevVal, curVal, Boolean(item.is_formula && !item.is_multi_meter));
+    return diff.kind === 'empty';
+  }
 
   function isElecAnomaly(item) {
     const prevVal = getElecPrevVal(item);
     const curVal = getElecCurrVal(item);
     const diff = evaluateMeterDiff(prevVal, curVal, Boolean(item.is_formula && !item.is_multi_meter));
-    return diff.cls === 'diff-warn' || diff.cls === 'diff-same' || diff.cls === 'diff-empty';
+    return diff.kind === 'lower' || diff.kind === 'equal' || diff.kind === 'empty';
+  }
+
+  function toggleElecEmptyFilter() {
+    FILTER_ELEC_EMPTY_ONLY = !FILTER_ELEC_EMPTY_ONLY;
+    if (FILTER_ELEC_EMPTY_ONLY && FILTER_ANOMALIES_ONLY) {
+      FILTER_ANOMALIES_ONLY = false;
+      [document.getElementById('btnFilterAnomalies'), document.getElementById('btnModalFilterAnomalies')].forEach(b => {
+        if (!b) return;
+        b.style.background = 'var(--white)';
+        b.style.color = 'var(--navy)';
+        b.textContent = '이상 항목만 보기';
+      });
+    }
+    renderElecTable();
+    if (document.getElementById('fsModal')?.classList.contains('active')) {
+      renderModalElec();
+    }
   }
 
   function isBaekAnomaly(item) {
@@ -3664,6 +3689,7 @@ tr.baek-gray.baek-hidden {
 
   function toggleAnomalyFilter() {
     FILTER_ANOMALIES_ONLY = !FILTER_ANOMALIES_ONLY;
+    if (FILTER_ANOMALIES_ONLY) FILTER_ELEC_EMPTY_ONLY = false;
     [document.getElementById('btnFilterAnomalies'), document.getElementById('btnModalFilterAnomalies')].forEach(b => {
       if (!b) return;
       b.style.background = FILTER_ANOMALIES_ONLY ? 'var(--navy)' : 'var(--white)';
@@ -3690,7 +3716,9 @@ tr.baek-gray.baek-hidden {
       updateElecDiffSummary();
       return;
     }
-    const rowsToShow = FILTER_ANOMALIES_ONLY ? list.filter(isElecAnomaly) : list;
+    const rowsToShow = FILTER_ELEC_EMPTY_ONLY
+      ? list.filter(isElecEmpty)
+      : (FILTER_ANOMALIES_ONLY ? list.filter(isElecAnomaly) : list);
     if (!rowsToShow.length) {
       tbody.innerHTML = '<tr><td colspan="10" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
     } else {
@@ -4381,13 +4409,15 @@ tr.baek-gray.baek-hidden {
       col1.innerHTML = '<tr><td colspan="10" style="padding:20px; color:var(--text-sub);">임대업체관리비산정자료 파일을 먼저 업로드해 주세요.</td></tr>';
       return;
     }
-    const list = FILTER_ANOMALIES_ONLY ? rawList.filter(isElecAnomaly) : rawList;
+    const list = FILTER_ELEC_EMPTY_ONLY
+      ? rawList.filter(isElecEmpty)
+      : (FILTER_ANOMALIES_ONLY ? rawList.filter(isElecAnomaly) : rawList);
     if (!list.length) {
       col1.innerHTML = '<tr><td colspan="10" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
       return;
     }
     let mid = Math.ceil(list.length / 2);
-    while (!FILTER_ANOMALIES_ONLY && mid < list.length && list[mid].merge_group_size === 0) {
+    while (!FILTER_ANOMALIES_ONLY && !FILTER_ELEC_EMPTY_ONLY && mid < list.length && list[mid].merge_group_size === 0) {
       mid++;
     }
 
