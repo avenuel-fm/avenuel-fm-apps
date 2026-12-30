@@ -287,6 +287,7 @@ async function boot(fromStart) {
   if (afterLogin()) return;
   idleStart();
   arcStart();
+  if (window.WS_API && typeof loadOpsSummary === 'function') loadOpsSummary();
   if (['login', 'loading', 'retry', 'sign'].indexOf(S.view) !== -1) go('main');
   else if (S.view === 'main') render();   // 먼저 보여 준 지난번 화면을 새 숫자로
 }

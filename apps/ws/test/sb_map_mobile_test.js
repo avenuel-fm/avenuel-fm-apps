@@ -146,6 +146,17 @@ const vis = (f, sel) => f.evaluate(s => { const e = document.querySelector(s); r
   const em = await f.evaluate(() => Array.from(document.querySelectorAll('#edit-dropdown-menu .dropdown-item')).filter(e => getComputedStyle(e).display !== 'none').map(e => e.innerText.trim()));
   ok(em.length === 2 && /심벌/.test(em[0]) && /설비연결/.test(em[1]), 'M7) 편집 메뉴는 심벌·연결선만 (' + em.join(',') + ')');
   await f.evaluate(() => closeEditDropdown());
+  // ── 모바일 레이어 메뉴: 1열 표시 · 세로 스크롤 가능 · 화면 안 ──
+  await fl.locator('#btn-symbol-menu').tap(); await p.waitForTimeout(150);
+  const layMob = await f.evaluate(() => {
+    const m = document.getElementById('symbol-filter-dropdown-menu');
+    const cols = getComputedStyle(m.querySelector('.layer-cols')).gridTemplateColumns.trim().split(/\s+/).length;
+    const cs = getComputedStyle(m), r = m.getBoundingClientRect();
+    return { cols, oy: cs.overflowY, sh: m.scrollHeight, ch: m.clientHeight, left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth };
+  });
+  ok(layMob.cols === 1 && (layMob.oy === 'auto' || layMob.oy === 'scroll') && layMob.left >= 0 && layMob.right <= layMob.vw + 1, 'N8) 모바일 레이어 메뉴: 1열 · 세로 스크롤 · 화면 안 ' + JSON.stringify(layMob));
+  await shot(p, 'shot_map_mobile_layer_1col.png');
+  await f.evaluate(() => closeSymbolFilterDropdown());
   ok(m0.fitBtn, 'M8) +/− 밑에 「화면 맞춤」 버튼');
   await f.evaluate(() => { zoomIn(); zoomIn(); panX += 200; updateTransform(); });
   await fl.locator('#btn-fit-view').tap(); await p.waitForTimeout(150);

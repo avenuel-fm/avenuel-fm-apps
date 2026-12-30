@@ -203,18 +203,18 @@ function renderFire() {
     '<div class="card" style="padding:var(--sp-3) var(--sp-4);display:flex;flex-direction:column;gap:var(--sp-2)"><div style="display:flex;justify-content:space-between;font-size:var(--size-m)"><span style="color:var(--muted)">이번 달 점검</span><span><b style="color:var(--green)">' + done + '</b> / ' + c.total + '대</span></div>' +
     '<div class="bar" style="height:8px"><span style="width:' + pct + '%;background:var(--green)"></span></div></div>' +
     periodBanner(st, c) + eqNotice() +
-    '<button class="row" onclick="openQr()"><span class="ico" style="background:var(--blue-bg);color:var(--blue);width:48px;height:48px">' + ICON.qr + '</span><span class="fname"><b style="font-size:var(--size-l)">① 소화기/소화전/공기호흡기 QR 관리</b><small>소화기 · 소화전 · 공기호흡기 등록 · 삭제 · QR' + (CAN_PRINT ? ' · 출력' : ' (출력은 PC에서)') + '</small></span>' + ICON.chev + '</button>' +
-    '<button class="row" onclick="openStatus()"><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">' + ICON.stat + '</span><span class="fname"><b style="font-size:var(--size-l)">② 매장별 소화기 점검 현황</b><small>월별 · 층별(B3~10F) · 매장별</small></span>' + ICON.chev + '</button>' +
-    '<button class="row" onclick="openHyd()"><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">' + ICON.hyd + '</span><span class="fname"><b style="font-size:var(--size-l)">③ 층별 소화전/소화기/공기호흡기 점검 현황</b><small>월별 · 층별(B3~10F) · 소화전 · 공기호흡기 · 조회만</small></span>' + ICON.chev + '</button>' +
+    '<button class="row" onclick="openQr()"><span class="ico" style="background:var(--blue-bg);color:var(--blue);width:48px;height:48px">' + ICON.qr + '</span><span class="fname"><b style="font-size:var(--size-m)">소화기/소화전/공기호흡기 QR 관리</b></span>' + ICON.chev + '</button>' +
+    '<button class="row" onclick="openStatus()"><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">' + ICON.stat + '</span><span class="fname"><b style="font-size:var(--size-m)">매장별 소화기 점검 현황</b></span>' + ICON.chev + '</button>' +
+    '<button class="row" onclick="openHyd()"><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">' + ICON.hyd + '</span><span class="fname"><b style="font-size:var(--size-m)">공용부 소화기/소화전/공기호흡기 점검 현황</b></span>' + ICON.chev + '</button>' +
     '</div>';
 }
-/* ── ③ 층별 소화전/소화기/공기호흡기 점검 현황 (결정 224 · 230, supabase/23_fire_equip.sql) ──
+/* ── ③ 공용부 소화기/소화전/공기호흡기 점검 현황 (결정 224 · 230, supabase/23_fire_equip.sql) ──
    앱에서는 조회만. 점검 입력은 붙어 있는 QR을 휴대폰으로 찍어 여는 eq.html 에서만 함 */
 const EQ_KIND = { hyd: '소화전', com: '공용부 소화기', air: '공기호흡기' };
 async function openHyd(ym) { go('hyd'); await loadHyd(ym || ''); }
 async function loadHyd(ym) { S.hq = null; render(); S.hq = await call('eqStatus', ym); S.hym = S.hq.ym; render(); }
 function renderHyd() {
-  const st = S.hq, T = topbar('소화기/소화전/공기호흡기 점검 ›', '층별 소화전/소화기/공기호흡기 점검 현황');
+  const st = S.hq, T = topbar('소화기/소화전/공기호흡기 점검 ›', '공용부 소화기/소화전/공기호흡기 점검 현황');
   if (!st) return T + '<div class="wrap"><div class="banner b-gray">불러오는 중…</div></div>';
   const c = st.counts, idx = st.months.indexOf(st.ym);
   const prev = idx > 0 ? st.months[idx - 1] : '';
@@ -235,12 +235,21 @@ function renderHyd() {
     '<div class="mnav"><button class="btn" aria-label="이전 달" ' + (prev ? 'onclick="loadHyd(\'' + prev + '\')"' : 'disabled') + '>‹</button><div><b style="font-size:var(--size-l)">' + ymLabel(st.ym) + '</b><small style="color:var(--muted)">입력 기간 ' + m + '/' + st.window.start + ' ~ ' + m + '/' + st.window.end + '</small></div><button class="btn" aria-label="다음 달" ' + (next ? 'onclick="loadHyd(\'' + next + '\')"' : 'disabled') + '>›</button></div>' +
     periodBanner(st, c, '곳') +
     '<div class="card legend"><span><span class="dot" style="background:var(--green)"></span>점검완료 <b>' + c.ok + '</b></span><span><span class="dot" style="background:var(--orange)"></span>이상 있음 <b>' + c.bad + '</b></span><span><span class="dot" style="background:var(--line)"></span>점검 전 <b>' + c.wait + '</b></span><span><span class="dot" style="background:var(--navy)"></span>미입력 <b>' + c.miss + '</b></span></div>' +
+    missListBtn('eq', st) +
     '<div class="card tree"><div class="tree-root">' + ymLabel(st.ym) + ' · 전체 ' + c.total + '곳 (소화전 ' + nk(st.items, 'hyd') + ' · 소화기 ' + nk(st.items, 'com') + ' · 공기호흡기 ' + nk(st.items, 'air') + ')</div>' +
     (floors || '<div style="padding:var(--sp-3) 0;color:var(--muted);font-size:var(--size-m)">이 달에 등록된 소화전·소화기·공기호흡기가 없습니다. ① QR 관리에서 등록해 주세요.</div>') + '</div>' +
     '<small style="text-align:center;color:var(--muted)">이 화면은 조회만 됩니다. 점검 입력은 소화전·공용부 소화기·공기호흡기에 붙어 있는 QR을 휴대폰으로 찍어서 합니다.</small>' +
     '<button class="btn" onclick="loadHyd(\'' + st.ym + '\')">새로고침</button></div>';
 }
-function openHydFloor(fl) { S.hdel = false; S.hsel = {}; S.hfloor = fl; go('hydfl'); }
+function openHydFloor(fl) { S.hdel = false; S.hsel = {}; S.hflt = 'all'; S.hfloor = fl; go('hydfl'); }
+function flMatch(i, f) { return f === 'miss' ? (i.state === 'miss' || i.state === 'wait') : f === 'bad' ? i.state === 'bad' : true; }
+function flFilterBar(cur, items, key) {
+  const all = items.length, miss = items.filter(i => i.state === 'miss' || i.state === 'wait').length, bad = items.filter(i => i.state === 'bad').length;
+  return '<div class="seg" role="group" aria-label="상태 필터">' +
+    [['all', '전체 (' + all + ')'], ['miss', '미입력 (' + miss + ')'], ['bad', '이상 있음 (' + bad + ')']].map(([k, lb]) =>
+      '<button class="' + (cur === k ? 'on' : '') + '" aria-pressed="' + (cur === k) + '" onclick="S.' + key + '=\'' + k + '\';render()">' + lb + '</button>'
+    ).join('') + '</div>';
+}
 /* ── ②·③ 층 화면 [점검 삭제] (결정 384 → 386): 점검완료·이상 있음 점검표만 골라 지움, 등록된 장비는 안 지움.
    소장·부소장·파트장만 (서버 ws_fe_check_delete·ws_eq_check_delete 에서도 막음) ── */
 const eqDelCan = () => !!S.user && ['소장', '부소장', '파트장'].indexOf(S.user.role) !== -1;
@@ -276,26 +285,28 @@ async function hdelGo() {
 }
 function renderHydFloor() {
   const st = S.hq, it = st.items.filter(i => i.floor === S.hfloor), m = Number(st.ym.slice(5, 7));
-  const chips = FLOORS.map(f => '<button class="fl' + (f === S.hfloor ? ' on' : '') + '" aria-pressed="' + (f === S.hfloor) + '" onclick="S.hfloor=\'' + f + '\';S.hsel={};render()">' + f + '</button>').join('');
+  const flt = S.hflt || 'all', vis = it.filter(i => flMatch(i, flt));
+  const chips = FLOORS.map(f => '<button class="fl' + (f === S.hfloor ? ' on' : '') + '" aria-pressed="' + (f === S.hfloor) + '" onclick="S.hfloor=\'' + f + '\';S.hsel={};S.hflt=\'all\';render()">' + f + '</button>').join('');
   const del = !!S.hdel, sel = S.hsel || {}, n = hdelIds().length;
   const sect = k => {
-    const list = it.filter(i => i.kind === k);
+    const list = vis.filter(i => i.kind === k);
     if (!list.length) return '';
-    const done = list.filter(i => i.state === 'ok' || i.state === 'bad').length;
-    return '<div class="store"><div class="store-h"><b>' + EQ_KIND[k] + '</b><small style="color:var(--muted)">' + done + ' / ' + list.length + '</small></div>' +
+    const allK = it.filter(i => i.kind === k), done = allK.filter(i => i.state === 'ok' || i.state === 'bad').length;
+    return '<div class="store"><div class="store-h"><b>' + EQ_KIND[k] + '</b><small style="color:var(--muted)">' + done + ' / ' + allK.length + '</small></div><div class="fl-grid">' +
       list.map(i => {
         const has = i.state === 'ok' || i.state === 'bad';
         const sub = has ? h(i.by) + ' · ' + h(String(i.at).slice(5, 16)) + ' 입력' + (i.late ? ' · 기한 후' : '') : (i.state === 'miss' ? m + '월 ' + st.window.end + '일까지 입력 없음' : m + '월 ' + st.window.end + '일까지 입력 받는 중');
-        if (del && has) return '<button class="feb" aria-pressed="' + !!sel[i.checkId] + '" onclick="hdelPick(\'' + i.checkId + '\')"><span style="font-size:22px;width:28px">' + (sel[i.checkId] ? '☑' : '☐') + '</span><span class="fname"><b>' + h(i.name) + '</b><small>' + sub + '</small></span><span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
-        return '<button class="feb" ' + (has && !del ? 'onclick="hydDetail(\'' + i.checkId + '\')"' : 'disabled') + '><span class="fname"><b>' + h(i.name) + '</b><small>' + sub + '</small></span>' +
+        if (del && has) return '<button class="feb" aria-pressed="' + !!sel[i.checkId] + '" onclick="hdelPick(\'' + i.checkId + '\')"><span style="font-size:22px;width:28px">' + (sel[i.checkId] ? '☑' : '☐') + '</span><span class="fname"><b>' + h(i.name) + '</b><small>' + sub + '</small></span><span class="fl-dots" aria-hidden="true"></span><span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
+        return '<button class="feb" ' + (has && !del ? 'onclick="hydDetail(\'' + i.checkId + '\')"' : 'disabled') + '><span class="fname"><b>' + h(i.name) + '</b><small>' + sub + '</small></span><span class="fl-dots" aria-hidden="true"></span>' +
           (i.late ? '<span class="chip c-wait">기한 후</span>' : '') + '<span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
-      }).join('') + '</div>';
+      }).join('') + '</div></div>';
   };
-  return topbar('층별 점검 현황 › ' + ymLabel(st.ym) + ' ›', S.hfloor + ' · 소화전 ' + it.filter(i => i.kind === 'hyd').length + ' · 소화기 ' + it.filter(i => i.kind === 'com').length + ' · 공기호흡기 ' + it.filter(i => i.kind === 'air').length) + '<div class="wrap list">' +
+  return topbar('공용부 점검 현황 › ' + ymLabel(st.ym) + ' ›', S.hfloor + ' · 소화전 ' + it.filter(i => i.kind === 'hyd').length + ' · 소화기 ' + it.filter(i => i.kind === 'com').length + ' · 공기호흡기 ' + it.filter(i => i.kind === 'air').length) + '<div class="wrap list">' +
     '<div style="display:flex;gap:var(--sp-1);overflow-x:auto;padding-bottom:var(--sp-1)">' + chips + '</div>' +
+    (it.length ? flFilterBar(flt, it, 'hflt') : '') +
     (del ? ckDelBanner + '<div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="hdelOff()">취소</button><button class="btn big delpri" style="flex:2" ' + (n ? '' : 'disabled ') + 'onclick="hdelAsk()">선택 ' + n + '개 삭제</button></div>'
       : eqDelCan() && it.some(i => i.checkId) ? '<button class="btn del" style="min-height:52px" onclick="hdelOn()">점검 삭제</button>' : '') +
-    (it.length ? sect('hyd') + sect('com') + sect('air') : '<div class="banner b-gray">' + S.hfloor + '에 등록된 소화전·소화기·공기호흡기가 없습니다.</div>') +
+    (it.length ? (vis.length ? sect('hyd') + sect('com') + sect('air') : '<div class="banner b-gray">고른 상태에 해당하는 장비가 없습니다.</div>') : '<div class="banner b-gray">' + S.hfloor + '에 등록된 소화전·소화기·공기호흡기가 없습니다.</div>') +
     '<small style="text-align:center;color:var(--muted)">점검완료 · 이상 있음을 누르면 입력한 사진과 내용을 봅니다 (입력은 QR로)' + (eqDelCan() ? '' : '<br>점검 삭제는 소장 · 부소장 · 파트장만 할 수 있습니다') + '</small></div>';
 }
 async function hydDetail(id) {
@@ -390,7 +401,7 @@ function renderQr() {
   const head = (key, label, cnt, items, big) => {
     const ids = items.map(i => i.id), n = ids.filter(id => S.sel[id]).length, open = qrIsOpen(key), unp = items.filter(i => i.printed === false).length;
     return '<div class="ac-h' + (open ? ' open' : '') + '"><input type="checkbox" data-k="' + h(key) + '" ' + (ids.length && n === ids.length ? 'checked' : '') + (n && n < ids.length ? ' data-part="1"' : '') + ' onchange="qrSelKey(this.dataset.k,this.checked)" aria-label="' + h(label) + ' 전체 고르기">' +
-      '<button class="ac-t' + (big ? ' big' : '') + '" data-k="' + h(key) + '" aria-expanded="' + open + '" onclick="qrTog(this.dataset.k)">' + chev + '<span class="ac-n">' + h(label) + '</span><span class="cnt">' + cnt + (unp ? ' · <span class="unp">미인쇄 ' + unp + '</span>' : '') + '</span></button></div>';
+      '<button class="ac-t' + (big ? ' big' : '') + '" data-k="' + h(key) + '" aria-expanded="' + open + '" onclick="qrTog(this.dataset.k)">' + chev + '<span class="ac-n">' + h(label) + '</span>' + (big ? '' : '<span class="ac-dots" aria-hidden="true"></span>') + '<span class="cnt">' + cnt + (unp ? ' · <span class="unp">미인쇄 ' + unp + '</span>' : '') + '</span></button></div>';
   };
   if (r) {
     const q = S.q.trim().toLowerCase().replace(/\s+/g, '');
@@ -406,9 +417,9 @@ function renderQr() {
         return '<div class="ac">' + head(fk, g.fl, '위치 ' + g.locs.length + '곳 · ' + kn + ' ' + g.items.length + unit, g.items, true) +
           (fo && kind === 'fe' ? qrStoreBtns(g.fl) : '') +   // 매장추가·매장삭제 (결정 418)
           (fo && kind === 'com' ? '<div style="display:flex;gap:var(--sp-2);padding:0 var(--sp-3) var(--sp-3)"><button class="btn sm pri" style="flex:1" data-f="' + h(g.fl) + '" onclick="storeAddDlg(this.dataset.f)">+ 위치추가</button></div>' : '') +   // 공용부 소화기 (결정 458)
-          (fo ? '<div class="ac-b">' + g.locs.map(l => {
+          (fo ? '<div class="ac-b qr-grid">' + g.locs.map(l => {
             const lk = [kind, g.fl, l.place].join(KSEP), lo = qrIsOpen(lk);
-            return '<div class="ac">' + head(lk, l.place, kn + ' ' + l.items.length + unit, l.items, false) +
+            return '<div class="ac' + (lo ? ' open' : '') + '">' + head(lk, l.place, kn + ' ' + l.items.length + unit, l.items, false) +
               (kind === 'fe' && g.fl === 'POPUP' ? '<small style="display:block;padding:0 var(--sp-3) var(--sp-2) 44px;color:var(--blue);font-weight:600">' + h(periodText(l.items[0])) + '</small>' : '') +
               (lo ? '<div class="ac-b"><div class="ac-act"><button class="btn sm" data-k="' + h(lk) + '" onclick="qrMore(this.dataset.k)">+ 1' + unit + ' 추가</button><button class="btn sm warn" data-k="' + h(lk) + '" onclick="qrDelHere(this.dataset.k)" ' + (qrIdsOf(lk).some(id => S.sel[id]) ? '' : 'disabled') + '>- 삭제' + (qrIdsOf(lk).filter(id => S.sel[id]).length ? ' (' + qrIdsOf(lk).filter(id => S.sel[id]).length + ')' : '') + '</button><button class="btn sm" data-k="' + h(lk) + '" onclick="qrRenameDlg(this.dataset.k)">이름 고치기</button>' + (kind === 'fe' && g.fl === 'POPUP' ? '<button class="btn sm" data-k="' + h(l.place) + '" onclick="periodDlg(this.dataset.k)">' + (l.items[0].to ? '기간 변경' : '기간 입력') + '</button>' : '') + '</div>' + l.items.map(row).join('') + '</div>' : '') + '</div>';
           }).join('') + '</div>' : '') + '</div>';
@@ -751,8 +762,173 @@ function renderStatus() {
     '<div class="mnav"><button class="btn" aria-label="이전 달" ' + (prev ? 'onclick="loadStatus(\'' + prev + '\')"' : 'disabled') + '>‹</button><div><b style="font-size:var(--size-l)">' + ymLabel(st.ym) + '</b><small style="color:var(--muted)">입력 기간 ' + Number(st.ym.slice(5, 7)) + '/' + st.window.start + ' ~ ' + Number(st.ym.slice(5, 7)) + '/' + st.window.end + '</small></div><button class="btn" aria-label="다음 달" ' + (next ? 'onclick="loadStatus(\'' + next + '\')"' : 'disabled') + '>›</button></div>' +
     periodBanner(st, c) +
     '<div class="card legend"><span><span class="dot" style="background:var(--green)"></span>점검완료 <b>' + c.ok + '</b></span><span><span class="dot" style="background:var(--orange)"></span>이상 있음 <b>' + c.bad + '</b></span><span><span class="dot" style="background:var(--line)"></span>점검 전 <b>' + c.wait + '</b></span><span><span class="dot" style="background:var(--navy)"></span>미입력 <b>' + c.miss + '</b></span></div>' +
+    missListBtn('fe', st) +
     '<div class="card tree"><div class="tree-root">' + ymLabel(st.ym) + ' · 전체 ' + c.total + '대</div>' + (floors || '<div style="padding:var(--sp-3) 0;color:var(--muted);font-size:var(--size-m)">이 달에 등록된 소화기가 없습니다.</div>') + '</div>' +
     '<button class="btn" onclick="loadStatus(\'' + st.ym + '\')">새로고침</button></div>';
+}
+/* ── ②·③ 월별 점검 현황 미입력 리스트 보기 + PNG 파일 받기 ── */
+function missData(mode) {
+  const st = mode === 'fe' ? S.st : S.hq;
+  if (!st || !Array.isArray(st.items)) return null;
+  const pend = st.items.filter(i => i.state === 'miss' || i.state === 'wait');
+  const floors = [], byKind = { hyd: 0, com: 0, air: 0 };
+  let storeCount = 0;
+  FLOORS.forEach(fl => {
+    const flItems = pend.filter(i => i.floor === fl);
+    if (!flItems.length) return;
+    const groups = [];
+    if (mode === 'fe') {
+      const stores = [...new Set(flItems.map(i => i.store))];
+      stores.forEach(s => {
+        const list = flItems.filter(i => i.store === s);
+        const pfx = s + '-';
+        groups.push({ group: s, count: list.length, names: list.map(x => x.name.indexOf(pfx) === 0 ? x.name.slice(pfx.length) : x.name), fullNames: list.map(x => x.name) });
+      });
+      storeCount += stores.length;
+    } else {
+      ['hyd', 'com', 'air'].forEach(k => {
+        const list = flItems.filter(i => i.kind === k);
+        if (!list.length) return;
+        byKind[k] += list.length;
+        groups.push({ group: EQ_KIND[k], count: list.length, names: list.map(x => x.name), fullNames: list.map(x => x.name) });
+      });
+    }
+    floors.push({ floor: fl, total: flItems.length, groups });
+  });
+  return { mode, ym: st.ym, total: pend.length, floorCount: floors.length, storeCount, byKind, floors };
+}
+function missListBtn(mode, st) {
+  const pend = (st && st.items ? st.items : []).filter(i => i.state === 'miss' || i.state === 'wait');
+  const u = mode === 'fe' ? '대' : '곳';
+  if (!pend.length) return '<button class="btn" disabled>미입력 없음 (0' + u + ')</button>';
+  const sub = mode === 'fe'
+    ? new Set(pend.map(i => i.floor + '<' + i.store)).size + '개 매장 · ' + pend.length + '대'
+    : new Set(pend.map(i => i.floor)).size + '개 층 · ' + pend.length + '곳';
+  return '<button class="btn pri" onclick="openMissList(\'' + mode + '\')">미입력 리스트 보기 (' + sub + ')</button>';
+}
+function openMissList(mode) {
+  const d = missData(mode);
+  if (!d || !d.total) { toast('미입력 항목이 없습니다'); return; }
+  const u = mode === 'fe' ? '대' : '곳';
+  const sub = mode === 'fe'
+    ? '총 ' + d.floorCount + '개 층 · ' + d.storeCount + '개 매장 · ' + d.total + '대 미입력'
+    : '총 ' + d.total + '곳 (소화전 ' + d.byKind.hyd + ' · 공용부 소화기 ' + d.byKind.com + ' · 공기호흡기 ' + d.byKind.air + ')';
+  const body = d.floors.map(fl =>
+    '<div class="miss-grp"><div class="miss-gh"><b>' + h(fl.floor) + '</b><small>' +
+    (mode === 'fe' ? fl.groups.length + '개 매장 · ' + fl.total + '대' : fl.total + '곳') + '</small></div>' +
+    fl.groups.map(g =>
+      '<div class="miss-row"><div class="fname"><b>' + h(g.group) + '</b><small>' + h(g.fullNames.join(', ')) + '</small></div><span class="chip c-miss">' + g.count + u + '</span></div>'
+    ).join('') + '</div>'
+  ).join('');
+  dialog('<div class="dh"><div class="fname"><b style="font-size:var(--size-l)">' + ymLabel(d.ym) + ' 미입력 리스트</b><small>' + h(sub) + '</small></div><button class="back" onclick="closeDialog()" aria-label="닫기">✕</button></div>' +
+    '<div class="db"><div style="display:flex;flex-direction:column;gap:var(--sp-3);padding-top:var(--sp-3)">' + body + '</div></div>' +
+    '<div class="df"><button class="btn big" style="flex:1" onclick="closeDialog()">닫기</button><button class="btn big pri" style="flex:2" onclick="missListPng(\'' + mode + '\')">PNG 파일 받기</button></div>');
+  document.querySelector('#layer .dialog').classList.add('dsheet');
+}
+function missWrapLines(g, text, maxW) {
+  const words = String(text || '').split(', '), lines = [];
+  let cur = '';
+  const pushCharWrap = s => {
+    let t = '';
+    for (const ch of s) {
+      if (t && g.measureText(t + ch).width > maxW) { lines.push(t); t = ch; } else t += ch;
+    }
+    if (t) lines.push(t);
+  };
+  words.forEach((w, idx) => {
+    const piece = idx < words.length - 1 ? w + ', ' : w;
+    if (!cur) {
+      if (g.measureText(piece).width > maxW) pushCharWrap(piece.trim()); else cur = piece;
+    } else if (g.measureText(cur + piece).width <= maxW) {
+      cur += piece;
+    } else {
+      lines.push(cur.trim());
+      if (g.measureText(piece).width > maxW) { pushCharWrap(piece.trim()); cur = ''; } else cur = piece;
+    }
+  });
+  if (cur.trim()) lines.push(cur.trim());
+  return lines.length ? lines : [''];
+}
+function missDrawPng(d) {
+  const W = 960, PAD = 36, TW = W - PAD * 2, SC = 2;
+  const cols = d.mode === 'fe' ? [92, 220, 86, TW - 398] : [92, 168, 86, TW - 346];
+  const headers = d.mode === 'fe' ? ['층', '매장명', '대수', '미입력 소화기'] : ['층', '종류', '수량', '미입력 장비'];
+  const u = d.mode === 'fe' ? '대' : '곳';
+  const font = '"Noto Sans KR","Malgun Gothic",sans-serif';
+  const tmp = document.createElement('canvas').getContext('2d');
+  const rows = [];
+  d.floors.forEach(fl => fl.groups.forEach(gr => {
+    tmp.font = '600 15px ' + font;
+    const gLines = missWrapLines(tmp, gr.group, cols[1] - 20);
+    tmp.font = '400 14px ' + font;
+    const nLines = missWrapLines(tmp, gr.names.join(', '), cols[3] - 20);
+    const rh = Math.max(40, Math.max(gLines.length, nLines.length) * 21 + 18);
+    rows.push({ floor: fl.floor, gLines, count: gr.count + u, nLines, rh });
+  }));
+  const headH = 82, sumH = 44, thH = 40, footH = 38;
+  const tableH = thH + rows.reduce((s, r) => s + r.rh, 0);
+  const H = PAD + headH + 14 + sumH + 14 + tableH + footH + PAD;
+  const cv = document.createElement('canvas'); cv.width = W * SC; cv.height = H * SC;
+  const g = cv.getContext('2d'); g.scale(SC, SC);
+  g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, W, H);
+  // 상단 제목
+  const nowK = new Date(Date.now() + 9 * 3600000).toISOString().replace('T', ' ').slice(0, 16);
+  const title = ymLabel(d.ym) + (d.mode === 'fe' ? ' 소화기 점검 미입력 리스트' : ' 소화전·소화기·공기호흡기 점검 미입력 리스트');
+  g.fillStyle = '#1E3A5F'; g.font = '700 24px ' + font; g.fillText(title, PAD, PAD + 28);
+  g.fillStyle = '#5F6B7A'; g.font = '400 14px ' + font; g.fillText('에비뉴엘 잠실점 시설팀', PAD, PAD + 56);
+  g.textAlign = 'right'; g.fillText('기준 ' + nowK, W - PAD, PAD + 56); g.textAlign = 'left';
+  g.fillStyle = '#1E3A5F'; g.fillRect(PAD, PAD + headH - 6, TW, 2);
+  // 요약 띠
+  const sumY = PAD + headH + 8;
+  g.fillStyle = '#F1F4F8'; g.fillRect(PAD, sumY, TW, sumH);
+  g.strokeStyle = '#D8DDE5'; g.lineWidth = 1; g.strokeRect(PAD + 0.5, sumY + 0.5, TW - 1, sumH - 1);
+  g.fillStyle = '#5F6B7A'; g.font = '600 15px ' + font; g.fillText('미입력 합계', PAD + 14, sumY + 28);
+  const sumTxt = d.mode === 'fe'
+    ? d.floorCount + '개 층 · ' + d.storeCount + '개 매장 · ' + d.total + '대'
+    : d.floorCount + '개 층 · 총 ' + d.total + '곳 (소화전 ' + d.byKind.hyd + ' · 공용부 소화기 ' + d.byKind.com + ' · 공기호흡기 ' + d.byKind.air + ')';
+  g.fillStyle = '#1E3A5F'; g.font = '700 16px ' + font; g.textAlign = 'right'; g.fillText(sumTxt, W - PAD - 14, sumY + 28); g.textAlign = 'left';
+  // 표 머리줄
+  let y = sumY + sumH + 14;
+  g.fillStyle = '#1E3A5F'; g.fillRect(PAD, y, TW, thH);
+  let x = PAD;
+  g.fillStyle = '#FFFFFF'; g.font = '600 15px ' + font;
+  headers.forEach((hd, i) => {
+    if (i === 0 || i === 2) { g.textAlign = 'center'; g.fillText(hd, x + cols[i] / 2, y + 26); g.textAlign = 'left'; }
+    else g.fillText(hd, x + 12, y + 26);
+    x += cols[i];
+  });
+  y += thH;
+  // 표 본문
+  rows.forEach((r, idx) => {
+    if (idx % 2 === 1) { g.fillStyle = '#F9FAFC'; g.fillRect(PAD, y, TW, r.rh); }
+    g.strokeStyle = '#D8DDE5'; g.lineWidth = 1;
+    let cx = PAD;
+    cols.forEach(cw => { g.strokeRect(cx + 0.5, y + 0.5, cw, r.rh); cx += cw; });
+    g.fillStyle = '#1E3A5F'; g.font = '700 15px ' + font; g.textAlign = 'center';
+    g.fillText(r.floor, PAD + cols[0] / 2, y + 26);
+    g.textAlign = 'left'; g.font = '600 15px ' + font;
+    r.gLines.forEach((ln, k) => g.fillText(ln, PAD + cols[0] + 10, y + 25 + k * 21));
+    g.textAlign = 'center'; g.font = '700 15px ' + font;
+    g.fillText(r.count, PAD + cols[0] + cols[1] + cols[2] / 2, y + 26);
+    g.textAlign = 'left'; g.fillStyle = '#2A3340'; g.font = '400 14px ' + font;
+    r.nLines.forEach((ln, k) => g.fillText(ln, PAD + cols[0] + cols[1] + cols[2] + 10, y + 25 + k * 21));
+    y += r.rh;
+  });
+  g.fillStyle = '#5F6B7A'; g.font = '400 13px ' + font; g.textAlign = 'right';
+  g.fillText('※ 에비뉴엘 잠실점 시설팀 업무지원 앱 출력', W - PAD, y + 28);
+  return cv;
+}
+async function missListPng(mode) {
+  const d = missData(mode);
+  if (!d || !d.total) { toast('미입력 항목이 없습니다'); return; }
+  try { if (document.fonts) await document.fonts.ready; } catch (e) {}
+  const url = missDrawPng(d).toDataURL('image/png');
+  const name = d.ym + (mode === 'fe' ? '_소화기_미입력리스트.png' : '_소화전공기호흡기_미입력리스트.png');
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  dialog('<div style="display:flex;align-items:center;margin-bottom:var(--sp-2)"><div class="fname"><b style="font-size:var(--size-l)">PNG 파일로 저장</b><small>' + h(name) + '</small></div><button class="back" onclick="closeDialog()" aria-label="닫기">✕</button></div>' +
+    '<img class="nwimg" id="missPngImg" src="' + url + '" alt="' + h(ymLabel(d.ym)) + ' 미입력 리스트">' +
+    '<div class="banner b-info" style="margin-top:var(--sp-2)">내려받기가 되지 않으면 위 그림을 <b>길게 눌러 「이미지 저장」</b>을 고르세요.</div>' +
+    '<div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-2)"><button class="btn big" style="flex:1" onclick="openMissList(\'' + mode + '\')">목록으로</button><a class="btn pri big" style="flex:2" href="' + url + '" download="' + h(name) + '">다시 내려받기</a></div>');
 }
 /* ── 매장별 소화기 수량 엑셀 올리기·내려받기 (결정 244) — 시트 이름 = 층, 칸 = NO · 브랜드명 · 소화기 개수.
    올리면 미리보기 뒤 부족한 만큼만 QR 소화기를 새로 등록(feAdd). 많은 것은 지우지 않고 「초과」로만 표시 */
@@ -974,29 +1150,30 @@ async function fdelGo() {
   await ckDelRun('feCheckDelete', fdelIds()); S.fdel = false; S.fsel = {};
   if (S.st) await stRefresh(); else render();
 }
-function openFloor(fl) { S.fdel = false; S.fsel = {}; S.floor = fl; go('floor'); }
+function openFloor(fl) { S.fdel = false; S.fsel = {}; S.fflt = 'all'; S.floor = fl; go('floor'); }
 function renderFloor() {
   const st = S.st;
   const it = st.items.filter(i => i.floor === S.floor);
-  const stores = [...new Set(it.map(i => i.store))];
-  const chips = FLOORS.map(f => '<button class="fl' + (f === S.floor ? ' on' : '') + '" aria-pressed="' + (f === S.floor) + '" onclick="S.floor=\'' + f + '\';S.fsel={};render()">' + f + '</button>').join('');
+  const flt = S.fflt || 'all', vis = it.filter(i => flMatch(i, flt));
+  const stores = [...new Set(vis.map(i => i.store))];
+  const chips = FLOORS.map(f => '<button class="fl' + (f === S.floor ? ' on' : '') + '" aria-pressed="' + (f === S.floor) + '" onclick="S.floor=\'' + f + '\';S.fsel={};S.fflt=\'all\';render()">' + f + '</button>').join('');
   const m = Number(st.ym.slice(5, 7)), del = !!S.fdel, sel = S.fsel || {};
   S.fdelStores = stores;
-  const body = stores.length ? stores.map((s, si) => {
-    const list = it.filter(i => i.store === s);
-    const done = list.filter(i => i.state === 'ok' || i.state === 'bad').length;
+  const body = it.length ? (stores.length ? '<div class="fl-grid">' + stores.map((s, si) => {
+    const list = vis.filter(i => i.store === s);
+    const allS = it.filter(i => i.store === s), done = allS.filter(i => i.state === 'ok' || i.state === 'bad').length;
     const can = list.filter(x => x.checkId);
-    return '<div class="store"><div class="store-h"><b>' + h(s) + '</b>' + (del && can.length ? '<button class="btn sm" onclick="fdelStore(' + si + ')">' + (can.every(x => sel[x.checkId]) ? '전체 해제' : '전체 선택') + '</button>' : '<small style="color:var(--muted)">' + done + ' / ' + list.length + '</small>') + '</div>' +
+    return '<div class="store"><div class="store-h"><b>' + h(s) + '</b>' + (del && can.length ? '<button class="btn sm" onclick="fdelStore(' + si + ')">' + (can.every(x => sel[x.checkId]) ? '전체 해제' : '전체 선택') + '</button>' : '<small style="color:var(--muted)">' + done + ' / ' + allS.length + '</small>') + '</div>' +
       list.map(i => {
         const has = i.state === 'ok' || i.state === 'bad';
         const sub = has ? i.at + ' 입력' + (i.late ? ' · 기한 후' : '') : (i.state === 'miss' ? m + '월 ' + st.window.end + '일까지 입력 없음' : m + '월 ' + st.window.end + '일까지 입력 받는 중');
-        if (del && has) return '<button class="feb" aria-pressed="' + !!sel[i.checkId] + '" onclick="fdelPick(\'' + i.checkId + '\')"><span style="font-size:22px;width:28px">' + (sel[i.checkId] ? '☑' : '☐') + '</span><span class="fname"><b>' + h(i.name) + '</b><small>' + h(sub) + '</small></span><span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
-        return '<button class="feb" ' + (has && !del ? 'onclick="detail(\'' + i.checkId + '\')"' : 'disabled') + '><span class="fname"><b>' + h(i.name) + '</b><small>' + h(sub) + '</small></span>' +
+        if (del && has) return '<button class="feb" aria-pressed="' + !!sel[i.checkId] + '" onclick="fdelPick(\'' + i.checkId + '\')"><span style="font-size:22px;width:28px">' + (sel[i.checkId] ? '☑' : '☐') + '</span><span class="fname"><b>' + h(i.name) + '</b><small>' + h(sub) + '</small></span><span class="fl-dots" aria-hidden="true"></span><span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
+        return '<button class="feb" ' + (has && !del ? 'onclick="detail(\'' + i.checkId + '\')"' : 'disabled') + '><span class="fname"><b>' + h(i.name) + '</b><small>' + h(sub) + '</small></span><span class="fl-dots" aria-hidden="true"></span>' +
           (i.late ? '<span class="chip c-wait">기한 후</span>' : '') + '<span class="chip ' + STATE[i.state][1] + '">' + STATE[i.state][0] + '</span></button>';
       }).join('') + '</div>';
-  }).join('') : '<div class="banner b-gray">' + S.floor + '에 등록된 소화기가 없습니다.</div>';
+  }).join('') + '</div>' : '<div class="banner b-gray">고른 상태에 해당하는 소화기가 없습니다.</div>') : '<div class="banner b-gray">' + S.floor + '에 등록된 소화기가 없습니다.</div>';
   return topbar('월별 점검 현황 › ' + ymLabel(st.ym) + ' ›', S.floor + ' · 소화기 ' + it.length + '대') + '<div class="wrap list">' +
-    '<div style="display:flex;gap:var(--sp-1);overflow-x:auto;padding-bottom:var(--sp-1)">' + chips + '</div>' + (del ? ckDelBanner + '<div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="fdelOff()">취소</button><button class="btn big delpri" style="flex:2" ' + (fdelIds().length ? '' : 'disabled ') + 'onclick="fdelAsk()">선택 ' + fdelIds().length + '개 삭제</button></div>' : (eqDelCan() && it.some(i => i.checkId) ? '<button class="btn del" style="min-height:52px" onclick="fdelOn()">점검 삭제</button>' : '')) + body +
+    '<div style="display:flex;gap:var(--sp-1);overflow-x:auto;padding-bottom:var(--sp-1)">' + chips + '</div>' + (it.length ? flFilterBar(flt, it, 'fflt') : '') + (del ? ckDelBanner + '<div style="display:flex;gap:var(--sp-2)"><button class="btn big" style="flex:1" onclick="fdelOff()">취소</button><button class="btn big delpri" style="flex:2" ' + (fdelIds().length ? '' : 'disabled ') + 'onclick="fdelAsk()">선택 ' + fdelIds().length + '개 삭제</button></div>' : (eqDelCan() && it.some(i => i.checkId) ? '<button class="btn del" style="min-height:52px" onclick="fdelOn()">점검 삭제</button>' : '')) + body +
     '<small style="text-align:center;color:var(--muted)">점검완료 · 이상 있음을 누르면 매장에서 입력한 내용을 봅니다' + (eqDelCan() ? '' : '<br>점검 삭제는 소장 · 부소장 · 파트장만 할 수 있습니다') + '</small></div>';
 }
 /* 점검 내용 팝업 (②·③ 공통, 결정 290): 제목 줄 · 내용(스크롤) · 아래 [점검 기록 삭제] [닫기]. 삭제 버튼은 소장·부소장·파트장만 (결정 386), 서버도 거절 */

@@ -535,8 +535,17 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   assert(readTable_('전열기기').rows.find(x => x['관리번호'] === 'B1-15-1')['매장명'] === '새매장2', '전열: 기기의 매장명도 바뀜');
   r = ehStoreDelete(tk, nw.id); assert(r.count === 1 && !r.stores.some(s => s.id === nw.id), '전열: 매장 삭제 = 기기도 삭제');
   assert(ehStoreSave(tk, { floor: 'B1', name: '또새매장' }).stores.find(s => s.name === '또새매장').no === 16, '전열: 지운 매장번호는 다시 안 씀');
-  r = ehStoreSave(tk, { floor: '팝업', name: '팝업매장' }); const pp = r.stores.find(s => s.name === '팝업매장');
-  assert(ehSave(tk, { esId: pp.id, name: '다리미', w: '1600', m1: '5F 파트리더', date: '2026-12-26' }).saved === '팝업-1-1', '전열: 팝업 번호 팝업-1-1');
+  assert(!ehStoreSave(tk, { floor: 'POPUP', name: '기한없는팝업' }).ok, '전열: POPUP 매장 사용기한 없으면 거부');
+  r = ehStoreSave(tk, { floor: 'POPUP', name: '팝업매장', pStart: '2026-12-01', pEnd: '2099-12-31' }); const pp = r.stores.find(s => s.name === '팝업매장');
+  const ppSaved = ehSave(tk, { esId: pp.id, name: '다리미', w: '1600', m1: '5F 파트리더', date: '2026-12-26' });
+  assert(ppSaved.saved === 'POPUP-1-1', '전열: POPUP 번호 POPUP-1-1');
+  const ppItem = ppSaved.stores.find(s => s.id === pp.id).items[0];
+  const pvOk = ehView_(ppItem.token);
+  assert(pvOk.ok && pvOk.item.pEnd === '2099-12-31', '전열: POPUP 기한 내 QR 정상 확인');
+  ehStoreSave(tk, { id: pp.id, name: '팝업매장', pStart: '2020-01-01', pEnd: '2020-01-31' });
+  const pvExp = ehView_(ppItem.token);
+  assert(!pvExp.ok && pvExp.expired === true && /사용기한이 지나/.test(pvExp.error), '전열: POPUP 기한 만료 시 QR 사용불가');
+  ehStoreSave(tk, { id: pp.id, name: '팝업매장', pStart: '2026-12-01', pEnd: '2099-12-31' });
   // QR 필증 보기 · 삭제
   const v = ehView_(kettle.token); assert(v.ok && v.item.no === 'B1-13-4' && v.item.store === '고디바' && !v.item.token, '전열: QR 필증 정보 (로그인 없음)');
   assert(!ehView_('bad!').ok && !ehView_('zzzzzzzzzzzz').ok, '전열: 이상한·없는 QR 거부');
@@ -553,8 +562,8 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
   const dv = ehView_(kettle.token); assert(!dv.ok && /삭제된 필증/.test(dv.error), '전열: 지운 필증 QR은 「삭제된 필증」');
   // 많이 고칠 때(6줄 이상) 표 한 번에 다시 쓰기
   for (let i = 0; i < 6; i++) ehSave(tk, { esId: pp.id, name: '기기' + i, w: '10', m1: 'x', date: '2026-12-26' });
-  const ids = ehList(tk, '팝업').stores[0].items.map(i => i.id);
-  r = ehPrinted(tk, ids, '팝업'); assert(r.count === 7 && r.stores[0].items.every(i => i.printed), '전열: 7대 출력 표시 (한 번에 쓰기)');
+  const ids = ehList(tk, 'POPUP').stores[0].items.map(i => i.id);
+  r = ehPrinted(tk, ids, 'POPUP'); assert(r.count === 7 && r.stores[0].items.every(i => i.printed), '전열: 7대 출력 표시 (한 번에 쓰기)');
   assert(readTable_('전열기기').rows.every(x => x['eh_id'] && x['qr_token']), '전열: 한 번에 다시 써도 다른 줄 그대로');
   assert(sheets['전열기기'].rows.slice(1).every(row => row.every(c => typeof c === 'string')), '전열: 시트 값은 모두 글자 (결정 54)');
   // 엑셀 칸 서식 「매장명 : 」 빼기 · 다른 층 번호(B1 매장에 2F-1-x)는 새 번호, 매장번호도 그 층 번호로만
@@ -567,6 +576,23 @@ assert(safeName_('a b/c_d(2)') === 'a-b-c-d-2', '이름 정리 규칙');
     ['', '', '층 :', ' B3'], ['', '', '매장명 :', '구내매점'], ['No', '기기명', '사용처', '용량(W)'], ['1', '냉장고', '구내매점', '78']] });
   assert(pn.stores.map(s => s.name + s.no).join() === '검품장1,구내매점2' && pn.items.map(x => x.no).join() === 'B3-1-1,B3-2-1' && pn.items[0].m2 === '검품장관리자' && pn.items.length === 2,
     '전열: 새 양식 (매장명 옆 칸 · 빈 줄 건너뜀 · 관리번호 열 없으면 새 번호) ' + pn.stores.map(s => s.name) + ' ' + pn.items.map(x => x.no));
+  // 2026-12 엑셀(기존 관리대장) 오타 8가지
+  const H = ['No', '관리번호', '기기명', '사용처', '용량(W)', '제조사', '관리책임자', '', '승인일자'];
+  const L = (f, n) => [['', '', '층 :', f], ['', '', '매장명 :', n], H];
+  const ex = ehParse_({
+    'B1F': [].concat(L('B1', '알렉산드르'), [['No', '', '기기명', '사용처', '용량(W)'], ['1', 'B1F-58-1', '전기주전자', '알렉산드르', '1.200W'], ['2', 'B1F-58-2', '', '알렉산드르'], ['3', 'B1F-58-553', '', '알렉산드르']],   // 관리번호 머리칸 빔 · 번호만 있는 빈 줄
+      L('B1', '노아스'), [['', 'B1-57-46', '전기 주전자', '노아스', '1000', '', '', '', '2024.0.1.13'], ['2', 'B1-57-47', '냉장고', '노아스', '1.5kW', '', '', '', '20.25.09.03'], ['3', 'B1-57-48', '오븐', '노아스', '2,000', '', '', '', '20224.08.20']]),   // No 빔 · kW · 날짜 오타
+    '1F': [].concat(L('1F', '샤넬'), [['1', '1F-5-1', '가습기', '루이비통', '500'], ['2', '1F-5-2', '조명', '루이비통', '600']], L('1F', ''), [['1', '1F-9-1', '히터', '라콘차', '700']],
+      L('1F', '시셜사무실'), [['1', '1F-3-1', '난로', '시설사무실', '800'], ['2', '1F-3-2', '선풍기', '', '40']], L('1F', '더페어링'), [['1', '1F-8-1', '오븐', '더페어링', '900'], ['2', '1F-8-2', '냉장고', '더 페어링', '90']]),
+    '6F': [].concat(L('6F', '두레'), [['1', '6F-4-1', '냉각기', '두레', '300']], L('6F', '다른집'), [['1', '6F-5-1', '냉장고', '다른집', '400']], L('6F', '빈집'), [['1', '6F-6-1', '', '빈집']])
+  });
+  const nm = ex.stores.map(s => s.floor + s.name).join();
+  assert(nm === 'B1알렉산드르,B1노아스,1F루이비통,1F라콘차,1F시설사무실,1F더페어링,6F두레,6F다른집', '전열: 샤넬 머리글 아래 루이비통 → 루이비통 · 빈 매장명 → 사용처 · 오타 시셜 → 시설 · 사용처 두 가지면 그대로 · 기기 없는 빈집 뺌 ' + nm);
+  assert(ex.items.filter(x => x.store === 0).map(x => x.no).join() === 'B1-58-1', '전열: 관리번호 머리칸 빈 쪽도 번호 그대로 읽고, 번호만 있는 빈 줄은 뺌 ' + ex.items.filter(x => x.store === 0).map(x => x.no));
+  assert(ex.items.filter(x => x.store === 1).map(x => x.no + ':' + x.w + ':' + x.date).join() === 'B1-57-46:1000:2024-01-13,B1-57-47:1500:2025-09-03,B1-57-48:2000:2024-08-20', '전열: No 빈칸 줄 살림 · kW→W · 날짜 오타 바로잡기 ' + ex.items.filter(x => x.store === 1).map(x => x.no + ':' + x.w + ':' + x.date));
+  assert(ex.items[0].w === '1200' && ex.check.blank === 3 && ex.check.kw === 2 && ex.check.dateFix === 3 && ex.check.fixes.length === 3 && ex.check.emptyStores === 1, '전열: 검사 숫자 ' + JSON.stringify([ex.check.blank, ex.check.kw, ex.check.dateFix, ex.check.fixes, ex.check.emptyStores]));
+  const xx = ehParse_({ '6F': [].concat(L('6F', '두레'), [['1', '6F-4-1', '냉각기', '두레', '300']], L('6F', '다른집'), [['1', '6F-5-1', '냉장고', '다른집', '400']]) }, ['6F|두레']);
+  assert(xx.stores.length === 1 && xx.stores[0].name === '다른집' && xx.items.length === 1 && xx.items[0].store === 0 && xx.check.excluded === 1 && xx.check.list.length === 2, '전열: 고른 매장 제외 (회색 6F 매장) ' + JSON.stringify(xx.check));
 }
 
 // 공사장 점검 (결정 100): 현장 · 기본 항목 9개 · 저장(점검자·시각 자동, 사진) · PDF 날짜별·현장별 · 관리자만 기본 항목

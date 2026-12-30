@@ -161,14 +161,17 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   // ── 소화기 점검 메뉴 ──
   await p.evaluate(() => go('fire'));
   const menu = await p.locator('.wrap.list').innerText();
-  ok(/① 소화기\/소화전\/공기호흡기 QR 관리/.test(menu) && !/QR 관리 · 인쇄/.test(menu) && /② 매장별 소화기 점검 현황/.test(menu) && /③ 층별 소화전\/소화기\/공기호흡기 점검 현황/.test(menu) && !/④/.test(menu) && !/⑤/.test(menu) && !/점검 입력/.test(menu) && !/수정중/.test(menu), '1) 메뉴: ①②③만 — 새 이름(슬래시), ④ 소화전 점검 입력·⑤ 공기호흡기 점검 입력 줄은 없어짐');
+  const rowTexts = await p.locator('.wrap.list button.row').allInnerTexts();
+  const rowSmalls = await p.locator('.wrap.list button.row small').count();
+  const rowFont = await p.locator('.wrap.list button.row b').first().evaluate(e => getComputedStyle(e).fontSize);
+  ok(rowTexts.map(s => s.trim()).join('|') === '소화기/소화전/공기호흡기 QR 관리|매장별 소화기 점검 현황|공용부 소화기/소화전/공기호흡기 점검 현황' && rowSmalls === 0 && rowFont === '15px' && !/[①②③④⑤]/.test(menu) && !/점검 입력/.test(menu) && !/수정중/.test(menu), '1) 메뉴: ①②③·안내문구 삭제, 15px 통일, 3번 「공용부 소화기/소화전/공기호흡기 점검 현황」');
   ok(/소화기\/소화전\/공기호흡기 점검/.test(await p.locator('header.top').innerText()), '1-1) 메뉴 제목 「소화기/소화전/공기호흡기 점검」');
 
   await p.locator('text=소화전·소화기·공기호흡기 기한 지남').waitFor();
   ok(/이번 달 소화전·소화기·공기호흡기[\s\S]*0 \/ 2곳/.test(await p.locator('.wrap.list').innerText()) && /미입력 2곳/.test(await p.locator('.wrap.list').innerText()), '1-2) 메뉴 맨 위: 소화전·공기호흡기 이번 달 0 / 2곳 + 미입력 알림');
   await shot(p, 'a_menu');
   // ── ① QR 관리 v2 (결정 228): 탭 · 층→위치 아코디언 (모두 접힘으로 시작) ──
-  await p.click('text=① 소화기/소화전/공기호흡기 QR 관리');
+  await p.click('text=소화기/소화전/공기호흡기 QR 관리');
   ok(/소화기\/소화전\/공기호흡기 QR 관리/.test(await p.locator('header.top').innerText()), '1-2) QR 관리 제목 「소화기/소화전/공기호흡기 QR 관리」');
   await p.locator('.ac-h').first().waitFor();
   ok(await p.locator('.seg button').allInnerTexts().then(t => t.join() === '소화기,공용부 소화기,소화전,공기호흡기') && await p.locator('.seg button.on').innerText() === '소화기', '2) QR 관리: 소화기 / 소화전 / 공기호흡기 탭, 처음은 소화기');
@@ -612,6 +615,61 @@ const BASE = 'http://localhost:' + PORT + '/ws/';
   ok(await p.locator('#send').isDisabled() && /압력계 사진을 찍어 주세요/.test(await p.locator('#miss').innerText()), '76) 압력계 사진이 없으면 [저장하기] 꺼짐 · 상태는 사진 없이 고름');
   await p.evaluate(() => { S.photo.gauge = 'data:image/jpeg;base64,/9j/'; renderShot('gauge'); update(); });
   ok(await p.locator('#send').isEnabled(), '77) 압력계 사진만 있으면 [저장하기] 켜짐 (상태 사진은 필요 없음)');
+
+  // ══ ②·③ 월별 점검 현황 미입력 리스트 보기 + PNG 파일 받기 ══
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.goto(BASE + 'app.html'); await p.locator('.grid6').waitFor();
+  // ② 매장별 소화기 점검 현황
+  await p.evaluate(() => openStatus()); await p.locator('.tree').waitFor();
+  const feMissBtn = p.locator('button:has-text("미입력 리스트 보기")');
+  ok(await feMissBtn.count() === 1 && /개 매장 · \d+대/.test(await feMissBtn.innerText()), '78) ② 월별 현황: [미입력 리스트 보기 (n개 매장 · m대)] 버튼');
+  await feMissBtn.click(); await p.locator('.miss-grp').first().waitFor();
+  const feDlg = await p.locator('.dialog').innerText();
+  await shot(p, 'miss_fe_list');
+  ok(/미입력 리스트/.test(feDlg) && /1F/.test(feDlg) && /카페/.test(feDlg) && await p.locator('.dialog button:text-is("PNG 파일 받기")').count() === 1, '79) ② 미입력 리스트 창: 층별·매장별 목록 + [PNG 파일 받기]');
+  await p.click('.dialog button:text-is("PNG 파일 받기")'); await p.locator('#missPngImg').waitFor();
+  const fePngSrc = await p.locator('#missPngImg').getAttribute('src');
+  const fePngDl = await p.locator('.dialog a:text-is("다시 내려받기")').getAttribute('download');
+  await shot(p, 'miss_fe_png');
+  ok(fePngSrc && fePngSrc.startsWith('data:image/png;base64,') && fePngSrc.length > 1000 && fePngDl === YM + '_소화기_미입력리스트.png', '80) ② PNG 파일 생성 및 미리보기 (' + fePngDl + ')');
+  await p.click('.dialog button:text-is("목록으로")'); await p.locator('.miss-grp').first().waitFor();
+  await p.click('.dialog button:text-is("닫기")'); await p.locator('.dialog').waitFor({ state: 'detached' });
+  // ③ 층별 소화전/소화기/공기호흡기 점검 현황
+  await p.evaluate(() => openHyd()); await p.locator('.tree').waitFor();
+  const eqMissBtn = p.locator('button:has-text("미입력 리스트 보기")');
+  ok(await eqMissBtn.count() === 1 && /개 층 · \d+곳/.test(await eqMissBtn.innerText()), '81) ③ 층별 현황: [미입력 리스트 보기 (n개 층 · m곳)] 버튼');
+  await eqMissBtn.click(); await p.locator('.miss-grp').first().waitFor();
+  const eqDlg = await p.locator('.dialog').innerText();
+  await shot(p, 'miss_eq_list');
+  ok(/미입력 리스트/.test(eqDlg) && /공기호흡기|소화전|공용부 소화기/.test(eqDlg) && await p.locator('.dialog button:text-is("PNG 파일 받기")').count() === 1, '82) ③ 미입력 리스트 창: 층별·종류별 장비 목록 + [PNG 파일 받기]');
+  await p.click('.dialog button:text-is("PNG 파일 받기")'); await p.locator('#missPngImg').waitFor();
+  const eqPngSrc = await p.locator('#missPngImg').getAttribute('src');
+  const eqPngDl = await p.locator('.dialog a:text-is("다시 내려받기")').getAttribute('download');
+  ok(eqPngSrc && eqPngSrc.startsWith('data:image/png;base64,') && eqPngSrc.length > 1000 && eqPngDl === YM + '_소화전공기호흡기_미입력리스트.png', '83) ③ PNG 파일 생성 및 미리보기 (' + eqPngDl + ')');
+  await p.click('.dialog button[aria-label="닫기"]');
+
+  // ══ PC QR 관리 B+C 결합(2열 + 점선 가이드) 및 ②·③ 층 안 상태 필터 ══
+  await p.setViewportSize({ width: 1280, height: 900 });
+  await p.evaluate(() => openQr()); await p.locator('.ac-h').first().waitFor();
+  await p.locator('.ac-t.big:has-text("1F")').click(); await p.locator('.ac-b.qr-grid .ac-dots').first().waitFor();
+  const qrGridCols = await p.locator('.ac-b.qr-grid').first().evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+  const qrDotsVis = await p.locator('.ac-b.qr-grid .ac-dots').first().evaluate(e => getComputedStyle(e).display !== 'none');
+  await shot(p, 'pc_qr_bc');
+  ok(qrGridCols === 2 && qrDotsVis, '84) PC QR 관리: 2열 격자(.qr-grid) + 점선 가이드(.ac-dots) 표시');
+  await p.evaluate(() => openStatus()); await p.locator('.floor').first().waitFor();
+  await p.click('.floor:has-text("1F")'); await p.locator('.fl-grid').first().waitFor();
+  const flGridCols = await p.locator('.fl-grid').first().evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+  ok(flGridCols === 2 && await p.locator('.seg button:has-text("전체")').count() === 1 && await p.locator('.seg button:has-text("미입력")').count() === 1 && await p.locator('.seg button:has-text("이상 있음")').count() === 1, '85) ② 층 화면: PC 2열(.fl-grid) + [전체][미입력][이상 있음] 필터');
+  await shot(p, 'pc_floor_bc');
+  await p.click('.seg button:has-text("이상 있음")');
+  ok(/고른 상태에 해당하는 소화기가 없습니다/.test(await p.locator('.wrap.list').innerText()), '86) ② 층 화면 [이상 있음] 필터: 해당 항목 없으면 안내 표시');
+  await p.click('.seg button:has-text("미입력")');
+  ok(await p.locator('.store').count() >= 1, '87) ② 층 화면 [미입력] 필터: 미입력 매장 표시');
+  await p.evaluate(() => openHyd()); await p.locator('.floor').first().waitFor();
+  await p.click('.floor:has-text("B1")'); await p.locator('.store .fl-grid').first().waitFor();
+  const hGridCols = await p.locator('.store .fl-grid').first().evaluate(e => getComputedStyle(e).gridTemplateColumns.split(' ').length);
+  ok(hGridCols === 2 && await p.locator('.seg button:has-text("미입력")').count() === 1, '88) ③ 층 화면: PC 2열(.store .fl-grid) + 상태 필터');
+  await shot(p, 'pc_hyd_bc');
 
   ok(!errs.length, '41) 화면 오류 없음 ' + (errs.length ? JSON.stringify(errs) : ''));
   await b.close(); srv.close();

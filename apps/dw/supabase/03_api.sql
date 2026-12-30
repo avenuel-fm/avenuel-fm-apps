@@ -378,7 +378,7 @@ begin
     k := f->>0;
     d := d || jsonb_build_object(k, coalesce(last.data->k, '""'::jsonb));
   end loop;
-  foreach k in array array['notes', 'notesPhotos', 'rulesAck', 'safetySig', 'salesSig', 'respSig', 'safetySigDate', 'salesSigDate', 'respSigDate',
+  foreach k in array array['notes', 'notesPhotos', 'planPin', 'rulesAck', 'safetySig', 'salesSig', 'respSig', 'safetySigDate', 'salesSigDate', 'respSigDate',
       'agreeChecks', 'agreeRespSig', 'agreeRespSigDate', 'agreeLotteSig', 'agreeLotteSigDate'] loop
     d := d || jsonb_build_object(k, '');
   end loop;
