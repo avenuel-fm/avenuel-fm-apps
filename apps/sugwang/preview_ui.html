@@ -4064,15 +4064,20 @@ tr.baek-gray.baek-hidden {
       }
     }
     KOONE_APPLIED_COUNT = results.length;
-    if (applied > 0) saveDraftToLocalStorage(false);
+    if (applied > 0) {
+      renderFnbTable();
+      saveDraftToLocalStorage(false);
+    }
   }
 
   async function startKooneAutoFetch(targetId = null) {
-    const fnbItems = (getActiveMeta().fnb || []).map(x => ({ row: x.row, idx: x.idx, name: x.name }));
+    const activeFnb = (getActiveMeta().fnb || []);
+    const fallbackFnb = (typeof STORES_META !== 'undefined' && STORES_META.fnb) ? STORES_META.fnb : [];
+    const fnbItems = (activeFnb.length ? activeFnb : fallbackFnb).map(x => ({ row: x.row, idx: x.idx, name: x.name }));
     const period = getCurrentPeriodStr();
     const confirmMsg = targetId
       ? `계정(${targetId}) 고지서 PDF를 코원에너지서비스에서 다시 수집하시겠습니까?`
-      : `코원에너지서비스에서 11개 매장 고지서 PDF를 자동 수집하고 표에 반영할까요?\n(기준 연월: ${period} · 약 1~2분 소요)`;
+      : `코원에너지서비스에서 11개 매장 고지서를 자동 수집해 F&B 가스 탭에 첨부하고, 통합 PDF 1개 파일로 저장할까요?\n(기준 연월: ${period} · 약 1~2분 소요)`;
     if (!confirm(confirmMsg)) return;
 
     KOONE_APPLIED_COUNT = 0;
@@ -4135,10 +4140,16 @@ tr.baek-gray.baek-hidden {
 
       const okList = results.filter(r => r.status === 'success');
       const errList = results.filter(r => r.status !== 'success');
-      const summary = `성공 ${okList.length}건 / 실패 ${errList.length}건 (PDF 저장 위치: ${st.archive_dir || 'output/고지서_PDF'})`;
-      updateKooneProgressUI(true, '코원 고지서 PDF 자동 수집 완료', `${results.length} / ${total}`, 100, summary);
+      const mergedInfo = st.merged_pdf_name ? ` · 통합 PDF 저장: ${st.merged_pdf_name}` : '';
+      const summary = `성공 ${okList.length}건 / 실패 ${errList.length}건${mergedInfo}`;
+      updateKooneProgressUI(true, '코원 고지서 자동 수집 및 통합 PDF 저장 완료', `${results.length} / ${total}`, 100, summary);
+      const logEl = document.getElementById('kooneProgressLog');
+      if (logEl && st.merged_pdf_url && st.merged_pdf_name) {
+        logEl.innerHTML = `${summary} <a href="${API_BASE}${st.merged_pdf_url}" download style="margin-left:8px; color:var(--navy); font-weight:600; text-decoration:underline;">통합 PDF 열기/다운로드</a>`;
+      }
+      renderFnbTable();
       saveDraftToLocalStorage(false);
-      showTopToast(`코원 고지서 ${okList.length}건 자동 수집 완료`);
+      showTopToast(`코원 고지서 ${okList.length}건 자동 첨부 및 통합 PDF 저장 완료`);
       if (errList.length) {
         alert('일부 매장 수집에 실패했습니다:\n' + errList.map(e => `- ${e.store_name} (${e.id}): ${e.message}`).join('\n'));
       }

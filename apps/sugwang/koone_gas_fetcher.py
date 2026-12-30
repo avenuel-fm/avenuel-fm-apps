@@ -2,7 +2,9 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import time
+import fitz
 from playwright.sync_api import sync_playwright
 from auto_sugwang_engine import parse_fnb_gas_file
 
@@ -51,7 +53,7 @@ def _find_matching_fnb_row(account, fnb_stores):
     return None
 
 
-def _fetch_single_account(context, account, fnb_dir, archive_dir, rel_prefix, fnb_stores):
+def _fetch_single_account(context, account, fnb_dir, tmp_dir, rel_prefix, fnb_stores):
     acc_id = str(account.get("id") or "").strip()
     acc_pw = str(account.get("pw") or "").strip()
     store_name = str(account.get("store_name") or acc_id).strip()
@@ -98,7 +100,7 @@ def _fetch_single_account(context, account, fnb_dir, archive_dir, rel_prefix, fn
                 "filename": fname,
                 "parsed_ok": False,
                 "message": err_msg,
-            }
+            }, None
 
         # 2. 요금조회/납부 이동
         page.goto(KOONE_CHARGE_URL, wait_until="domcontentloaded", timeout=30000)
@@ -121,7 +123,7 @@ def _fetch_single_account(context, account, fnb_dir, archive_dir, rel_prefix, fn
                 "filename": fname,
                 "parsed_ok": False,
                 "message": "청구서 인쇄 버튼을 찾지 못했습니다.",
-            }
+            }, None
 
         with context.expect_page(timeout=20000) as popup_info:
             print_btn.click(force=True)
@@ -133,11 +135,11 @@ def _fetch_single_account(context, account, fnb_dir, archive_dir, rel_prefix, fn
             pass
         popup.wait_for_timeout(1500)
 
-        # 4. 1페이지 세로 방향 PDF 저장
+        # 4. 임시 폴더에 1페이지 세로 방향 PDF 저장 (최종 병합 후 개별 파일 삭제)
         os.makedirs(fnb_dir, exist_ok=True)
-        os.makedirs(archive_dir, exist_ok=True)
-        archive_pdf_path = os.path.join(archive_dir, fname)
-        popup.pdf(path=archive_pdf_path, format="A4", page_ranges="1", print_background=True)
+        os.makedirs(tmp_dir, exist_ok=True)
+        tmp_pdf_path = os.path.join(tmp_dir, fname)
+        popup.pdf(path=tmp_pdf_path, format="A4", page_ranges="1", print_background=True)
 
         # 팝업 닫기
         try:
@@ -155,14 +157,12 @@ def _fetch_single_account(context, account, fnb_dir, archive_dir, rel_prefix, fn
             except Exception:
                 pass
 
-        # 6. 업로드 폴더 복사 + 기존 F&B 파서로 수치/미리보기 추출
+        # 6. 기존 F&B 파서로 수치 추출 및 미리보기 PNG 생성 (개별 PDF는 남기지 않음)
         row_tag = str(matched_row) if matched_row is not None else acc_id
-        src_pdf_path = os.path.join(fnb_dir, f"row_{row_tag}_src.pdf")
         img_name = f"row_{row_tag}.png"
         img_path = os.path.join(fnb_dir, img_name)
-        shutil.copy2(archive_pdf_path, src_pdf_path)
 
-        parsed = parse_fnb_gas_file(src_pdf_path, img_path, is_staff=is_staff)
+        parsed = parse_fnb_gas_file(tmp_pdf_path, img_path, is_staff=is_staff)
         parsed.pop("raw_text", None)
         img_url = ""
         if os.path.isfile(img_path):
@@ -175,13 +175,12 @@ def _fetch_single_account(context, account, fnb_dir, archive_dir, rel_prefix, fn
             "matched_row": matched_row,
             "matched_name": matched_store.get("name", store_name) if matched_store else store_name,
             "filename": fname,
-            "archive_path": archive_pdf_path,
             "img_url": img_url,
             "usage": parsed.get("usage"),
             "amount": parsed.get("amount"),
             "parsed_ok": bool(parsed.get("parsed_ok")),
             "message": parsed.get("message") or "수집 완료",
-        }
+        }, tmp_pdf_path
     except Exception as e:
         return {
             "status": "error",
@@ -191,7 +190,7 @@ def _fetch_single_account(context, account, fnb_dir, archive_dir, rel_prefix, fn
             "filename": fname,
             "parsed_ok": False,
             "message": str(e),
-        }
+        }, None
     finally:
         if popup is not None:
             try:
@@ -208,10 +207,30 @@ def _fetch_single_account(context, account, fnb_dir, archive_dir, rel_prefix, fn
             pass
 
 
+def _merge_pdfs_to_single_file(pdf_paths, merged_pdf_path):
+    if not pdf_paths:
+        return ""
+    os.makedirs(os.path.dirname(merged_pdf_path), exist_ok=True)
+    merged_doc = fitz.open()
+    try:
+        for p in pdf_paths:
+            if not p or not os.path.isfile(p):
+                continue
+            with fitz.open(p) as src_doc:
+                merged_doc.insert_pdf(src_doc)
+        if merged_doc.page_count == 0:
+            return ""
+        merged_doc.save(merged_pdf_path)
+    finally:
+        merged_doc.close()
+    return merged_pdf_path
+
+
 def fetch_koone_bills(
     base_dir,
     fnb_dir,
-    archive_dir,
+    output_dir,
+    period,
     rel_prefix,
     fnb_stores=None,
     target_id=None,
@@ -228,47 +247,72 @@ def fetch_koone_bills(
 
     total = len(accounts)
     results = []
-    with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        context = browser.new_context(viewport={"width": 1280, "height": 900})
-        try:
-            for idx, acc in enumerate(accounts):
-                if progress_cb:
-                    progress_cb({
-                        "phase": "running",
-                        "current_index": idx,
-                        "total": total,
-                        "current_store": acc.get("store_name", ""),
-                        "current_id": acc.get("id", ""),
-                        "results": list(results),
-                    })
-                res = _fetch_single_account(
-                    context=context,
-                    account=acc,
-                    fnb_dir=fnb_dir,
-                    archive_dir=archive_dir,
-                    rel_prefix=rel_prefix,
-                    fnb_stores=fnb_stores or [],
-                )
-                results.append(res)
-                if progress_cb:
-                    progress_cb({
-                        "phase": "running",
-                        "current_index": idx + 1,
-                        "total": total,
-                        "current_store": acc.get("store_name", ""),
-                        "current_id": acc.get("id", ""),
-                        "results": list(results),
-                    })
-                time.sleep(0.3)
-        finally:
-            try:
-                context.close()
-            except Exception:
-                pass
-            try:
-                browser.close()
-            except Exception:
-                pass
+    collected_pdfs = []
+    tmp_dir = tempfile.mkdtemp(prefix="koone_pdf_")
+    merged_name = f"F&B_가스_고지서_통합({period or 'default'}).pdf"
+    merged_pdf_path = os.path.join(output_dir, merged_name)
 
-    return results
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            context = browser.new_context(viewport={"width": 1280, "height": 900})
+            try:
+                for idx, acc in enumerate(accounts):
+                    if progress_cb:
+                        progress_cb({
+                            "phase": "running",
+                            "current_index": idx,
+                            "total": total,
+                            "current_store": acc.get("store_name", ""),
+                            "current_id": acc.get("id", ""),
+                            "results": list(results),
+                        })
+                    res, pdf_path = _fetch_single_account(
+                        context=context,
+                        account=acc,
+                        fnb_dir=fnb_dir,
+                        tmp_dir=tmp_dir,
+                        rel_prefix=rel_prefix,
+                        fnb_stores=fnb_stores or [],
+                    )
+                    results.append(res)
+                    if pdf_path:
+                        collected_pdfs.append(pdf_path)
+                    if progress_cb:
+                        progress_cb({
+                            "phase": "running",
+                            "current_index": idx + 1,
+                            "total": total,
+                            "current_store": acc.get("store_name", ""),
+                            "current_id": acc.get("id", ""),
+                            "results": list(results),
+                        })
+                    time.sleep(0.3)
+            finally:
+                try:
+                    context.close()
+                except Exception:
+                    pass
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+
+        saved_merged = _merge_pdfs_to_single_file(collected_pdfs, merged_pdf_path)
+    finally:
+        # 개별 PDF 임시 폴더 완전 삭제 (최종 통합 PDF 1개만 로컬 보관)
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        # 기존 uploads 내 개별 _src.pdf 잔여물도 정리
+        if os.path.isdir(fnb_dir):
+            for fn in os.listdir(fnb_dir):
+                if fn.lower().endswith(".pdf"):
+                    try:
+                        os.remove(os.path.join(fnb_dir, fn))
+                    except OSError:
+                        pass
+
+    return {
+        "results": results,
+        "merged_pdf_path": saved_merged,
+        "merged_pdf_name": os.path.basename(saved_merged) if saved_merged else "",
+    }

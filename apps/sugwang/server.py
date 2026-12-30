@@ -33,7 +33,9 @@ KOONE_JOB = {
     "current_id": "",
     "results": [],
     "error": "",
-    "archive_dir": "",
+    "merged_pdf_name": "",
+    "merged_pdf_path": "",
+    "merged_pdf_url": "",
 }
 
 ALLOWED_SLOTS = {
@@ -429,7 +431,6 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                     return
                 upload_root = get_period_upload_dir(period)
                 fnb_dir = os.path.join(upload_root, "fnb_pdf")
-                archive_dir = os.path.join(OUTPUT_DIR, "고지서_PDF", period or "default")
                 rel_prefix = f"/uploads/{period}/fnb_pdf" if period else "/uploads/fnb_pdf"
                 total_cnt = 1 if target_id else len(accounts)
                 KOONE_JOB.update({
@@ -441,7 +442,9 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                     "current_id": "",
                     "results": [],
                     "error": "",
-                    "archive_dir": archive_dir,
+                    "merged_pdf_name": "",
+                    "merged_pdf_path": "",
+                    "merged_pdf_url": "",
                 })
 
             def _worker():
@@ -455,18 +458,29 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                         KOONE_JOB["results"] = list(info.get("results") or [])
 
                 try:
-                    results = fetch_koone_bills(
+                    os.makedirs(OUTPUT_DIR, exist_ok=True)
+                    fetch_res = fetch_koone_bills(
                         base_dir=BASE_DIR,
                         fnb_dir=fnb_dir,
-                        archive_dir=archive_dir,
+                        output_dir=OUTPUT_DIR,
+                        period=period,
                         rel_prefix=rel_prefix,
                         fnb_stores=fnb_stores,
                         target_id=target_id,
                         progress_cb=_on_progress,
                     )
+                    results = fetch_res.get("results") or []
+                    merged_name = fetch_res.get("merged_pdf_name") or ""
+                    merged_path = fetch_res.get("merged_pdf_path") or ""
                     with KOONE_LOCK:
                         KOONE_JOB["results"] = results
                         KOONE_JOB["current_index"] = len(results)
+                        KOONE_JOB["merged_pdf_name"] = merged_name
+                        KOONE_JOB["merged_pdf_path"] = merged_path
+                        KOONE_JOB["merged_pdf_url"] = (
+                            "/api/download?file=" + urllib.parse.quote(merged_name)
+                            if merged_name else ""
+                        )
                         KOONE_JOB["phase"] = "done"
                         KOONE_JOB["running"] = False
                 except Exception as ex:
@@ -477,7 +491,7 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
 
             t = threading.Thread(target=_worker, daemon=True)
             t.start()
-            self._send_json(200, {"status": "started", "total": total_cnt, "archive_dir": archive_dir})
+            self._send_json(200, {"status": "started", "total": total_cnt})
             return
 
         if parsed_url.path == "/api/run_automation":
