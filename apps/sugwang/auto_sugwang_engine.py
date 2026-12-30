@@ -241,6 +241,7 @@ def parse_remote_meter_xls_full(xls_path):
     """
     with open(xls_path, 'r', encoding='utf-8', errors='ignore') as f:
         text = f.read()
+    text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', text)
     fixed_text = re.sub(r'&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)', '&amp;', text)
     root = ET.fromstring(fixed_text)
     ns = {'ss': SS_NS}

@@ -1304,8 +1304,35 @@ tr.baek-gray.baek-hidden {
 
         <!-- F&B 가스 테이블 -->
         <div id="subTabFnb" style="display:none;">
-          <div class="field-tip">※ 각 업소 행에 고지서(PDF·이미지)를 올리거나 위 일괄 첨부 영역을 이용하면 사용량과 사용금액이 자동 추출됩니다.</div>
-          <div id="fnbBatchDropZone" onclick="document.getElementById('fnbBatchInput').click()" ondragover="event.preventDefault(); this.classList.add('dragover');" ondragleave="this.classList.remove('dragover');" ondrop="event.preventDefault(); this.classList.remove('dragover'); processFnbBatchFiles(event.dataTransfer.files);" style="border:1px dashed var(--navy); background:var(--tint); padding:8px 12px; margin-bottom:8px; border-radius:var(--radius); display:flex; align-items:center; justify-content:space-between; cursor:pointer; font-size:12px;">
+          <div class="field-tip">※ 코원에너지서비스 고지서를 자동 수집하거나, 각 업소 행·일괄 첨부 영역에 고지서(PDF·이미지)를 올리면 사용량과 사용금액이 자동 추출됩니다.</div>
+          <div style="border:1px solid var(--line); background:var(--tint); padding:8px 12px; margin-bottom:8px; border-radius:var(--radius); display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <div style="font-size:12px; color:var(--navy);">
+              <b>코원에너지서비스 고지서 PDF 자동 수집 (11개 매장)</b>
+              <span style="display:block; color:var(--text-sub); margin-top:2px;">로그인 → 요금조회/납부 → 청구서 인쇄(1쪽 PDF) → 로그아웃 순서로 자동 수집해 표에 반영합니다.</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+              <button type="button" class="btn-nav" id="btnKooneAccounts" onclick="toggleKooneAccountPanel()" style="height:32px; background:var(--white); color:var(--navy); border:1px solid var(--navy);">계정 목록</button>
+              <button type="button" class="btn-nav" id="btnKooneFetch" onclick="startKooneAutoFetch()" style="height:32px; background:var(--navy); color:var(--white); border:1px solid var(--navy); font-weight:600;">코원 고지서 자동 수집</button>
+            </div>
+          </div>
+          <div id="kooneProgressBox" style="display:none; border:1px solid var(--navy); background:var(--white); padding:8px 12px; margin-bottom:8px; border-radius:var(--radius); font-size:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <b id="kooneProgressTitle" style="color:var(--navy);">수집 준비 중...</b>
+              <span id="kooneProgressCount" style="color:var(--text-sub);">0 / 11</span>
+            </div>
+            <div style="width:100%; height:6px; background:var(--tint); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;">
+              <div id="kooneProgressFill" style="height:100%; width:0%; background:var(--navy);"></div>
+            </div>
+            <div id="kooneProgressLog" style="margin-top:4px; color:var(--text-sub);"></div>
+          </div>
+          <div id="kooneAccountPanel" style="display:none; border:1px solid var(--line); background:var(--white); padding:10px 12px; margin-bottom:8px; border-radius:var(--radius); font-size:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <b style="color:var(--navy);">등록된 코원 계정 목록 (koone_accounts.json)</b>
+              <button type="button" class="btn-nav" onclick="toggleKooneAccountPanel()" style="height:26px;">닫기</button>
+            </div>
+            <div id="kooneAccountList" style="color:var(--text-sub); line-height:1.6;"></div>
+          </div>
+          <div id="fnbBatchDropZone" onclick="document.getElementById('fnbBatchInput').click()" ondragover="event.preventDefault(); this.classList.add('dragover');" ondragleave="event.preventDefault(); this.classList.remove('dragover');" ondrop="event.preventDefault(); this.classList.remove('dragover'); processFnbBatchFiles(event.dataTransfer.files);" style="border:1px dashed var(--navy); background:var(--tint); padding:8px 12px; margin-bottom:8px; border-radius:var(--radius); display:flex; align-items:center; justify-content:space-between; cursor:pointer; font-size:12px;">
             <span><b>고지서 PDF·이미지 일괄 첨부</b> — 여러 업소 고지서를 한 번에 드래그하거나 클릭하면 매장명을 자동 판별해 입력합니다.</span>
             <span class="chip tint" style="background:var(--white); color:var(--navy); border-color:var(--navy);">일괄 선택</span>
           </div>
@@ -1428,7 +1455,19 @@ tr.baek-gray.baek-hidden {
       <!-- 3. F&B 가스 모달 (스크롤 완전 제로 한 화면 전체 노출) -->
       <div id="modalSubFnb" style="display:none;">
         <div class="col-panel" style="max-width:1050px; margin:0 auto;">
-          <div class="col-panel-title">F&B 식당가 가스 사용량</div>
+          <div class="col-panel-title" style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+            <span>F&B 식당가 가스 사용량</span>
+            <button type="button" class="btn-nav" id="btnModalKooneFetch" onclick="startKooneAutoFetch()" style="height:30px; background:var(--navy); color:var(--white); border:1px solid var(--navy); font-weight:600;">코원 고지서 자동 수집</button>
+          </div>
+          <div id="modalKooneProgressBox" style="display:none; border:1px solid var(--navy); background:var(--white); padding:8px 12px; margin-bottom:8px; border-radius:var(--radius); font-size:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <b id="modalKooneProgressTitle" style="color:var(--navy);">수집 준비 중...</b>
+              <span id="modalKooneProgressCount" style="color:var(--text-sub);">0 / 11</span>
+            </div>
+            <div style="width:100%; height:6px; background:var(--tint); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;">
+              <div id="modalKooneProgressFill" style="height:100%; width:0%; background:var(--navy);"></div>
+            </div>
+          </div>
           <div id="modalFnbBatchDropZone" onclick="document.getElementById('fnbBatchInput').click()" ondragover="event.preventDefault(); this.classList.add('dragover');" ondragleave="this.classList.remove('dragover');" ondrop="event.preventDefault(); this.classList.remove('dragover'); processFnbBatchFiles(event.dataTransfer.files);" style="border:1px dashed var(--navy); background:var(--tint); padding:8px 12px; margin-bottom:10px; border-radius:var(--radius); display:flex; align-items:center; justify-content:space-between; cursor:pointer; font-size:12px;">
             <span><b>고지서 PDF·이미지 일괄 첨부</b> — 여러 장을 한 번에 드래그/선택하면 업소별로 자동 배정됩니다.</span>
             <span class="chip tint" style="background:var(--white); color:var(--navy); border-color:var(--navy);">일괄 선택</span>
@@ -3936,6 +3975,175 @@ tr.baek-gray.baek-hidden {
     showTopToast(`F&B 고지서 ${matchedCount}건 자동 매칭 완료`);
     if (unmatched.length) {
       alert('업소명을 자동 매칭하지 못한 파일이 있습니다. 해당 업소 행에 직접 올려 주세요:\n- ' + unmatched.join('\n- '));
+    }
+  }
+
+  let KOONE_POLL_TIMER = null;
+  let KOONE_APPLIED_COUNT = 0;
+
+  async function toggleKooneAccountPanel() {
+    const panel = document.getElementById('kooneAccountPanel');
+    const listEl = document.getElementById('kooneAccountList');
+    if (!panel || !listEl) return;
+    if (panel.style.display === 'block') {
+      panel.style.display = 'none';
+      return;
+    }
+    panel.style.display = 'block';
+    listEl.textContent = '계정 목록 불러오는 중...';
+    try {
+      const res = await fetch(`${API_BASE}/api/koone_accounts`);
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') throw new Error(data.message || '조회 실패');
+      const accs = data.accounts || [];
+      if (!accs.length) {
+        listEl.textContent = '등록된 계정이 없습니다 (koone_accounts.json 확인 필요).';
+        return;
+      }
+      listEl.innerHTML = accs.map((a, i) => `${i + 1}. <b>${a.store_name}</b>${a.code ? ` (${a.code})` : ''} — ID: <code>${a.id}</code> (저장: <code>${a.id}.pdf</code>)`).join('<br>');
+    } catch (e) {
+      listEl.textContent = '계정 목록 조회 오류: ' + e.message;
+    }
+  }
+
+  function updateKooneProgressUI(show, title, countText, pct, logText) {
+    ['kooneProgressBox', 'modalKooneProgressBox'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = show ? 'block' : 'none';
+    });
+    ['kooneProgressTitle', 'modalKooneProgressTitle'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && title !== undefined) el.textContent = title;
+    });
+    ['kooneProgressCount', 'modalKooneProgressCount'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && countText !== undefined) el.textContent = countText;
+    });
+    ['kooneProgressFill', 'modalKooneProgressFill'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el && pct !== undefined) el.style.width = `${pct}%`;
+    });
+    const logEl = document.getElementById('kooneProgressLog');
+    if (logEl && logText !== undefined) logEl.textContent = logText;
+  }
+
+  function setKooneButtonsBusy(busy) {
+    ['btnKooneFetch', 'btnModalKooneFetch'].forEach(id => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.disabled = busy;
+      btn.textContent = busy ? '수집 진행 중...' : '코원 고지서 자동 수집';
+    });
+  }
+
+  function applyKooneResults(results) {
+    let applied = 0;
+    for (let i = KOONE_APPLIED_COUNT; i < results.length; i++) {
+      const r = results[i];
+      if (!r || r.matched_row === null || r.matched_row === undefined) continue;
+      const row = r.matched_row;
+      if (r.status === 'success') {
+        FNB_PDFS[row] = {
+          filename: r.filename || `${r.id}.pdf`,
+          imgUrl: r.img_url ? (API_BASE + r.img_url) : '',
+          parsedOk: Boolean(r.parsed_ok),
+          msg: r.message || ''
+        };
+        if (r.usage !== null && r.usage !== undefined) onFnbInputChange(row, 'u', String(r.usage));
+        if (r.amount !== null && r.amount !== undefined) onFnbInputChange(row, 'a', String(r.amount));
+        refreshFnbRowExtras(row);
+        applied++;
+      } else {
+        FNB_PDFS[row] = {
+          filename: r.filename || `${r.id}.pdf`,
+          imgUrl: '',
+          parsedOk: false,
+          msg: r.message || '수집 실패'
+        };
+        refreshFnbRowExtras(row);
+      }
+    }
+    KOONE_APPLIED_COUNT = results.length;
+    if (applied > 0) saveDraftToLocalStorage(false);
+  }
+
+  async function startKooneAutoFetch(targetId = null) {
+    const fnbItems = (getActiveMeta().fnb || []).map(x => ({ row: x.row, idx: x.idx, name: x.name }));
+    const period = getCurrentPeriodStr();
+    const confirmMsg = targetId
+      ? `계정(${targetId}) 고지서 PDF를 코원에너지서비스에서 다시 수집하시겠습니까?`
+      : `코원에너지서비스에서 11개 매장 고지서 PDF를 자동 수집하고 표에 반영할까요?\n(기준 연월: ${period} · 약 1~2분 소요)`;
+    if (!confirm(confirmMsg)) return;
+
+    KOONE_APPLIED_COUNT = 0;
+    setKooneButtonsBusy(true);
+    updateKooneProgressUI(true, '코원에너지서비스 접속 준비 중...', '0 / 11', 0, 'Playwright 브라우저 실행 중...');
+
+    try {
+      const res = await fetch(`${API_BASE}/api/koone_fetch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ period, stores: fnbItems, target_id: targetId || '' })
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'started') {
+        throw new Error(data.message || '수집 시작 실패');
+      }
+      if (KOONE_POLL_TIMER) clearInterval(KOONE_POLL_TIMER);
+      KOONE_POLL_TIMER = setInterval(pollKooneFetchStatus, 1000);
+      pollKooneFetchStatus();
+    } catch (e) {
+      setKooneButtonsBusy(false);
+      updateKooneProgressUI(true, '수집 시작 오류', '', 0, e.message);
+      alert('코원 고지서 자동 수집 오류: ' + e.message);
+    }
+  }
+
+  async function pollKooneFetchStatus() {
+    try {
+      const res = await fetch(`${API_BASE}/api/koone_status`);
+      const st = await res.json();
+      const total = st.total || 11;
+      const done = st.current_index || 0;
+      const pct = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+      const results = st.results || [];
+      applyKooneResults(results);
+
+      if (st.running) {
+        const curLabel = st.current_store ? `${st.current_store} (${st.current_id})` : '준비 중';
+        updateKooneProgressUI(
+          true,
+          `${curLabel} 고지서 수집 중...`,
+          `${done} / ${total}`,
+          pct,
+          '로그인 → 요금조회/납부 → 청구서 인쇄(1쪽 PDF) → 로그아웃 진행 중'
+        );
+        return;
+      }
+
+      if (KOONE_POLL_TIMER) {
+        clearInterval(KOONE_POLL_TIMER);
+        KOONE_POLL_TIMER = null;
+      }
+      setKooneButtonsBusy(false);
+
+      if (st.phase === 'error') {
+        updateKooneProgressUI(true, '코원 고지서 수집 중단', `${done} / ${total}`, pct, st.error || '오류 발생');
+        alert('코원 고지서 수집 중 오류: ' + (st.error || '알 수 없는 오류'));
+        return;
+      }
+
+      const okList = results.filter(r => r.status === 'success');
+      const errList = results.filter(r => r.status !== 'success');
+      const summary = `성공 ${okList.length}건 / 실패 ${errList.length}건 (PDF 저장 위치: ${st.archive_dir || 'output/고지서_PDF'})`;
+      updateKooneProgressUI(true, '코원 고지서 PDF 자동 수집 완료', `${results.length} / ${total}`, 100, summary);
+      saveDraftToLocalStorage(false);
+      showTopToast(`코원 고지서 ${okList.length}건 자동 수집 완료`);
+      if (errList.length) {
+        alert('일부 매장 수집에 실패했습니다:\n' + errList.map(e => `- ${e.store_name} (${e.id}): ${e.message}`).join('\n'));
+      }
+    } catch (e) {
+      // 일시적 통신 오류는 다음 폴링에서 재시도
     }
   }
 

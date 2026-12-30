@@ -18,3 +18,4 @@ docs/양식/WS_출근현황_*
 !.env.example
 *.pem
 *.key
+apps/sugwang/koone_accounts.json

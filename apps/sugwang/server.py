@@ -6,6 +6,7 @@ import shutil
 import base64
 import socket
 import mimetypes
+import threading
 import urllib.parse
 from auto_sugwang_engine import (
     process_automation,
@@ -15,11 +16,25 @@ from auto_sugwang_engine import (
     parse_baek_meter_file,
     match_fnb_store_from_text,
 )
+from koone_gas_fetcher import fetch_koone_bills, get_public_koone_accounts
 
 PORT = 8089
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
+
+KOONE_LOCK = threading.Lock()
+KOONE_JOB = {
+    "running": False,
+    "phase": "idle",
+    "current_index": 0,
+    "total": 0,
+    "current_store": "",
+    "current_id": "",
+    "results": [],
+    "error": "",
+    "archive_dir": "",
+}
 
 ALLOWED_SLOTS = {
     "sugwang_prev",
@@ -82,6 +97,7 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
     def do_OPTIONS(self):
@@ -93,7 +109,6 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
         self.wfile.flush()
@@ -111,6 +126,23 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                 "period": period,
                 "slots": scan_slot_files(upload_root, period),
             })
+            return
+
+        if parsed_url.path == "/api/koone_accounts":
+            try:
+                self._send_json(200, {
+                    "status": "success",
+                    "accounts": get_public_koone_accounts(BASE_DIR),
+                })
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/koone_status":
+            with KOONE_LOCK:
+                snap = dict(KOONE_JOB)
+                snap["results"] = list(KOONE_JOB["results"])
+            self._send_json(200, snap)
             return
 
         if parsed_url.path == "/api/download":
@@ -375,6 +407,77 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(200, {"status": "success", "output_dir": OUTPUT_DIR})
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/koone_fetch":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+            except Exception:
+                payload = {}
+            period = safe_period(payload.get("period") or "")
+            fnb_stores = payload.get("stores") or []
+            target_id = (payload.get("target_id") or "").strip() or None
+
+            with KOONE_LOCK:
+                if KOONE_JOB["running"]:
+                    self._send_json(409, {"status": "error", "message": "이미 코원 고지서 수집이 진행 중입니다."})
+                    return
+                accounts = get_public_koone_accounts(BASE_DIR)
+                if not accounts:
+                    self._send_json(400, {"status": "error", "message": "koone_accounts.json 계정 설정 파일이 없습니다."})
+                    return
+                upload_root = get_period_upload_dir(period)
+                fnb_dir = os.path.join(upload_root, "fnb_pdf")
+                archive_dir = os.path.join(OUTPUT_DIR, "고지서_PDF", period or "default")
+                rel_prefix = f"/uploads/{period}/fnb_pdf" if period else "/uploads/fnb_pdf"
+                total_cnt = 1 if target_id else len(accounts)
+                KOONE_JOB.update({
+                    "running": True,
+                    "phase": "running",
+                    "current_index": 0,
+                    "total": total_cnt,
+                    "current_store": "",
+                    "current_id": "",
+                    "results": [],
+                    "error": "",
+                    "archive_dir": archive_dir,
+                })
+
+            def _worker():
+                def _on_progress(info):
+                    with KOONE_LOCK:
+                        KOONE_JOB["phase"] = info.get("phase", "running")
+                        KOONE_JOB["current_index"] = info.get("current_index", 0)
+                        KOONE_JOB["total"] = info.get("total", total_cnt)
+                        KOONE_JOB["current_store"] = info.get("current_store", "")
+                        KOONE_JOB["current_id"] = info.get("current_id", "")
+                        KOONE_JOB["results"] = list(info.get("results") or [])
+
+                try:
+                    results = fetch_koone_bills(
+                        base_dir=BASE_DIR,
+                        fnb_dir=fnb_dir,
+                        archive_dir=archive_dir,
+                        rel_prefix=rel_prefix,
+                        fnb_stores=fnb_stores,
+                        target_id=target_id,
+                        progress_cb=_on_progress,
+                    )
+                    with KOONE_LOCK:
+                        KOONE_JOB["results"] = results
+                        KOONE_JOB["current_index"] = len(results)
+                        KOONE_JOB["phase"] = "done"
+                        KOONE_JOB["running"] = False
+                except Exception as ex:
+                    with KOONE_LOCK:
+                        KOONE_JOB["error"] = str(ex)
+                        KOONE_JOB["phase"] = "error"
+                        KOONE_JOB["running"] = False
+
+            t = threading.Thread(target=_worker, daemon=True)
+            t.start()
+            self._send_json(200, {"status": "started", "total": total_cnt, "archive_dir": archive_dir})
             return
 
         if parsed_url.path == "/api/run_automation":
