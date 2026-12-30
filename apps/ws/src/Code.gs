@@ -1459,12 +1459,11 @@ function atCanFix_(me, date, rows, fixes, hol) {
   return atValue_(mine, prev, fixes, hol) === '야';
 }
 
-/* ── 출근현황으로 로그인 나누기 (결정 92) ──
-   주간 출근(빈칸·9-7·P반·P검진·후반) = PIN + 서명(TBM 서명란) / 야·A반·A검진·연·법·병가·전반 = PIN만 / 휴·비 = 「휴일 접속 불가」
-   전날 야간 근무자는 다음 날 오전 9시까지 PIN만(퇴근 8시 30분). 소장·부소장·총무는 막지 않음(쉬는 날은 PIN만).
+/* ── 출근현황으로 로그인 나누기 (결정 92 · 휴일 접속 허용) ──
+   주간 출근(빈칸·9-7·P반·P검진·후반) = PIN + 서명(TBM 서명란) / 야·A반·A검진·연·법·병가·전반·휴·비 = PIN만(TBM·서명 없이 앱 사용)
    근무표가 없거나 이름이 없으면 예전처럼 PIN + 서명 */
-const AT_PIN_ONLY = ['야', 'A반', 'A검진', '연', '법', '병가', '전반'];
-const AT_BLOCK = ['휴', '비'];
+const AT_PIN_ONLY = ['야', 'A반', 'A검진', '연', '법', '병가', '전반', '휴', '비'];
+const AT_BLOCK = [];
 function loginMode_(me, nowMs) {
   const day = workDay_(nowMs), early = new Date(nowMs + KST_MS).getUTCHours() < 9;
   const cache = CacheService.getScriptCache();
@@ -1478,16 +1477,8 @@ function loginMode_(me, nowMs) {
     if (mine) {
       const fixes = atFixes_(ym), hol = atHolidays_();
       const v = atValue_(mine, day, fixes, hol);
-      const prev = new Date(Date.parse(day + 'T00:00:00Z') - DAY_MS).toISOString().slice(0, 10);
-      const prevNight = function () {
-        if (prev.slice(0, 7) === ym) return atValue_(mine, prev, fixes, hol) === '야';
-        const pr = atMonthRows_(prev.slice(0, 7)).filter(function (p) { return p.name === me['이름']; })[0];
-        return !!pr && atValue_(pr, prev, atFixes_(prev.slice(0, 7)), hol) === '야';
-      };
       if (AT_PIN_ONLY.indexOf(v) !== -1) mode = 'pin';
-      else if (AT_BLOCK.indexOf(v) === -1) mode = 'sign';
-      else if (early && prevNight()) mode = 'pin';
-      else mode = atBoss_(me, rows) ? 'pin' : 'block';
+      else mode = 'sign';
     }
   } catch (e) { mode = 'sign'; }   // 근무표 탭이 아직 없음 등 → 예전 방식
   cache.put(key, mode, 60);
