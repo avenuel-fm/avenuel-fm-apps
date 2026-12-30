@@ -170,6 +170,7 @@ declare
   v_w text := regexp_replace(coalesce(p_d->>'w', ''), '[,\sWw]', '', 'g');
   v_date date := public.ws_date(p_d->>'date');
   v_li boolean := coalesce((p_d->>'li')::boolean, false);
+  v_wn numeric;
   r public.eh_devices;
   s public.eh_stores;
   head text;
@@ -177,23 +178,23 @@ declare
   v_id text;
   v_no text;
 begin
-  if v_name = '' then return jsonb_build_object('ok', false, 'error', '기기명을 넣어 주세요.'); end if;
-  if v_w !~ '^\d{1,5}(\.\d)?$' or v_w::numeric <= 0 then return jsonb_build_object('ok', false, 'error', '용량은 W 숫자로 넣어 주세요 (예: 1500).'); end if;
+  if v_w <> '' and (v_w !~ '^\d{1,5}(\.\d)?$' or v_w::numeric <= 0) then return jsonb_build_object('ok', false, 'error', '용량은 W 숫자로 넣어 주세요 (예: 1500).'); end if;
+  v_wn := case when v_w = '' then null else v_w::numeric end;
   if v_m1 = '' then return jsonb_build_object('ok', false, 'error', '책임자(정)를 넣어 주세요.'); end if;
   if v_date is null then return jsonb_build_object('ok', false, 'error', '승인일자를 골라 주세요.'); end if;
   perform pg_advisory_xact_lock(hashtext('ws_eh'));
   if coalesce(p_d->>'id', '') <> '' then
     select * into r from public.eh_devices where eh_id = p_d->>'id' and active;
     if r.eh_id is null then return jsonb_build_object('ok', false, 'error', '기기를 찾지 못했습니다. 새로고침해 주세요.'); end if;
-    if (r.device_name, r.maker, r.owner_main, r.owner_sub, r.watts, r.approved_on, r.lithium) is not distinct from (v_name, v_maker, v_m1, v_m2, v_w::numeric, v_date, v_li) then
+    if (r.device_name, r.maker, r.owner_main, r.owner_sub, r.watts, r.approved_on, r.lithium) is not distinct from (v_name, v_maker, v_m1, v_m2, v_wn, v_date, v_li) then
       return public.ws_eh_out(r.floor);
     end if;
     -- 필증에 찍힌 값(책임자정·승인일자·용량·리튬배터리)이 바뀌면 다시 인쇄해야 하므로 「미출력」으로
-    update public.eh_devices set device_name = v_name, maker = v_maker, owner_main = v_m1, owner_sub = v_m2, watts = v_w::numeric, approved_on = v_date, lithium = v_li,
-      printed_at = case when (owner_main, approved_on, watts, lithium) is distinct from (v_m1, v_date, v_w::numeric, v_li) then null else printed_at end,
+    update public.eh_devices set device_name = v_name, maker = v_maker, owner_main = v_m1, owner_sub = v_m2, watts = v_wn, approved_on = v_date, lithium = v_li,
+      printed_at = case when (owner_main, approved_on, watts, lithium) is distinct from (v_m1, v_date, v_wn, v_li) then null else printed_at end,
       updated_at = clock_timestamp()
     where eh_id = r.eh_id;
-    perform public.ws_log(me.name, '전열기기 편집', r.eh_id, r.mgmt_no || ' · ' || v_name);
+    perform public.ws_log(me.name, '전열기기 편집', r.eh_id, r.mgmt_no || case when v_name <> '' then ' · ' || v_name else '' end);
     return public.ws_eh_out(r.floor) || jsonb_build_object('saved', r.mgmt_no);
   end if;
   select * into s from public.eh_stores where es_id = p_d->>'esId' and active;
@@ -203,8 +204,8 @@ begin
   v_id := public.ws_next_id('EH', array(select eh_id from public.eh_devices));
   v_no := head || (seq + 1);
   insert into public.eh_devices (eh_id, es_id, floor, store_name, mgmt_no, device_name, watts, maker, owner_main, owner_sub, approved_on, lithium, qr_token, active, created_at, created_by)
-  values (v_id, s.es_id, s.floor, s.store_name, v_no, v_name, v_w::numeric, v_maker, v_m1, v_m2, v_date, v_li, public.ws_new_qr(), true, clock_timestamp(), me.name);
-  perform public.ws_log(me.name, '전열기기 추가', v_id, v_no || ' · ' || v_name);
+  values (v_id, s.es_id, s.floor, s.store_name, v_no, v_name, v_wn, v_maker, v_m1, v_m2, v_date, v_li, public.ws_new_qr(), true, clock_timestamp(), me.name);
+  perform public.ws_log(me.name, '전열기기 추가', v_id, v_no || case when v_name <> '' then ' · ' || v_name else '' end);
   return public.ws_eh_out(s.floor) || jsonb_build_object('saved', v_no);
 end $$;
 

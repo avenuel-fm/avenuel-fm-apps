@@ -442,6 +442,11 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const anonOne = async (fn, args) => (await as('anon', 'select ' + fn + '(' + args.map((_, i) => '$' + (i + 1)).join(',') + ') r', args))[0].r;
   const vw = await anonOne('ws_eh_view', [d1.token]);
   ok(vw.ok && vw.item.no === '2F-1-1' && vw.item.floor === '2F' && vw.item.store === '샤넬' && vw.item.w === '2000' && vw.item.li === true && vw.item.token === undefined && vw.item.printed === undefined, '필증 QR 보기: 비로그인도 읽음 (리튬배터리 포함, QR·인쇄 정보는 안 보냄)');
+  const ehOpt = await call('ws_eh_save', [tk, J({ esId: s2.id, name: '', w: '', maker: '', m1: '김정', date: '2026-01-03' })]);
+  const dOpt = ehOpt.stores.find(x => x.id === s2.id).items[0];
+  const vwOpt = await anonOne('ws_eh_view', [dOpt.token]);
+  ok(ehOpt.saved === '2F-2-1' && dOpt.name === '' && dOpt.w === '' && vwOpt.ok && vwOpt.item.no === '2F-2-1', '기기명·용량·제조사 비어도 저장 · 비로그인 QR 조회 정상');
+  await call('ws_eh_delete', [tk, J([dOpt.id]), '2F']);
   ok((await anonOne('ws_eh_view', ['bad'])).error === '필증 QR 주소가 올바르지 않습니다.', '필증 QR: 틀린 모양 → 안내');
   ok(/permission denied/.test(await asErr('anon', 'select * from eh_devices')), '비로그인: 전열 표는 못 읽음');
   eh = await call('ws_eh_store_save', [tk, J({ id: s1.id, name: '샤넬뷰티' })]);

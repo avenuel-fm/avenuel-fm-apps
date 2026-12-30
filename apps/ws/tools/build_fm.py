@@ -51,6 +51,7 @@ HEAD_SB = ('<meta name="viewport" content="width=device-width, initial-scale=1, 
            '<meta name="theme-color" content="#FFFFFF">\n<link rel="manifest" href="manifest.webmanifest">\n'
            '<link rel="icon" href="../icon-192.png">\n<link rel="apple-touch-icon" href="../icon-192.png">\n'
            '<title>업무지원 · 에비뉴엘 시설팀</title>\n<meta name="robots" content="noindex">\n'
+           '<script>if (/[?&]eh=/.test(location.search)) location.replace(\'eh-sb.html\' + location.search);</script>\n'
            '<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>\n'
            '<script src="config.js?v=' + ver + '"></script>\n<script>window.WS_VERSION = ' + repr(ver) + ';</script>\n<script src="offline.js?v=' + ver + '"></script>\n<script src="ws-api.js?v=' + ver + '"></script>\n<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});</script>\n')   # ?v=판: 바로가기 페이지는 10분 캐시 → 새 화면에 옛 통로가 붙는 일 막음
 assert ix.count('<base target="_top">\n') == 1 and ix.count("<?!= include('Styles'); ?>") == 1
@@ -201,8 +202,8 @@ EH_SB = r"""<!-- 자동 생성: tools/build_fm.py (Code.gs ehViewPage_ 의 Supab
     if (r.error) throw new Error(r.error.message);
     var v = r.data, i = v.item || {};
     out.innerHTML = v.ok
-      ? '<table class="eht">' + row('관리번호', i.no) + row('사용장소', i.floor + ' · ' + i.store) + row('기기명', i.name) + row('용량', i.w ? Number(i.w).toLocaleString() + ' W' : '') +
-        row('제조사', i.maker) + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) +
+      ? '<table class="eht">' + row('관리번호', i.no) + row('사용장소', i.floor + ' · ' + i.store) + row('기기명', i.name || '-') + row('용량', i.w ? Number(i.w).toLocaleString() + ' W' : '-') +
+        row('제조사', i.maker || '-') + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) +
         (i.pEnd ? row('사용기한', per(i.pStart, i.pEnd)) : '') + (i.li ? row('배터리', '리튬배터리 사용') : '') + row('승인', '시설소장') + '</table>'
       : (v.expired
         ? '<div class="banner"><b>사용불가 (사용기한 만료)</b><br>' + esc(v.error) + '<br><small>' + esc(v.no) + ' · ' + esc(v.floor + ' ' + v.store) + ' · 사용기한 ' + esc(per(v.pStart, v.pEnd)) + '</small></div>'
