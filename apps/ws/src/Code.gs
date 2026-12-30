@@ -1376,7 +1376,7 @@ function logAc_(day) { return { err: '가동시간은 Supabase 판에서 봅니�
 
 /* ───────────────────────── 출근현황 (WS_출근현황 15.3.19, 결정 88) ───────────────────────── */
 
-const AT_CODES = ['', '9-7', '휴', '연', '법', '야', '비', '병가', 'A반', 'P반', 'A검진', 'P검진'];   // '' = 출근
+const AT_CODES = ['', '9-7', '휴', '연', '법', '야', '비', '병가', '교육', 'A반', 'P반', 'A검진', 'P검진'];   // '' = 출근
 const AT_BOSS = ['소장', '부소장', '총무'];
 const AT_UNDO = '(되돌림)';
 const WEEK_KO = ['일', '월', '화', '수', '목', '금', '토'];
@@ -1430,7 +1430,7 @@ function atValue_(p, date, fixes, hol) {
   const wd = WEEK_KO[new Date(Date.parse(date + 'T00:00:00Z')).getUTCDay()];
   return String(hol[p.name] || '').split(',').indexOf(wd) !== -1 ? '휴' : '';
 }
-function atIsDay_(v) { return v === '' || v === '9-7' || /^[AP](반|검진)$|^[전후]반$/.test(v); }   // 엑셀 「근무인원합계」와 같은 셈 (반차·검진 = 주)
+function atIsDay_(v) { return v === '' || v === '9-7' || v === '입사' || /^[AP](반|검진)$|^[전후]반$/.test(v); }   // 엑셀 「근무인원합계」와 같은 셈 (반차·검진·입사 = 주)
 
 /** 소장·부소장·총무: 직원 탭 역할 또는 그 달 엑셀 직책(이름으로 찾음) — 관리자 역할은 넣지 않음 (사용자 11-07) */
 function atBoss_(me, rows) {

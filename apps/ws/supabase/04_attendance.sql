@@ -9,10 +9,10 @@
 --  · 엑셀 원본은 화면이 버킷 roster_xlsx/ 에 올리고 주소만 넘김 (3MB 넘으면 원본 없이 표만)
 -- ============================================================================
 
--- 엑셀 「근무인원합계」와 같은 셈: 출근(빈칸)·9-7·반차·검진 = 주간
+-- 엑셀 「근무인원합계」와 같은 셈: 출근(빈칸)·9-7·입사·반차·검진 = 주간
 create or replace function public.ws_at_is_day(v text)
 returns boolean language sql immutable set search_path = public as $$
-  select coalesce(v, '') in ('', '9-7') or coalesce(v, '') ~ '^[AP](반|검진)$|^[전후]반$';
+  select coalesce(v, '') in ('', '9-7', '입사') or coalesce(v, '') ~ '^[AP](반|검진)$|^[전후]반$';
 $$;
 
 -- 소장·부소장·총무: 직원 역할(소장·부소장) 또는 그 달 엑셀 직책(소장·부소장·총무). 올리는 엑셀(p_rows)은 신뢰하지 않음
@@ -151,7 +151,7 @@ declare
   p public.roster;
 begin
   if d is null then return jsonb_build_object('ok', false, 'error', '날짜 형식이 맞지 않습니다'); end if;
-  if not (coalesce(p_value, '-') = any (array['', '9-7', '휴', '연', '법', '야', '비', '병가', 'A반', 'P반', 'A검진', 'P검진', '(되돌림)'])) then
+  if not (coalesce(p_value, '-') = any (array['', '9-7', '휴', '연', '법', '야', '비', '병가', '교육', 'A반', 'P반', 'A검진', 'P검진', '(되돌림)'])) then
     return jsonb_build_object('ok', false, 'error', '고를 수 없는 상태입니다');
   end if;
   select * into p from public.roster where ym = to_char(d, 'YYYY-MM') and not deleted and coalesce(name, '') <> '' and name = p_name order by seq limit 1;
