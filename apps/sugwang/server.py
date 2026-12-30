@@ -15,6 +15,7 @@ from auto_sugwang_engine import (
     parse_fnb_gas_file,
     parse_baek_meter_file,
     match_fnb_store_from_text,
+    parse_sangsu_receipt_image,
 )
 from koone_gas_fetcher import fetch_koone_bills, get_public_koone_accounts
 
@@ -234,7 +235,7 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                 f.write(data)
 
             rel_prefix = f"/uploads/{period}" if period else "/uploads"
-            self._send_json(200, {
+            resp_data = {
                 "status": "success",
                 "slot": slot,
                 "period": period,
@@ -242,7 +243,13 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                 "path": save_path,
                 "rel_url": f"{rel_prefix}/{slot}/{urllib.parse.quote(fname)}",
                 "size": len(data),
-            })
+            }
+            if slot == "sangsu_photo":
+                try:
+                    resp_data["parsed_water"] = parse_sangsu_receipt_image(save_path)
+                except Exception:
+                    resp_data["parsed_water"] = {"parsed_ok": False}
+            self._send_json(200, resp_data)
             return
 
         if parsed_url.path == "/api/extract_elec_bill":

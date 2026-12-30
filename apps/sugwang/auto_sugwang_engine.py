@@ -1519,6 +1519,8 @@ def _ocr_image_words_windows(img_path):
 
         ps_script = r'''
 param([string]$ImgPath)
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime]
 $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType=WindowsRuntime]
@@ -1567,6 +1569,131 @@ foreach ($line in $res.Lines) {
     finally:
         if tmp_scaled and os.path.exists(tmp_scaled):
             os.remove(tmp_scaled)
+
+
+def _clean_krw_digits(text):
+    s = str(text or '').strip()
+    s = s.replace('O', '0').replace('o', '0').replace('원', '')
+    s = re.sub(r'[,\.\s]+', '', s)
+    if not s or not re.fullmatch(r'-?\d+', s):
+        return None
+    try:
+        return int(s)
+    except ValueError:
+        return None
+
+
+def parse_sangsu_receipt_image(img_path):
+    """
+    상수도 고지서(납부 상세) 이미지에서 하단 표의 '계' 행
+    (상수도요금, 하수도요금, 물이용부담금) 금액을 OCR로 추출.
+    """
+    result = {"parsed_ok": False, "sangsu": None, "hasu": None, "water_fund": None}
+    if not img_path or not os.path.isfile(img_path):
+        return result
+
+    words, img_w, img_h = _ocr_image_words_windows(img_path)
+    if not words:
+        return result
+
+    # 1. 하단 표 헤더(상수도요금 / 하수도요금 / 물이용부담금) 위치 탐색
+    # 상단 제목("2026년 12월 상·하수도요금, 물이용부담금")과 구분하기 위해 y가 더 아래쪽(표 영역) 우선
+    sangsu_cands = []
+    hasu_cands = []
+    fund_cands = []
+    for x0, y0, x1, y1, txt in words:
+        norm = re.sub(r'\s+', '', txt)
+        xc = (x0 + x1) / 2.0
+        yc = (y0 + y1) / 2.0
+        if '상수도요금' in norm or norm == '상수도':
+            sangsu_cands.append((yc, xc, x0, x1))
+        if '하수도요금' in norm or norm == '하수도':
+            hasu_cands.append((yc, xc, x0, x1))
+        if '물이용부담금' in norm or '물이용분담금' in norm or '부담금' in norm or '분담금' in norm:
+            fund_cands.append((yc, xc, x0, x1))
+
+    # 같은 y선상에 모인 헤더 조합 선택 (가장 아래쪽 헤더 우선)
+    header_y = None
+    col_x = {}
+    if sangsu_cands and hasu_cands:
+        best_pair = None
+        for sy, sx, _, _ in sangsu_cands:
+            for hy, hx, _, _ in hasu_cands:
+                if abs(sy - hy) <= 25 and hx > sx + 80:
+                    if best_pair is None or sy > best_pair[0]:
+                        best_pair = (sy, sx, hx)
+        if best_pair:
+            header_y, sx, hx = best_pair
+            col_x['sangsu'] = sx
+            col_x['hasu'] = hx
+            # 같은 행의 물이용부담금 찾기
+            fund_match = [fx for fy, fx, _, _ in fund_cands if abs(fy - header_y) <= 25 and fx > hx + 80]
+            col_x['water_fund'] = fund_match[0] if fund_match else (hx + (hx - sx))
+
+    if header_y is None or 'sangsu' not in col_x:
+        return result
+
+    # 2. 헤더 아래쪽 단어들을 행(y) 단위로 묶기
+    below_words = [w for w in words if ((w[1] + w[3]) / 2.0) > header_y + 15]
+    if not below_words:
+        return result
+    below_words.sort(key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
+
+    lines = []
+    for w in below_words:
+        yc = (w[1] + w[3]) / 2.0
+        if not lines or abs(yc - lines[-1]['y']) > 22:
+            lines.append({'y': yc, 'words': [w]})
+        else:
+            lines[-1]['words'].append(w)
+
+    def _extract_line_cols(line_words):
+        buckets = {'sangsu': [], 'hasu': [], 'water_fund': []}
+        col_gap = abs(col_x['hasu'] - col_x['sangsu'])
+        max_dist = max(140.0, col_gap * 0.45)
+        for x0, y0, x1, y1, txt in sorted(line_words, key=lambda item: item[0]):
+            xc = (x0 + x1) / 2.0
+            # 왼쪽 라벨 열 제외
+            if xc < col_x['sangsu'] - max_dist:
+                continue
+            best_k = min(col_x.keys(), key=lambda k: abs(xc - col_x[k]))
+            if abs(xc - col_x[best_k]) <= max_dist:
+                buckets[best_k].append(txt)
+        vals = {}
+        for k, toks in buckets.items():
+            if not toks:
+                vals[k] = None
+            else:
+                vals[k] = _clean_krw_digits(''.join(toks))
+        return vals
+
+    # 3. '계' / '합계' 라벨이 있는 행 우선 탐색
+    target_vals = None
+    left_limit = col_x['sangsu'] - 100
+    for ln in reversed(lines):
+        left_texts = [re.sub(r'\s+', '', w[4]) for w in ln['words'] if ((w[0] + w[2]) / 2.0) < left_limit]
+        if any(t in ('계', '합계', '소계') for t in left_texts):
+            cand = _extract_line_cols(ln['words'])
+            if sum(1 for v in cand.values() if v is not None) >= 2:
+                target_vals = cand
+                break
+
+    # 4. OCR이 '계' 글자를 누락한 경우: 표 가장 아래쪽 숫자 행 사용
+    if target_vals is None:
+        for ln in reversed(lines):
+            cand = _extract_line_cols(ln['words'])
+            if sum(1 for v in cand.values() if v is not None and v >= 0) >= 2:
+                target_vals = cand
+                break
+
+    if target_vals:
+        result['sangsu'] = target_vals.get('sangsu')
+        result['hasu'] = target_vals.get('hasu')
+        result['water_fund'] = target_vals.get('water_fund')
+        result['parsed_ok'] = any(v is not None for v in target_vals.values())
+
+    return result
+
 
 
 def _extract_gas_fields_from_words(words, page_w, page_h, is_staff=False):

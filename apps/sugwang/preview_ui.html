@@ -4732,6 +4732,21 @@ tr.baek-gray.baek-hidden {
     UPLOADED_FILES[slotKey] = data.path;
     if (['sangsu_photo', 'jiha_photo', 'ebi_capture'].includes(slotKey) && data.rel_url) {
       PHOTO_META[slotKey] = { filename: data.filename || name, url: API_BASE + data.rel_url };
+      if (slotKey === 'sangsu_photo' && data.parsed_water && data.parsed_water.parsed_ok) {
+        const pw = data.parsed_water;
+        const fillNum = (elId, val) => {
+          if (val === null || val === undefined) return;
+          const el = document.getElementById(elId);
+          if (el) {
+            el.value = Number(val).toLocaleString('ko-KR');
+            formatCommaField(el);
+          }
+        };
+        fillNum('valSangsu', pw.sangsu);
+        fillNum('valHasu', pw.hasu);
+        fillNum('valWaterFund', pw.water_fund);
+        showTopToast('상수도 영수증 금액(상수도·하수도·물이용부담금)이 자동 입력되었습니다.');
+      }
       saveDraftToLocalStorage(false);
     }
     return data;
