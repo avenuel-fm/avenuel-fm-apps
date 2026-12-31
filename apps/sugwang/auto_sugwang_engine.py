@@ -494,6 +494,36 @@ def load_elec_usage_history(base_dir=None):
         return {}
 
 
+def load_elec_store_states(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_store_states.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_elec_store_state(store_key, state, base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_store_states.json")
+    data = load_elec_store_states(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    st = str(state or "").strip().lower()
+    if st in ("hidden", "deleted"):
+        data[norm_key] = st
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
 def save_elec_usage_history(period, usage_map, base_dir=None):
     if not period or not usage_map:
         return
@@ -919,6 +949,7 @@ def extract_meters_preview(config):
         xls_items = parse_remote_meter_xls_list(config['remote_meter_path'])
     manual_dict = _load_manual_meter_dict(config.get('manual_meter_path'), use_month)
     remote_overrides = load_remote_mapping_overrides()
+    elec_store_states = load_elec_store_states()
     elec_history = load_elec_usage_history()
     current_period = f"{target_year:04d}-{target_month:02d}"
 
@@ -964,6 +995,9 @@ def extract_meters_preview(config):
             is_formula = (r in formula_c_map) and (norm_b != '펜디')
             is_hidden = (r in hidden_elec_rows)
             if _is_excluded_elec_row(r, raw_b, b_merged.get(r, ''), type_i, ref_j, is_formula, is_hidden=is_hidden):
+                continue
+            store_state = elec_store_states.get(norm_b, '')
+            if store_state == 'deleted':
                 continue
 
             is_manual = ('수검침' in type_i) or (norm_b in ('1층구찌', '1층구찌-비상', '다미아니'))
@@ -1088,6 +1122,7 @@ def extract_meters_preview(config):
                 "avg_3m": avg_3m,
                 "linked_panel": linked_panel,
                 "relinked": relinked_flag,
+                "user_hidden": (store_state == 'hidden'),
                 "is_manual": is_manual,
                 "is_formula": is_formula,
                 "is_multi_meter": is_multi_meter,
@@ -1455,6 +1490,7 @@ def process_automation(config):
 
     manual_dict = _load_manual_meter_dict(config.get('manual_meter_path'), use_month)
     remote_overrides = load_remote_mapping_overrides()
+    elec_store_states = load_elec_store_states()
     usage_history_curr = {}
     if not _has_file(config.get('manual_meter_path')):
         warnings.append("월말 전력량계 수검침 파일이 없어 수검침 매장 자동 매칭을 건너뛰었습니다.")
@@ -1517,7 +1553,7 @@ def process_automation(config):
 
         is_excluded = _is_excluded_elec_row(
             r, store_b, b_merged_rec.get(r, ''), type_i, ref_j, is_c_formula, is_hidden=(r in hidden_rec_rows)
-        )
+        ) or (elec_store_states.get(norm_b) in ('deleted', 'hidden'))
 
         # C열 -> D열 이관 (사용자가 웹 화면에서 전월지침 D를 직접 수정한 경우 수정값 우선)
         if not is_excluded and r in elec_prev_overrides:

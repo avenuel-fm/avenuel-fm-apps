@@ -18,6 +18,7 @@ from auto_sugwang_engine import (
     parse_sangsu_receipt_image,
     parse_remote_meter_xls_list,
     save_remote_mapping_override,
+    save_elec_store_state,
 )
 from koone_gas_fetcher import fetch_koone_bills, get_public_koone_accounts
 
@@ -451,6 +452,21 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                     return
                 save_remote_mapping_override(store_key, panel_name, dong=dong, no=no_val, base_dir=BASE_DIR)
                 self._send_json(200, {"status": "success", "store_key": store_key, "panel_name": panel_name, "dong": dong, "no": no_val})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/elec_store_state":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+                store_key = (payload.get("store_key") or "").strip()
+                state = (payload.get("state") or "").strip().lower()
+                if not store_key:
+                    self._send_json(400, {"status": "error", "message": "매장명이 비어 있습니다."})
+                    return
+                states = save_elec_store_state(store_key, state, base_dir=BASE_DIR)
+                self._send_json(200, {"status": "success", "store_key": store_key, "state": state, "states": states})
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})
             return

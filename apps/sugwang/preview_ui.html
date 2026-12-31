@@ -3537,14 +3537,20 @@ tr.baek-gray.baek-hidden {
     };
     const filterLabels = { equal: '전월과 동일만 보기', lower: '전월보다 낮음만 보기', empty: '미입력만 보기', belowAvg: '3개월 평균값보다 낮음만 보기', spike: '급등·자릿수 확인만 보기' };
     const filterTag = ELEC_SUMMARY_FILTER ? ` (${filterLabels[ELEC_SUMMARY_FILTER] || ''})` : '';
+    const hiddenCnt = list.filter(x => x.user_hidden).length;
+    const hiddenBtnHtml = hiddenCnt > 0
+      ? `<button type="button" onclick="toggleShowHiddenElec()" style="display:inline-flex; align-items:center; padding:2px 8px; border:1px solid var(--navy); border-radius:var(--radius); background:${SHOW_HIDDEN_ELEC ? 'var(--navy)' : 'var(--white)'}; color:${SHOW_HIDDEN_ELEC ? 'var(--white)' : 'var(--navy)'}; font-size:12px; font-weight:600; cursor:pointer; font-family:inherit;">${SHOW_HIDDEN_ELEC ? `숨긴 매장 다시 감추기 (${hiddenCnt}건)` : `숨긴 매장 보기 (${hiddenCnt}건)`}</button>`
+      : '';
+    const visibleCnt = list.filter(x => !x.user_hidden).length;
     const html = `
-      <span>총 <b>${list.length}</b>개소 로드됨${filterTag}</span>
+      <span>총 <b>${visibleCnt}</b>개소 로드됨${filterTag}</span>
       <span style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap;">
         ${mkSummaryBtn('equal', '전월과 동일', eq, false)}
         ${mkSummaryBtn('lower', '전월보다 낮음', low, true)}
         ${mkSummaryBtn('empty', '미입력', emp, false)}
         ${mkSummaryBtn('belowAvg', '3개월 평균값보다 낮음', belowAvg, true)}
         ${mkSummaryBtn('spike', '사용량 급등 / 자릿수', spikeCnt, true)}
+        ${hiddenBtnHtml}
       </span>`;
     if (el1) el1.innerHTML = html;
     if (el2) el2.innerHTML = html;
@@ -3754,7 +3760,7 @@ tr.baek-gray.baek-hidden {
         const btnHtml = sm.is_manual
           ? ''
           : `<button type="button" onclick="openRemoteRemapModal(${item.row}, '${sm.col_letter}')" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${btnTitle}">${btnLabel}</button>`;
-        return `<div style="display:flex; align-items:center; justify-content:flex-end; gap:4px; min-height:24px; width:100%;"><span style="font-size:12px; color:var(--navy); font-weight:600; white-space:nowrap; text-align:right;">${tok}</span>${btnHtml}</div>`;
+        return `<div style="display:flex; align-items:center; justify-content:flex-end; gap:6px; min-height:24px; width:100%;"><span style="display:inline-block; padding:2px 4px; border:1px solid transparent; font-size:12px; color:var(--navy); font-weight:600; white-space:nowrap; text-align:right;">${tok}</span>${btnHtml}</div>`;
       }).join('');
       iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end; width:100%;">${subRefRows}</div></td>`;
     } else if (isRemote) {
@@ -3766,7 +3772,7 @@ tr.baek-gray.baek-hidden {
         ? `이전 NO 위치가 달라져 동·판넬명(${item.linked_panel || item.name}) 기준으로 자동 재연결됨`
         : '원격검침(.xls) 판넬 다시 연결';
       const iWidthCh = calcVisualChWidth(getElecIVal(item));
-      iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; align-items:center; justify-content:flex-end; gap:4px; width:100%;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" style="width:${iWidthCh}ch; min-width:44px; text-align:right; padding:2px 3px;" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value, this)"><button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${btnTitle}">${btnLabel}</button></div></td>`;
+      iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; align-items:center; justify-content:flex-end; gap:6px; width:100%;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" style="width:${iWidthCh}ch; min-width:44px; text-align:right; padding:2px 4px; border:1px solid transparent; font-size:12px; font-weight:600;" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value, this)"><button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${btnTitle}">${btnLabel}</button></div></td>`;
     } else {
       iCellHtml = `<td class="col-tight" style="color:#94A3B8; text-align:right;">-</td>`;
     }
@@ -3777,11 +3783,14 @@ tr.baek-gray.baek-hidden {
     const linkedHtml = item.linked_panel
       ? `<div style="font-size:10px; color:var(--navy); font-weight:500; margin-top:2px;">원격 연결: ${item.linked_panel}</div>`
       : '';
+    const hiddenTagHtml = item.user_hidden
+      ? `<span style="margin-left:6px; padding:1px 5px; border:1px solid var(--text-sub); border-radius:var(--radius); font-size:10px; color:var(--text-sub);">숨김됨</span>`
+      : '';
     let nameTdHtml = '';
     if (item.merge_group_size > 0) {
       nameTdHtml = `<td class="col-name" rowspan="${item.merge_group_size}" style="font-weight:600; vertical-align:middle; background:var(--tint);">${item.merge_group_name}<div style="font-size:11px; font-weight:400; color:var(--text-sub); margin-top:2px;">(${item.merge_group_panels})</div><div style="font-size:11px; font-weight:400; color:var(--text-sub); margin-top:2px;">→ 엑셀 저장 시 병합·변경됨</div></td>`;
     } else if (item.merge_group_size !== 0) {
-      nameTdHtml = `<td class="col-name" style="font-weight:500;">${item.name}${linkedHtml}${renameHtml}</td>`;
+      nameTdHtml = `<td class="col-name" style="font-weight:500; ${item.user_hidden ? 'background:var(--tint); color:var(--text-sub);' : ''}"><span onclick="openElecStoreActionModal(${item.row})" style="cursor:pointer; text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px;" title="클릭하여 매장 상태 변경 (숨기기 / 삭제)">${item.name}</span>${hiddenTagHtml}${linkedHtml}${renameHtml}</td>`;
     }
 
     tr.innerHTML = `
@@ -3800,7 +3809,96 @@ tr.baek-gray.baek-hidden {
   }
 
   let FILTER_ANOMALIES_ONLY = false;
-  let ELEC_SUMMARY_FILTER = ''; // '' | 'equal' | 'lower' | 'empty' | 'belowAvg'
+  let ELEC_SUMMARY_FILTER = ''; // '' | 'equal' | 'lower' | 'empty' | 'belowAvg' | 'spike'
+  let SHOW_HIDDEN_ELEC = false;
+  let STORE_ACTION_ROW = null;
+
+  function toggleShowHiddenElec() {
+    SHOW_HIDDEN_ELEC = !SHOW_HIDDEN_ELEC;
+    renderElecTable();
+    if (document.getElementById('fsModal')?.classList.contains('active')) {
+      renderModalElec();
+    }
+  }
+
+  function openElecStoreActionModal(row) {
+    const item = getElecItem(row);
+    if (!item) return;
+    STORE_ACTION_ROW = row;
+    let modal = document.getElementById('elecStoreActionModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'elecStoreActionModal';
+      modal.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(30,58,95,0.45); z-index:9999; align-items:center; justify-content:center;';
+      modal.onclick = (e) => { if (e.target === modal) closeElecStoreActionModal(); };
+      modal.innerHTML = `
+        <div style="width:400px; max-width:92vw; background:var(--white); border:1px solid var(--navy); border-radius:var(--radius); overflow:hidden;">
+          <div style="padding:10px 14px; background:var(--navy); color:var(--white); display:flex; align-items:center; justify-content:space-between; font-weight:600; font-size:14px;">
+            <span>매장 상태 변경</span>
+            <button type="button" class="btn-nav" onclick="closeElecStoreActionModal()" style="height:26px; background:var(--white); color:var(--navy); border-color:var(--white);">닫기</button>
+          </div>
+          <div style="padding:16px;">
+            <div id="elecStoreActionName" style="font-size:15px; font-weight:600; color:var(--navy); margin-bottom:6px;"></div>
+            <div style="font-size:12px; color:var(--text-sub); margin-bottom:14px;">숨기기는 목록에서 감추고 언제든 복원할 수 있으며, 삭제는 해당 매장을 목록과 자동 입력에서 제거합니다.</div>
+            <div id="elecStoreActionBtns" style="display:flex; gap:8px; justify-content:flex-end;"></div>
+          </div>
+        </div>`;
+      document.body.appendChild(modal);
+    }
+    document.getElementById('elecStoreActionName').textContent = `${item.floor ? item.floor + ' · ' : ''}${item.name}`;
+    const btnsEl = document.getElementById('elecStoreActionBtns');
+    const hideBtn = item.user_hidden
+      ? `<button type="button" class="btn-nav" onclick="applyElecStoreState('')" style="height:34px; background:var(--white); color:var(--navy); border:1px solid var(--navy);">숨김 해제</button>`
+      : `<button type="button" class="btn-nav" onclick="applyElecStoreState('hidden')" style="height:34px; background:var(--white); color:var(--navy); border:1px solid var(--navy);">숨기기</button>`;
+    btnsEl.innerHTML = `
+      <button type="button" class="btn-nav" onclick="closeElecStoreActionModal()" style="height:34px;">취소</button>
+      ${hideBtn}
+      <button type="button" class="btn-nav" onclick="applyElecStoreState('deleted')" style="height:34px; background:var(--error); color:var(--white); border:1px solid var(--error); font-weight:600;">삭제</button>
+    `;
+    modal.style.display = 'flex';
+  }
+
+  function closeElecStoreActionModal() {
+    const modal = document.getElementById('elecStoreActionModal');
+    if (modal) modal.style.display = 'none';
+    STORE_ACTION_ROW = null;
+  }
+
+  async function applyElecStoreState(state) {
+    const item = getElecItem(STORE_ACTION_ROW);
+    if (!item) return;
+    if (state === 'deleted' && !confirm(`'${item.name}' 매장을 전기검침 목록에서 삭제하시겠습니까?`)) {
+      return;
+    }
+    const storeKey = item.raw_b || item.name;
+    try {
+      const res = await fetch(`${API_BASE}/api/elec_store_state`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ store_key: storeKey, state })
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') throw new Error(data.message || '상태 변경 실패');
+      if (state === 'deleted') {
+        LIVE_META.elec = (LIVE_META.elec || []).filter(x => x.row !== item.row);
+        showTopToast(`'${item.name}' 매장이 삭제되었습니다.`);
+      } else if (state === 'hidden') {
+        item.user_hidden = true;
+        showTopToast(`'${item.name}' 매장을 숨겼습니다.`);
+      } else {
+        item.user_hidden = false;
+        showTopToast(`'${item.name}' 매장 숨김을 해제했습니다.`);
+      }
+      closeElecStoreActionModal();
+      renderElecTable();
+      if (document.getElementById('fsModal')?.classList.contains('active')) {
+        renderModalElec();
+      }
+      saveDraftToLocalStorage(false);
+    } catch (e) {
+      alert('매장 상태 변경 오류: ' + e.message);
+    }
+  }
 
   function matchElecSummaryFilter(item, kind) {
     if (!kind) return true;
@@ -4069,9 +4167,10 @@ tr.baek-gray.baek-hidden {
       updateElecDiffSummary();
       return;
     }
+    const baseList = SHOW_HIDDEN_ELEC ? list : list.filter(x => !x.user_hidden);
     const rowsToShow = ELEC_SUMMARY_FILTER
-      ? list.filter(item => matchElecSummaryFilter(item, ELEC_SUMMARY_FILTER))
-      : (FILTER_ANOMALIES_ONLY ? list.filter(isElecAnomaly) : list);
+      ? baseList.filter(item => matchElecSummaryFilter(item, ELEC_SUMMARY_FILTER))
+      : (FILTER_ANOMALIES_ONLY ? baseList.filter(isElecAnomaly) : baseList);
     if (!rowsToShow.length) {
       tbody.innerHTML = '<tr><td colspan="10" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
     } else {
@@ -4879,9 +4978,10 @@ tr.baek-gray.baek-hidden {
       col1.innerHTML = '<tr><td colspan="10" style="padding:20px; color:var(--text-sub);">임대업체관리비산정자료 파일을 먼저 업로드해 주세요.</td></tr>';
       return;
     }
+    const baseModalList = SHOW_HIDDEN_ELEC ? rawList : rawList.filter(x => !x.user_hidden);
     const list = ELEC_SUMMARY_FILTER
-      ? rawList.filter(item => matchElecSummaryFilter(item, ELEC_SUMMARY_FILTER))
-      : (FILTER_ANOMALIES_ONLY ? rawList.filter(isElecAnomaly) : rawList);
+      ? baseModalList.filter(item => matchElecSummaryFilter(item, ELEC_SUMMARY_FILTER))
+      : (FILTER_ANOMALIES_ONLY ? baseModalList.filter(isElecAnomaly) : baseModalList);
     if (!list.length) {
       col1.innerHTML = '<tr><td colspan="10" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
       return;
