@@ -1070,7 +1070,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v1.5</small>
+      <small>에비뉴엘 시설팀 · v1.6</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
@@ -1522,8 +1522,8 @@ tr.baek-gray.baek-hidden {
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid var(--line);">
         <div id="preflightConfirmWrap" style="font-size:12px;"></div>
         <div style="display:flex; gap:8px;">
-          <button type="button" class="btn-nav" onclick="closePreflightModal()">돌아가서 수정</button>
-          <button type="button" class="btn-nav pri" id="btnPreflightProceed" onclick="closePreflightModal(); runAutomation(true);">최종 파일생성 진행</button>
+          <button type="button" class="btn-nav" onclick="closePreflightModal()" style="height:36px; padding:0 14px; background:var(--white); color:var(--navy); border:1px solid var(--navy); font-weight:600;">돌아가서 수정</button>
+          <button type="button" class="btn-nav" id="btnPreflightProceed" onclick="closePreflightModal(); runAutomation(true);" style="height:36px; padding:0 16px; background:var(--navy); color:var(--white); border:1px solid var(--navy); font-weight:600;">최종 파일생성 진행</button>
         </div>
       </div>
     </div>
@@ -3597,14 +3597,14 @@ tr.baek-gray.baek-hidden {
   function calcVisualChWidth(str) {
     let ch = 0;
     for (const c of String(str || '')) {
-      ch += /[^\x00-\x7F]/.test(c) ? 1.85 : 1.0;
+      ch += /[^\x00-\x7F]/.test(c) ? 1.9 : 1.05;
     }
-    return Math.max(4.5, Math.ceil(ch) + 1.2);
+    return Math.max(5.5, Math.ceil(ch) + 2.2);
   }
 
   function autoSizeIInput(el) {
     if (!el) return;
-    el.style.width = `${calcVisualChWidth(el.value || el.placeholder || '')}ch`;
+    el.style.width = `calc(${calcVisualChWidth(el.value || el.placeholder || '')}ch + 12px)`;
   }
 
   function onElecIInputChange(row, rawVal, el = null) {
@@ -3773,7 +3773,7 @@ tr.baek-gray.baek-hidden {
         ? `이전 NO 위치가 달라져 동·판넬명(${item.linked_panel || item.name}) 기준으로 자동 재연결됨`
         : '원격검침(.xls) 판넬 다시 연결';
       const iWidthCh = calcVisualChWidth(getElecIVal(item));
-      iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; align-items:center; justify-content:flex-end; gap:8px; width:100%;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" style="width:${iWidthCh}ch; text-align:right; padding:2px 4px; border:1px solid transparent; font-size:12px; font-weight:600;" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value, this)"><button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${btnTitle}">${btnLabel}</button></div></td>`;
+      iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; align-items:center; justify-content:flex-end; gap:8px; width:100%;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" style="width:calc(${iWidthCh}ch + 12px); text-align:right; padding:2px 4px; border:1px solid transparent; font-size:12px; font-weight:600;" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value, this)"><button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${btnTitle}">${btnLabel}</button></div></td>`;
     } else {
       iCellHtml = `<td class="col-tight" style="color:#94A3B8; text-align:right;">-</td>`;
     }
@@ -5619,12 +5619,20 @@ tr.baek-gray.baek-hidden {
       const confirmWrap = document.getElementById('preflightConfirmWrap');
       const btnProceed = document.getElementById('btnPreflightProceed');
       if (critCount > 0) {
-        if (btnProceed) btnProceed.disabled = true;
+        if (btnProceed) {
+          btnProceed.disabled = true;
+          btnProceed.style.background = 'var(--text-sub)';
+          btnProceed.style.borderColor = 'var(--text-sub)';
+        }
         if (confirmWrap) {
-          confirmWrap.innerHTML = `<label style="display:inline-flex; align-items:center; gap:6px; color:var(--error); font-weight:700; cursor:pointer;"><input type="checkbox" id="preflightForceConfirm" onchange="document.getElementById('btnPreflightProceed').disabled = !this.checked"> 검산 확인 필요 ${critCount}건을 확인했으며 그대로 생성합니다.</label>`;
+          confirmWrap.innerHTML = `<label style="display:inline-flex; align-items:center; gap:6px; color:var(--error); font-weight:700; cursor:pointer;"><input type="checkbox" id="preflightForceConfirm" onchange="const b=document.getElementById('btnPreflightProceed'); b.disabled=!this.checked; b.style.background=this.checked?'var(--navy)':'var(--text-sub)'; b.style.borderColor=this.checked?'var(--navy)':'var(--text-sub)';"> 검산 확인 필요 ${critCount}건을 확인했으며 그대로 생성합니다.</label>`;
         }
       } else {
-        if (btnProceed) btnProceed.disabled = false;
+        if (btnProceed) {
+          btnProceed.disabled = false;
+          btnProceed.style.background = 'var(--navy)';
+          btnProceed.style.borderColor = 'var(--navy)';
+        }
         if (confirmWrap) {
           confirmWrap.innerHTML = '<span style="color:var(--navy); font-weight:600;">5대 핵심 검산 항목 이상 없음</span>';
         }
