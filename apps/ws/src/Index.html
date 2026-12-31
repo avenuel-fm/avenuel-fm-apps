@@ -8252,7 +8252,7 @@ async function mtExcel() {
   }
   const buf = await wb.xlsx.writeBuffer();
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  a.download = '전기검침_' + md.ym + '.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  a.download = md.ym + '_전기계량기_검침표.xlsx'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 const MT_CSS = '.mtp{font-family:"Noto Sans KR","Malgun Gothic",sans-serif;color:#1E3A5F;background:#FFFFFF}.mtp *{box-sizing:border-box}' +
   '.mtp .pg{width:1123px;height:793px;padding:30px 34px;overflow:hidden;background:#FFFFFF;page-break-after:always;break-after:page}.mtp .pg:last-child{page-break-after:auto;break-after:auto}' +
@@ -8320,7 +8320,7 @@ async function mtBuildPdf(afterSave) {
     await loadH2p(); await Promise.all(Array.from(wrap.querySelectorAll('img'), im => im.decode().catch(() => {})));
     const keepY = window.scrollY; window.scrollTo(0, 0);
     let blob; try {
-      blob = await html2pdf().set({ margin: 0, filename: g.ym + '_수도검침.pdf', image: { type: 'jpeg', quality: 0.9 },
+      blob = await html2pdf().set({ margin: 0, filename: g.ym + '_수도계량기_검침표.pdf', image: { type: 'jpeg', quality: 0.9 },
         html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0, x: 0, y: 0, windowWidth: 1123 },
         jsPDF: { unit: 'px', format: [1123, 794], orientation: 'landscape', hotfixes: ['px_scaling'] }, pagebreak: { mode: ['css'] } }).from(wrap.querySelector('.mtp')).outputPdf('blob');
     } finally { window.scrollTo(0, keepY); }
@@ -8338,7 +8338,7 @@ async function mtBuildPdf(afterSave) {
 }
 async function mtPdf() {
   const g = S.mt; if (g.busy) return;
-  const show = () => { const a = document.createElement('a'); a.href = g.pdfUrl; a.dataset.pv = JSON.stringify({ name: '수도계량기 검침표', sub: g.ym }); pdfOpen(a); };
+  const show = () => { const a = document.createElement('a'); a.href = g.pdfUrl; a.dataset.pv = JSON.stringify({ name: g.ym + '_수도계량기_검침표.pdf', sub: g.ym }); pdfOpen(a); };
   if (g.pdfUrl) return show();
   if (!await mtSave(true)) return;
   if (await mtBuildPdf(false)) show();
