@@ -734,12 +734,14 @@ def _shift_formula_cols(formula_str, min_col_idx=140, delta=1):
     return pattern.sub(_repl, formula_str)
 
 
-def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote, all_remote, manual_dict):
+def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote, all_remote, manual_dict, remote_overrides=None):
     """다중 계량기 행(발렌티노1층+실외기, 루이비통맨즈, 디올남성 등)의 하위 계량기 목록과 자동 매칭값을 반환한다."""
     norm_b = _norm_label(raw_b)
     f_upper = str(raw_c_formula or '').upper().replace(' ', '')
     if not f_upper.startswith('='):
         return None
+    if remote_overrides is None:
+        remote_overrides = load_remote_mapping_overrides()
 
     if '발렌티노1층+실외기' in norm_b or ('발렌티노' in norm_b and f'=K{r}+L{r}' in f_upper):
         specs = [
@@ -768,12 +770,18 @@ def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote
         val = None
         src = "none"
         lookups = sp["lookups"]
+        ov_key = _norm_label(f"{raw_b}::{sp['col_letter']}")
+        ov_panel = remote_overrides.get(ov_key, "") if not sp["is_manual"] else ""
         if sp["is_manual"]:
             val = _lookup_manual_val(lookups, manual_dict)
             if val is not None:
                 src = "manual"
         else:
-            if avenuel_remote or all_remote:
+            if ov_panel and (avenuel_remote or all_remote):
+                val = _lookup_remote_val(ov_panel, _norm_label(ov_panel), avenuel_remote, all_remote)
+                if val is not None:
+                    src = "remote_override"
+            elif avenuel_remote or all_remote:
                 for lk in lookups:
                     val = _lookup_remote_val(lk, _norm_label(lk), avenuel_remote, all_remote)
                     if val is not None:
@@ -786,7 +794,8 @@ def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote
             "col": sp["col"],
             "col_letter": sp["col_letter"],
             "label": sp["label"],
-            "lookup": lookups[0],
+            "lookup": ov_panel or lookups[0],
+            "linked_panel": ov_panel,
             "prev_val": prev_sub if isinstance(prev_sub, (int, float)) else "",
             "curr_val": val if isinstance(val, (int, float)) else "",
             "is_manual": sp["is_manual"],

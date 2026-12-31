@@ -3694,9 +3694,10 @@ tr.baek-gray.baek-hidden {
     const itemsHtml = subs.map(sm => {
       const rawV = getMultiMeterVal(item, sm.col_letter, sm.curr_val);
       const curV = (stripCommas(rawV) !== '') ? formatCommaInt(roundHalfUpInt(rawV)) : '';
+      const dispLbl = sm.linked_panel ? `${sm.label} → ${sm.linked_panel}` : sm.label;
       return `
-        <div class="multi-meter-item" title="${sm.col_letter}${item.row} (${sm.label})">
-          <span class="multi-meter-lbl">${sm.col_letter}: ${sm.label}</span>
+        <div class="multi-meter-item" title="${sm.col_letter}${item.row} (${dispLbl})">
+          <span class="multi-meter-lbl">${sm.col_letter}: ${dispLbl}</span>
           <input type="text" inputmode="numeric" id="${prefix}elec_sub_${item.row}_${sm.col_letter}" placeholder="미입력" value="${curV}" oninput="onElecSubInputChange(${item.row}, '${sm.col_letter}', this.value)" onblur="normalizeElecSubRound(this, ${item.row}, '${sm.col_letter}')">
         </div>`;
     }).join('');
@@ -3718,9 +3719,22 @@ tr.baek-gray.baek-hidden {
     const isRemote = !isManual;
     const noDisplay = (isRemote && item.remote_no !== '' && item.remote_no !== null && item.remote_no !== undefined) ? item.remote_no : '-';
     const iVal = getElecIVal(item).replace(/"/g, '&quot;');
-    const iCellHtml = isRemote
-      ? `<td class="col-tight"><div style="display:inline-flex; align-items:center; gap:3px;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value)">${!item.is_multi_meter ? `<button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 5px; border:1px solid var(--navy); border-radius:var(--radius); background:var(--white); color:var(--navy); font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap;" title="원격검침(.xls) 판넬 다시 연결">연결</button>` : ''}</div></td>`
-      : `<td class="col-tight" style="color:#94A3B8;">-</td>`;
+    let iCellHtml = '';
+    if (item.is_multi_meter) {
+      const refTokens = String(getElecIVal(item) || '').split(/[+\s]+/).map(s => s.trim()).filter(Boolean);
+      const subRefRows = (item.sub_meters || []).map((sm, idx) => {
+        const tok = refTokens[idx] || sm.col_letter;
+        const btnHtml = sm.is_manual
+          ? ''
+          : `<button type="button" onclick="openRemoteRemapModal(${item.row}, '${sm.col_letter}')" style="height:22px; padding:0 5px; border:1px solid var(--navy); border-radius:var(--radius); background:var(--white); color:var(--navy); font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap;" title="${sm.col_letter}: ${sm.label} 원격검침(.xls) 판넬 다시 연결">연결</button>`;
+        return `<div style="display:flex; align-items:center; justify-content:flex-end; gap:4px; min-height:24px;"><span style="font-size:11px; color:var(--navy); font-weight:600; white-space:nowrap;">${tok}</span>${btnHtml}</div>`;
+      }).join('');
+      iCellHtml = `<td class="col-tight"><div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end;">${subRefRows}</div></td>`;
+    } else if (isRemote) {
+      iCellHtml = `<td class="col-tight"><div style="display:inline-flex; align-items:center; gap:3px;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value)"><button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 5px; border:1px solid var(--navy); border-radius:var(--radius); background:var(--white); color:var(--navy); font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap;" title="원격검침(.xls) 판넬 다시 연결">연결</button></div></td>`;
+    } else {
+      iCellHtml = `<td class="col-tight" style="color:#94A3B8;">-</td>`;
+    }
 
     const renameHtml = item.rename_to
       ? `<div style="font-size:11px; color:var(--text-sub); font-weight:400; margin-top:2px;">→ 저장 시 '${item.rename_to}'(으)로 변경됨</div>`
@@ -3829,11 +3843,14 @@ tr.baek-gray.baek-hidden {
 
   let REMOTE_METERS_CACHE = [];
   let REMAP_TARGET_ROW = null;
+  let REMAP_TARGET_SUB_COL = null;
 
-  async function openRemoteRemapModal(row) {
+  async function openRemoteRemapModal(row, subColLetter = null) {
     const item = getElecItem(row);
     if (!item) return;
     REMAP_TARGET_ROW = row;
+    REMAP_TARGET_SUB_COL = subColLetter || null;
+    const targetSub = subColLetter ? (item.sub_meters || []).find(s => s.col_letter === subColLetter) : null;
     let modal = document.getElementById('remapRemoteModal');
     if (!modal) {
       modal = document.createElement('div');
@@ -3870,7 +3887,9 @@ tr.baek-gray.baek-hidden {
         </div>`;
       document.body.appendChild(modal);
     }
-    document.getElementById('remapRemoteTitle').textContent = `원격검침 재연결 — ${item.name}`;
+    document.getElementById('remapRemoteTitle').textContent = targetSub
+      ? `원격검침 재연결 — ${item.name} (${targetSub.col_letter}: ${targetSub.label})`
+      : `원격검침 재연결 — ${item.name}`;
     document.getElementById('remapRemoteSearch').value = '';
     modal.style.display = 'flex';
     const tbody = document.getElementById('remapRemoteListBody');
@@ -3898,6 +3917,7 @@ tr.baek-gray.baek-hidden {
     const modal = document.getElementById('remapRemoteModal');
     if (modal) modal.style.display = 'none';
     REMAP_TARGET_ROW = null;
+    REMAP_TARGET_SUB_COL = null;
   }
 
   function renderRemoteRemapList() {
@@ -3934,7 +3954,9 @@ tr.baek-gray.baek-hidden {
     const chosen = (tbody && tbody._filtered) ? tbody._filtered[filteredIdx] : null;
     const item = getElecItem(REMAP_TARGET_ROW);
     if (!chosen || !item) return;
-    const storeKey = item.raw_b || item.name;
+    const subCol = REMAP_TARGET_SUB_COL;
+    const baseStoreKey = item.raw_b || item.name;
+    const storeKey = subCol ? `${baseStoreKey}::${subCol}` : baseStoreKey;
     try {
       const res = await fetch(`${API_BASE}/api/save_remote_mapping`, {
         method: 'POST',
@@ -3943,6 +3965,28 @@ tr.baek-gray.baek-hidden {
       });
       const data = await res.json();
       if (!res.ok || data.status !== 'success') throw new Error(data.message || '연결 저장 실패');
+
+      if (subCol) {
+        const sm = (item.sub_meters || []).find(s => s.col_letter === subCol);
+        if (sm) {
+          sm.linked_panel = chosen.panel;
+          sm.lookup = chosen.panel;
+          if (chosen.end_val !== null && chosen.end_val !== undefined) {
+            sm.curr_val = chosen.end_val;
+            ELEC_SUB_EDITS[item.row] = ELEC_SUB_EDITS[item.row] || {};
+            ELEC_SUB_EDITS[item.row][subCol] = String(chosen.end_val);
+          }
+        }
+        closeRemoteRemapModal();
+        renderElecTable();
+        if (document.getElementById('fsModal')?.classList.contains('active')) {
+          renderModalElec();
+        }
+        saveDraftToLocalStorage(false);
+        showTopToast(`'${item.name} (${subCol})' → 원격 판넬 '${chosen.panel}' (NO ${chosen.no}) 연결 완료`);
+        return;
+      }
+
       item.remote_no = chosen.no;
       item.linked_panel = chosen.panel;
       if (chosen.end_val !== null && chosen.end_val !== undefined) {
