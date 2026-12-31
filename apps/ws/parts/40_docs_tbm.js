@@ -137,17 +137,27 @@ function tbmAdd() {
 }
 function tbmDel(i) { if (!confirm((i + 1) + '번 줄을 지울까요?')) return; S.tbm.works.splice(i, 1); S.tbm.edit = -1; tbmDirty(); render(); }
 function tbmCheck(k) { S.tbm.checks[k] = !S.tbm.checks[k]; tbmDirty(); render(); }
-// 사진: 카메라·파일 둘 다, 긴 변 1600px·70% JPEG로 줄여 보냄 (03 9장)
-function shrinkJpeg(file, max, q, gray) {
+// 사진: 카메라·파일 둘 다, 긴 변 1600px·70% JPEG로 줄여 보냄 (03 9장). createImageBitmap 지원 기기에서는 저메모리 리사이즈로 안드로이드 튕김 방지
+async function shrinkJpeg(file, max, q, gray) {
+  const draw = (src, w, h) => {
+    const sc = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(src, 0, 0, c.width, c.height);
+    if (gray) { const d = g.getImageData(0, 0, c.width, c.height), p = d.data; for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = Math.round(0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]); g.putImageData(d, 0, 0); }
+    return c.toDataURL('image/jpeg', q);
+  };
+  if (typeof createImageBitmap === 'function') {
+    let bm = null;
+    try {
+      bm = await createImageBitmap(file, { resizeWidth: max, resizeQuality: 'medium' });
+      const out = draw(bm, bm.width, bm.height);
+      bm.close();
+      return out;
+    } catch (e) { if (bm && bm.close) try { bm.close(); } catch (_) {} }
+  }
   return new Promise((ok, no) => {
     const u = URL.createObjectURL(file), im = new Image();
-    im.onload = () => {
-      const sc = Math.min(1, max / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
-      c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc);
-      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
-      if (gray) { const d = g.getImageData(0, 0, c.width, c.height), p = d.data; for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = Math.round(0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]); g.putImageData(d, 0, 0); }
-      URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', q));
-    };
+    im.onload = () => { const out = draw(im, im.naturalWidth, im.naturalHeight); URL.revokeObjectURL(u); ok(out); };
     im.onerror = () => { URL.revokeObjectURL(u); no(new Error('사진을 읽지 못했습니다')); };
     im.src = u;
   });

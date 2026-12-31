@@ -27,10 +27,36 @@ function renderMeter() {
   const R = (k, name, sm) => '<button class="row" onclick="openMt(\'' + k + '\')"><span class="ico" style="background:var(--blue-bg);color:var(--blue)">' + ICON.meter + '</span><span class="fname"><b style="font-size:var(--size-m)">' + name + '</b><small>' + sm + '</small></span>' + ICON.chev + '</button>';
   return topbar('점검 ›', '계량기 검침') + '<div class="wrap list">' + R('elec', MT_KIND.elec, '사진 · 검침값 · 엑셀 받기') + R('water', MT_KIND.water, '냉수·온수·환수 · 매장 서명 · PDF') + '</div>';
 }
-async function openMt(kind) {
-  mtClear(); S.mt = { kind, ym: rwToday().slice(0, 7), stores: null, ph: {}, avg3: {}, mgr: false, list: false, fromList: false, idx: 0, removed: [], reordered: false }; go('mt'); await mtLoad(S.mt.ym);
+const MT_POS_KEY = 'ws_mt_pos';
+function mtPosSave() {
+  try {
+    const g = S.mt; if (!g || !g.kind) return;
+    sessionStorage.setItem(MT_POS_KEY, JSON.stringify({ kind: g.kind, ym: g.ym, idx: g.idx || 0, list: !!g.list, fromList: !!g.fromList, ts: Date.now() }));
+  } catch (e) {}
 }
-function mtClear() { if (S.mt && S.mt.ph) { Object.values(S.mt.ph).forEach(u => URL.revokeObjectURL(u)); S.mt.ph = {}; } }
+function mtPosClear() { try { sessionStorage.removeItem(MT_POS_KEY); } catch (e) {} }
+function mtResumePos() {
+  if (!window.WS_API) return false;
+  let p = null;
+  try { p = JSON.parse(sessionStorage.getItem(MT_POS_KEY) || 'null'); } catch (e) {}
+  if (!p || !MT_KIND[p.kind] || !p.ym || Date.now() - (p.ts || 0) > 1800000) { mtPosClear(); return false; }
+  openMt(p.kind, p);
+  toast('이전 검침 화면으로 복구했습니다');
+  return true;
+}
+async function openMt(kind, restore) {
+  mtClear();
+  const ym = (restore && restore.ym) || rwToday().slice(0, 7);
+  S.mt = { kind, ym, stores: null, ph: {}, avg3: {}, mgr: false, list: !!(restore && restore.list), fromList: !!(restore && restore.fromList), idx: (restore && Number(restore.idx)) || 0, removed: [], reordered: false };
+  mtPosSave();
+  go('mt');
+  await mtLoad(ym, !!(restore && restore.list));
+}
+let mtCamStream = null;
+function mtCamStop() {
+  if (mtCamStream) { try { mtCamStream.getTracks().forEach(t => t.stop()); } catch (e) {} mtCamStream = null; }
+}
+function mtClear() { mtCamStop(); if (S.mt && S.mt.ph) { Object.values(S.mt.ph).forEach(u => { if (String(u).startsWith('blob:')) URL.revokeObjectURL(u); }); S.mt.ph = {}; } }
 function mtSet(r) {
   const g = S.mt; g.stores = r.stores.length ? r.stores : [mtStore(g.kind)]; g.saved = r.saved; g.avg3 = r.avg3 || {}; g.stores.forEach(x => { x.snap = mtSnap(x); if (g.kind === 'elec') x.meters.forEach((m, j) => { m.t = m.t || MT_NAMES[j % 2]; }); }); g.ch = {}; g.dirty = false; g.pdfUrl = null;
   g.idx = Math.max(0, Math.min(g.idx || 0, g.stores.length - 1));
@@ -87,22 +113,23 @@ function mtBack() {
   }
   if (!mtLeaveOk()) return;
   if (g) g.dirty = false;
+  mtPosClear();
   go('meter');
 }
 function mtNavStore(d) {
   const g = S.mt; if (!g || !g.stores || !g.stores.length) return;
   const n = (g.idx || 0) + d;
   if (n < 0 || n >= g.stores.length) return;
-  g.idx = n; render(); window.scrollTo(0, 0);
+  g.idx = n; mtPosSave(); render(); window.scrollTo(0, 0);
 }
 function mtListToggle() {
   const g = S.mt; if (!g) return;
-  g.list = !g.list; g.fromList = false; g.mgr = false; render(); window.scrollTo(0, 0);
+  g.list = !g.list; g.fromList = false; g.mgr = false; mtPosSave(); render(); window.scrollTo(0, 0);
 }
 function mtMonth(d) {
   const g = S.mt, [y, m] = g.ym.split('-').map(Number), x = new Date(Date.UTC(y, m - 1 + d, 1)).toISOString().slice(0, 7);
   if (g.busy || x > rwToday().slice(0, 7) || !mtLeaveOk()) return;
-  mtClear(); g.stores = null; g.dirty = false; g.ym = x; render(); mtLoad(x);
+  mtClear(); g.stores = null; g.dirty = false; g.ym = x; mtPosSave(); render(); mtLoad(x);
 }
 function mtState() {
   const g = S.mt, all = (g.stores || []).flatMap(s => s.meters), n = all.filter(m => m.v !== '' || (m.use || '') !== '' || !!m.broken).length;
@@ -209,12 +236,52 @@ function mtRmPhoto(i, j) {
 }
 function mtAddMeter(i) { const L = S.mt.stores[i].meters; if (L.length >= 10) return toast('계량기는 매장마다 10개까지 넣을 수 있습니다'); L.push(mtMeter(S.mt.kind === 'water' ? MT_TYPES[0] : MT_NAMES[L.length % 2])); mtUnsign(i); mtTouch(i); render(); }
 function mtRmMeter(i, j) { const L = S.mt.stores[i].meters, m = L[j]; if ((m.v || m.photo) && !confirm('이 계량기를 지울까요?')) return; L.splice(j, 1); mtUnsign(i); mtTouch(i); render(); }
+function mtCamClose() { mtCamStop(); closeDialog(); }
+function mtCamNative(i, j) {
+  mtCamStop(); closeDialog(); mtPosSave();
+  const inp = $('mtf-' + i + '-' + j);
+  if (inp) inp.click();
+}
+async function mtCamOpen(i, j) {
+  mtPosSave();
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return mtCamNative(i, j);
+  mtCamStop();
+  const g = S.mt, s = g.stores[i], m = s.meters[j];
+  dialog('<h2 class="ehdh">' + h((s.name || '매장') + ' · ' + (g.kind === 'water' ? (m.t || '계량기 ' + (j + 1)) : '계량기 촬영')) + '</h2>' +
+    '<div class="mtcam-box"><video id="mtCamV" class="mtcam-v" autoplay playsinline muted></video><div id="mtCamSt" class="mtcam-st">카메라를 켜는 중…</div></div>' +
+    '<div class="ehda"><button class="btn big" onclick="mtCamClose()">닫기</button><button class="btn big" onclick="mtCamNative(' + i + ',' + j + ')">기본 카메라</button><button class="btn big pri" id="mtCamBtn" disabled onclick="mtCamSnap(' + i + ',' + j + ')">촬영</button></div>');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1600 }, height: { ideal: 1200 } }, audio: false });
+    const v = $('mtCamV');
+    if (!v) { stream.getTracks().forEach(t => t.stop()); return; }
+    mtCamStream = stream;
+    v.srcObject = stream;
+    await v.play();
+    const st = $('mtCamSt'); if (st) st.style.display = 'none';
+    const btn = $('mtCamBtn'); if (btn) btn.disabled = false;
+  } catch (e) {
+    mtCamNative(i, j);
+  }
+}
+function mtCamSnap(i, j) {
+  const v = $('mtCamV'); if (!v || !v.videoWidth) return;
+  const max = 1600, sc = Math.min(1, max / Math.max(v.videoWidth, v.videoHeight));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(v.videoWidth * sc)); c.height = Math.max(1, Math.round(v.videoHeight * sc));
+  const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(v, 0, 0, c.width, c.height);
+  const data = c.toDataURL('image/jpeg', 0.72);
+  mtCamStop(); closeDialog();
+  const g = S.mt, m = g.stores[i].meters[j];
+  if (g.kind === 'elec') { m.photo = { data, src: data }; mtTouch(i); }
+  else { if (g.ph[m.k] && String(g.ph[m.k]).startsWith('blob:')) URL.revokeObjectURL(g.ph[m.k]); g.ph[m.k] = data; }
+  render(); mtAsk(i, j);
+}
 async function mtPhoto(i, j, el) {
   const f = (el.files || [])[0]; el.value = ''; if (!f) return;
   const g = S.mt, m = g.stores[i].meters[j];
   try {
     const data = await shrinkJpeg(f, 1600, 0.7);
-    if (g.kind === 'elec') { m.photo = { data, src: data }; mtTouch(i); } else { if (g.ph[m.k]) URL.revokeObjectURL(g.ph[m.k]); g.ph[m.k] = URL.createObjectURL(f); }
+    if (g.kind === 'elec') { m.photo = { data, src: data }; mtTouch(i); } else { if (g.ph[m.k] && String(g.ph[m.k]).startsWith('blob:')) URL.revokeObjectURL(g.ph[m.k]); g.ph[m.k] = URL.createObjectURL(f); }
     render(); mtAsk(i, j);
   } catch (e) { toast(e.message); }
 }
@@ -278,9 +345,12 @@ function mtSignClear(i) {
 function mtCell(s, i, m, j) {
   const g = S.mt, w = g.kind === 'water', src = w ? g.ph[m.k] : m.photo && m.photo.src, nm = h((s.name || '매장 ' + (i + 1)) + ' ' + (w ? (m.t || '계량기 ' + (j + 1)) : '검침값')), warn = mtWarn(m), u = mtUsage(m);
   const phMsg = !src ? '사진이 입력되지 않았습니다' : (!w && m.photo && !m.photo.id ? '사진이 저장되지 않았습니다' : '');
-  const pickCam = '<label class="btn dfbt dfcam">' + ICON.cam + ' 카메라<input type="file" accept="image/*" capture="environment" hidden onchange="mtPhoto(' + i + ',' + j + ',this)"></label>';
-  const phBox = '<div class="whim dfph' + (phMsg ? ' no-photo' : '') + '">' + (src ? '<img src="' + h(src) + '" alt="' + nm + ' 사진" onclick="mtAsk(' + i + ',' + j + ')">' : pickCam) + '</div>' +
-    (src ? '<div class="whbs">' + pickCam + '<button class="btn sm mtphdel" onclick="mtRmPhoto(' + i + ',' + j + ')" aria-label="' + nm + ' 사진 지우기">삭제</button></div>' : '') +
+  const pickCam = '<button type="button" class="btn dfbt dfcam" onclick="mtCamOpen(' + i + ',' + j + ')">' + ICON.cam + ' 카메라</button>';
+  const pickFile = '<label class="btn dfbt mtfile">' + ICON.folder + ' 파일첨부<input type="file" accept="image/*" hidden onclick="mtPosSave()" onchange="mtPhoto(' + i + ',' + j + ',this)"></label>';
+  const fileIn = '<input type="file" id="mtf-' + i + '-' + j + '" accept="image/*" capture="environment" hidden onchange="mtPhoto(' + i + ',' + j + ',this)">';
+  const emptyPick = w ? pickCam : '<div class="mtcam-row">' + pickCam + pickFile + '</div>';
+  const phBox = '<div class="whim dfph' + (phMsg ? ' no-photo' : '') + '">' + (src ? '<img src="' + h(src) + '" alt="' + nm + ' 사진" onclick="mtAsk(' + i + ',' + j + ')">' : emptyPick) + '</div>' + fileIn +
+    (src ? '<div class="whbs">' + pickCam + (!w ? pickFile : '') + '<button class="btn sm mtphdel" onclick="mtRmPhoto(' + i + ',' + j + ')" aria-label="' + nm + ' 사진 지우기">삭제</button></div>' : '') +
     (phMsg ? '<small class="mtph-warn" role="status">' + phMsg + '</small>' : '');
   const inp = (f, label) => '<input class="inp mtv" data-f="' + f + '" inputmode="decimal" maxlength="12" placeholder="' + label + '" aria-label="' + nm + ' ' + label + '" value="' + h(m[f]) + '" oninput="mtIn(' + i + ',' + j + ',\'' + f + '\',this)"' + (f === 'v' ? ' onblur="mtBlur(' + i + ',' + j + ')"' : '') + '>';
   const curInp = m.broken ? '<input class="inp mtv" data-f="v" aria-label="' + nm + ' 금월" value="고장" disabled>' : inp('v', '금월');
@@ -318,7 +388,7 @@ function mtEdit(k) {
   const g = S.mt;
   g.fromList = !!g.list;
   if (k && g.stores) { const i = g.stores.findIndex(s => s.k === k); if (i >= 0) g.idx = i; }
-  g.list = false; g.mgr = false; render(); window.scrollTo(0, 0);
+  g.list = false; g.mgr = false; mtPosSave(); render(); window.scrollTo(0, 0);
 }
 // 매장 관리 (수도·전기 공통: 추가 · 삭제 · 층 · 매장명 · 계량기 종류/배율 · 마우스 드래그 순서 이동)
 let mtDragIdx = -1;

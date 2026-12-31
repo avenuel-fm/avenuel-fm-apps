@@ -844,7 +844,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(/계량기 검침/.test(mrows[mi + 1]), 'M1) 점검: 「계량기 검침」이 열화상 바로 아래');
   await p.evaluate(() => openMeter()); await p.locator('.wrap.list .row').first().click(); await p.waitForFunction(() => S.view === 'mt' && S.mt.stores);
   const eMetaCol = await p.evaluate(() => { const el = document.querySelector('.mtn-b .mtmeta'); return el ? getComputedStyle(el).color : ''; });
-  ok(await p.evaluate(() => !S.mt.list) && await p.locator('#mtq').count() === 0 && await p.locator('.mtpad').count() === 0 && await p.locator('.mtn-b').count() === 1 && await p.locator('.mtnote input').count() === 1 && await p.locator('label:has-text("파일")').count() === 0 && eMetaCol === 'rgb(255, 255, 255)', 'M2) 전기: 첫 화면 입력·세로 카메라전용(파일 없음)·배율/종류 흰색·특이사항 입력칸');
+  ok(await p.evaluate(() => !S.mt.list) && await p.locator('#mtq').count() === 0 && await p.locator('.mtpad').count() === 0 && await p.locator('.mtn-b').count() === 1 && await p.locator('.mtnote input').count() === 1 && await p.locator('.mtcam-row .dfcam').count() === 1 && await p.locator('.mtcam-row .mtfile').count() === 1 && eMetaCol === 'rgb(255, 255, 255)', 'M2) 전기: 첫 화면 입력·카메라+파일첨부 나란히·배율/종류 흰색·특이사항 입력칸');
   await p.click('button:has-text("매장 관리")');
   ok(await p.locator('.mtmgr-mulw small', { hasText: '배율입력' }).count() === 1 && await p.locator('.mtmgr-kind').count() === 1 && await p.locator('.mtmgr-note').count() === 1, 'M15) 전기 매장 관리: 배율입력·일반/비상·특이사항 입력칸');
   await p.locator('.mtmgr-fl').first().selectOption('B1F');
@@ -966,6 +966,16 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   await p.evaluate(() => { S.view = 'mt'; S.mt.dirty = false; S.mt.saved = false; S.mt.ch = {}; S.mt.list = false; render(); });
   await p.click('.nwbar .btn.pri'); await p.waitForFunction(() => S.mt.saved && !S.mt.busy);
   ok(last('ws_mt_save').a.p_d.stores.length === 0 && await p.evaluate(() => S.mt.saved && !S.mt.list), 'M12) 아무것도 안 넣어도 저장 · 입력 화면 유지');
+  const camAndPos = await p.evaluate(() => {
+    const hasCamBtn = !!document.querySelector('button.dfcam[onclick^="mtCamOpen"]');
+    const hasFallbackIn = !!document.querySelector('input[type=file][id^="mtf-"]');
+    S.mt.idx = 2; mtPosSave();
+    const savedPos = JSON.parse(sessionStorage.getItem('ws_mt_pos') || 'null');
+    const okPos = savedPos && savedPos.kind === 'water' && savedPos.idx === 2;
+    mtPosClear();
+    return { hasCamBtn, hasFallbackIn, okPos, cleared: !sessionStorage.getItem('ws_mt_pos') };
+  });
+  ok(camAndPos.hasCamBtn && camAndPos.hasFallbackIn && camAndPos.okPos && camAndPos.cleared, 'M30) 내장 카메라 버튼 · 기본 카메라 폴백 · 새로고침 복구 위치 저장/해제');
   await p.evaluate(() => { S.mt.dirty = false; go('inspect'); });
   // ── 하자점검 (결정 266) ──
   await p.evaluate(() => go('inspect'));
