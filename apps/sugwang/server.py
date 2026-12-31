@@ -27,12 +27,14 @@ from auto_sugwang_engine import (
     load_elec_mode_overrides,
     save_elec_mode_override,
 )
-from koone_gas_fetcher import fetch_koone_bills, get_public_koone_accounts
+from koone_gas_fetcher import fetch_koone_bills, get_public_koone_accounts, save_koone_account
 
 PORT = 8089
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
+DESKTOP_DIR = os.path.join(os.path.expanduser("~"), "Desktop")
+LAST_OUTPUT_DIR = DESKTOP_DIR if os.path.isdir(DESKTOP_DIR) else OUTPUT_DIR
 HISTORY_DIR = os.path.join(BASE_DIR, "data", "history")
 
 KOONE_LOCK = threading.Lock()
@@ -242,9 +244,14 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             if not fname:
                 self._send_json(400, {"status": "error", "message": "파일명이 비어 있습니다."})
                 return
-            target_path = os.path.abspath(os.path.join(OUTPUT_DIR, fname))
-            output_root = os.path.abspath(OUTPUT_DIR)
-            if not target_path.startswith(output_root + os.sep) or not os.path.isfile(target_path):
+            target_path = None
+            for cand_dir in (LAST_OUTPUT_DIR, OUTPUT_DIR):
+                root_abs = os.path.abspath(cand_dir)
+                cand_p = os.path.abspath(os.path.join(root_abs, fname))
+                if os.path.commonpath([root_abs, cand_p]) == root_abs and os.path.isfile(cand_p):
+                    target_path = cand_p
+                    break
+            if not target_path:
                 self._send_json(404, {"status": "error", "message": f"파일을 찾을 수 없습니다: {fname}"})
                 return
 
@@ -502,10 +509,26 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         if parsed_url.path == "/api/open_output_dir":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
             try:
-                os.makedirs(OUTPUT_DIR, exist_ok=True)
-                os.startfile(OUTPUT_DIR)
-                self._send_json(200, {"status": "success", "output_dir": OUTPUT_DIR})
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+            except Exception:
+                payload = {}
+            try:
+                req_dir = (payload.get("output_dir") or "").strip()
+                target_dir = None
+                if req_dir and os.path.isdir(req_dir):
+                    req_abs = os.path.abspath(req_dir)
+                    for allowed in (DESKTOP_DIR, OUTPUT_DIR):
+                        al_abs = os.path.abspath(allowed)
+                        if os.path.commonpath([al_abs, req_abs]) == al_abs:
+                            target_dir = req_abs
+                            break
+                if not target_dir:
+                    target_dir = LAST_OUTPUT_DIR if os.path.isdir(LAST_OUTPUT_DIR) else OUTPUT_DIR
+                os.makedirs(target_dir, exist_ok=True)
+                os.startfile(target_dir)
+                self._send_json(200, {"status": "success", "output_dir": target_dir})
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})
             return
@@ -602,18 +625,49 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             try:
                 payload = json.loads(post_data.decode("utf-8") or "{}")
                 fname = os.path.basename((payload.get("filename") or "").strip())
+                req_dir = (payload.get("output_dir") or "").strip()
                 if not fname:
                     self._send_json(400, {"status": "error", "message": "파일명이 비어 있습니다."})
                     return
-                output_root = os.path.abspath(OUTPUT_DIR)
-                target_path = os.path.abspath(os.path.join(output_root, fname))
-                if os.path.commonpath([output_root, target_path]) != output_root or not os.path.isfile(target_path):
+                search_dirs = [req_dir, LAST_OUTPUT_DIR, OUTPUT_DIR] if req_dir else [LAST_OUTPUT_DIR, OUTPUT_DIR]
+                target_path = None
+                for sd in search_dirs:
+                    if not sd or not os.path.isdir(sd):
+                        continue
+                    sd_abs = os.path.abspath(sd)
+                    allowed_ok = any(
+                        os.path.commonpath([os.path.abspath(al), sd_abs]) == os.path.abspath(al)
+                        for al in (DESKTOP_DIR, OUTPUT_DIR)
+                    )
+                    if not allowed_ok:
+                        continue
+                    cand_p = os.path.abspath(os.path.join(sd_abs, fname))
+                    if os.path.commonpath([sd_abs, cand_p]) == sd_abs and os.path.isfile(cand_p):
+                        target_path = cand_p
+                        break
+                if not target_path:
                     self._send_json(404, {"status": "error", "message": f"파일을 찾을 수 없습니다: {fname}"})
                     return
                 os.startfile(target_path)
                 self._send_json(200, {"status": "success", "filename": fname})
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/koone_account_save":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+                accounts = save_koone_account(
+                    BASE_DIR,
+                    orig_id=payload.get("orig_id", ""),
+                    store_name=payload.get("store_name", ""),
+                    acc_id=payload.get("id", ""),
+                    acc_pw=payload.get("pw", ""),
+                )
+                self._send_json(200, {"status": "success", "accounts": accounts})
+            except Exception as e:
+                self._send_json(400, {"status": "error", "message": str(e)})
             return
 
         if parsed_url.path == "/api/koone_fetch":
@@ -700,13 +754,23 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         if parsed_url.path == "/api/run_automation":
+            global LAST_OUTPUT_DIR
             post_data = self.rfile.read(content_length)
             try:
                 config = json.loads(post_data.decode("utf-8"))
                 os.makedirs(OUTPUT_DIR, exist_ok=True)
                 if not config.get("output_dir"):
-                    config["output_dir"] = OUTPUT_DIR
+                    ty_out = int(config.get("target_year") or 2026)
+                    tm_out = int(config.get("target_month") or 12)
+                    base_out = DESKTOP_DIR if os.path.isdir(DESKTOP_DIR) else OUTPUT_DIR
+                    if config.get("desktop_monthly_folder", True):
+                        config["output_dir"] = os.path.join(base_out, f"{ty_out}년 {tm_out:02d}월 수광비")
+                    else:
+                        config["output_dir"] = base_out
+                os.makedirs(config["output_dir"], exist_ok=True)
+                LAST_OUTPUT_DIR = config["output_dir"]
                 result = process_automation(config)
+                result["output_dir"] = config["output_dir"]
                 for path_key, name_key, url_key in [
                     ("out_sugwang_path", "out_sugwang_name", "download_sugwang_url"),
                     ("out_mgmt_path", "out_mgmt_name", "download_mgmt_url"),

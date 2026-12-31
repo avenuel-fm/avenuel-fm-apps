@@ -35,6 +35,41 @@ def get_public_koone_accounts(base_dir):
     ]
 
 
+def save_koone_account(base_dir, orig_id, store_name, acc_id, acc_pw=""):
+    path = os.path.join(base_dir, "koone_accounts.json")
+    accounts = load_koone_accounts(base_dir)
+    orig_id = str(orig_id or "").strip()
+    store_name = str(store_name or "").strip()
+    acc_id = str(acc_id or "").strip()
+    acc_pw = str(acc_pw or "").strip()
+    if not store_name or not acc_id:
+        raise ValueError("매장명과 아이디를 모두 입력해 주세요.")
+    updated = False
+    if orig_id:
+        for a in accounts:
+            if str(a.get("id", "")).strip() == orig_id:
+                a["store_name"] = store_name
+                a["match_keyword"] = a.get("match_keyword") or store_name
+                a["id"] = acc_id
+                if acc_pw:
+                    a["pw"] = acc_pw
+                updated = True
+                break
+    if not updated:
+        if not acc_pw:
+            raise ValueError("신규 계정은 비밀번호를 입력해 주세요.")
+        accounts.append({
+            "store_name": store_name,
+            "match_keyword": store_name,
+            "id": acc_id,
+            "pw": acc_pw,
+            "is_staff": ("직원식당" in store_name),
+        })
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(accounts, f, ensure_ascii=False, indent=2)
+    return get_public_koone_accounts(base_dir)
+
+
 def _norm_text(s):
     return re.sub(r"[\s\-_()（）]+", "", str(s or "")).lower()
 

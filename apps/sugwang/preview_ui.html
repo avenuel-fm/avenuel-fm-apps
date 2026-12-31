@@ -205,6 +205,30 @@ body {
   background: #DCE6F2 !important;
   font-weight: 700;
 }
+tr.floor-sep td, tr.baek-floor-sep td {
+  border-top: 2px solid var(--navy) !important;
+}
+button.step4-btn {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--tint);
+  color: var(--text-sub);
+  font-family: inherit;
+  text-align: left;
+  cursor: not-allowed;
+}
+button.step4-btn.ready {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: var(--white);
+  cursor: pointer;
+}
+button.step4-btn.ready .step-prog-title {
+  color: rgba(255,255,255,0.85);
+}
+button.step4-btn.ready .step-prog-val {
+  color: var(--white);
+}
 
 @media (max-width: 1024px) {
   .grid-container, .two-col-tables, .split-inspect-grid, .step-progress-bar {
@@ -1127,7 +1151,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v1.8</small>
+      <small>에비뉴엘 시설팀 · v1.9</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
@@ -1135,12 +1159,16 @@ tr.baek-gray.baek-hidden {
     <span id="serverStatusBadge" class="chip tint" style="border-color:rgba(255,255,255,0.4); color:#FFFFFF; background:transparent;">서버 확인 중</span>
     <span class="chip tint" style="border-color:rgba(255,255,255,0.4); color:#FFFFFF; background:transparent;">2026년 정기</span>
     <button type="button" class="btn-nav" id="btnOpenHistory" onclick="openHistoryModal()" style="background:transparent; color:var(--white); border-color:rgba(255,255,255,0.6);">마감 이력</button>
+    <button type="button" class="btn-nav" id="btnUndoDraft" onclick="undoLastDraft()" style="background:transparent; color:var(--white); border-color:rgba(255,255,255,0.6);" title="첨부 파일을 유지한 채 직전 자동저장 시점의 수치로 되돌립니다">직전 되돌리기</button>
     <button type="button" class="btn-nav" id="btnResetAll" onclick="resetAllInputs()" style="background:transparent; color:var(--white); border-color:rgba(255,255,255,0.6);">전체 초기화</button>
+    <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--white); cursor:pointer;" title="바탕화면\YYYY년 MM월 수광비 폴더로 묶어 저장합니다">
+      <input type="checkbox" id="chkDesktopMonthly" checked style="width:14px; height:14px; accent-color:var(--white);">
+      월별폴더
+    </label>
     <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--white); cursor:pointer;" title="파일 생성 시 전기·백검침·F&B 가스 A4 통합 PDF를 함께 저장합니다">
       <input type="checkbox" id="chkCombinedPdf" checked style="width:14px; height:14px; accent-color:var(--white);">
       통합PDF
     </label>
-    <button type="button" class="btn-nav" id="btnRun" onclick="runAutomation()" style="background:var(--white); color:var(--navy); border-color:var(--white); font-weight:700;">파일생성</button>
   </div>
 </header>
 
@@ -1173,10 +1201,10 @@ tr.baek-gray.baek-hidden {
       <div class="step-prog-title">3단계 · 검침 확인</div>
       <div class="step-prog-val" id="stepProg3Val">파일 대기</div>
     </div>
-    <div class="step-prog-item" id="stepProg4" onclick="jumpToWorkflowStep(4)">
-      <div class="step-prog-title">4단계 · 파일 생성</div>
-      <div class="step-prog-val" id="stepProg4Val">대기 중</div>
-    </div>
+    <button type="button" class="step-prog-item step4-btn" id="btnRun" onclick="runAutomation()">
+      <div class="step-prog-title">4단계 · 파일 생성 (기본: 바탕화면)</div>
+      <div class="step-prog-val" id="stepProg4Val">필수 2종 파일 필요</div>
+    </button>
   </div>
 
   <div class="grid-container">
@@ -4363,12 +4391,33 @@ tr.baek-gray.baek-hidden {
       while (splitIdx < rowsToShow.length && rowsToShow[splitIdx].merge_group_size === 0) {
         splitIdx++;
       }
-      rowsToShow.slice(0, splitIdx).forEach(item => tbody.appendChild(createElecTr(item, '')));
+      const appendElecSide = (targetBody, subRows) => {
+        let prevFloor = null;
+        subRows.forEach((item, idx) => {
+          const tr = createElecTr(item, '');
+          const curFloor = String(item.floor || '').trim();
+          if (idx > 0 && curFloor && prevFloor !== null && curFloor !== prevFloor && item.merge_group_size !== 0) {
+            tr.classList.add('floor-sep');
+          }
+          targetBody.appendChild(tr);
+          if (curFloor) prevFloor = curFloor;
+        });
+      };
+      appendElecSide(tbody, rowsToShow.slice(0, splitIdx));
       if (tbodyR) {
-        rowsToShow.slice(splitIdx).forEach(item => tbodyR.appendChild(createElecTr(item, '')));
+        appendElecSide(tbodyR, rowsToShow.slice(splitIdx));
       }
     } else {
-      rowsToShow.forEach(item => tbody.appendChild(createElecTr(item, '')));
+      let prevFloor = null;
+      rowsToShow.forEach((item, idx) => {
+        const tr = createElecTr(item, '');
+        const curFloor = String(item.floor || '').trim();
+        if (idx > 0 && curFloor && prevFloor !== null && curFloor !== prevFloor && item.merge_group_size !== 0) {
+          tr.classList.add('floor-sep');
+        }
+        tbody.appendChild(tr);
+        if (curFloor) prevFloor = curFloor;
+      });
       if (rightWrap) rightWrap.style.display = 'none';
     }
     updateElecDiffSummary();
@@ -4492,7 +4541,7 @@ tr.baek-gray.baek-hidden {
 
   function createBaekTr(item, idPrefix, isFloorBoundary = false) {
     const tr = document.createElement('tr');
-    if (isFloorBoundary) tr.classList.add('baek-floor-sep');
+    if (isFloorBoundary) tr.classList.add('baek-floor-sep', 'floor-sep');
     if (item.is_gray) {
       tr.classList.add('baek-gray');
       if (BAEK_HIDE_GRAY) tr.classList.add('baek-hidden');
@@ -4597,7 +4646,9 @@ tr.baek-gray.baek-hidden {
       }
     } else {
       (FNB_EDITS[row] = FNB_EDITS[row] || {})[field] = clean;
+      if (typeof markRowEdited === 'function') markRowEdited('fnb', row);
     }
+    if (typeof updateStepProgressBar === 'function') updateStepProgressBar();
     const mainEl = document.getElementById(`fnb_${field}_${row}`);
     const modalEl = document.getElementById(`m_fnb_${field}_${row}`);
     const isUnfilled = (clean === '');
@@ -4817,11 +4868,11 @@ tr.baek-gray.baek-hidden {
   let KOONE_POLL_TIMER = null;
   let KOONE_APPLIED_COUNT = 0;
 
-  async function toggleKooneAccountPanel() {
+  async function toggleKooneAccountPanel(forceOpen = false) {
     const panel = document.getElementById('kooneAccountPanel');
     const listEl = document.getElementById('kooneAccountList');
     if (!panel || !listEl) return;
-    if (panel.style.display === 'block') {
+    if (!forceOpen && panel.style.display === 'block') {
       panel.style.display = 'none';
       return;
     }
@@ -4832,13 +4883,54 @@ tr.baek-gray.baek-hidden {
       const data = await res.json();
       if (!res.ok || data.status !== 'success') throw new Error(data.message || '조회 실패');
       const accs = data.accounts || [];
-      if (!accs.length) {
-        listEl.textContent = '등록된 계정이 없습니다 (koone_accounts.json 확인 필요).';
-        return;
-      }
-      listEl.innerHTML = accs.map((a, i) => `${i + 1}. <b>${a.store_name}</b>${a.code ? ` (${a.code})` : ''} — ID: <code>${a.id}</code> (저장: <code>${a.id}.pdf</code>)`).join('<br>');
+      const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      const rows = accs.map((a, i) => `
+        <tr>
+          <td style="border:1px solid var(--line);padding:4px;"><input type="text" id="k_name_${i}" value="${esc(a.store_name)}" style="width:100%;height:26px;padding:0 6px;border:1px solid var(--line);border-radius:var(--radius);font-size:12px;"></td>
+          <td style="border:1px solid var(--line);padding:4px;"><input type="text" id="k_id_${i}" value="${esc(a.id)}" style="width:100%;height:26px;padding:0 6px;border:1px solid var(--line);border-radius:var(--radius);font-size:12px;"></td>
+          <td style="border:1px solid var(--line);padding:4px;"><input type="password" id="k_pw_${i}" placeholder="변경 시에만 입력" style="width:100%;height:26px;padding:0 6px;border:1px solid var(--line);border-radius:var(--radius);font-size:12px;"></td>
+          <td style="border:1px solid var(--line);padding:4px;text-align:center;"><button type="button" class="btn-nav" style="height:26px;font-size:11px;" onclick="saveKooneAccountRow(${i}, '${esc(a.id)}')">저장</button></td>
+        </tr>`).join('');
+      listEl.innerHTML = `
+        <table style="width:100%;border-collapse:collapse;font-size:12px;">
+          <thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:4px;">매장명</th><th style="border:1px solid var(--line);padding:4px;">아이디</th><th style="border:1px solid var(--line);padding:4px;">비밀번호</th><th style="border:1px solid var(--line);padding:4px;width:64px;">작업</th></tr></thead>
+          <tbody>
+            ${rows}
+            <tr style="background:var(--tint);">
+              <td style="border:1px solid var(--line);padding:4px;"><input type="text" id="k_name_new" placeholder="신규 매장명" style="width:100%;height:26px;padding:0 6px;border:1px solid var(--line);border-radius:var(--radius);font-size:12px;"></td>
+              <td style="border:1px solid var(--line);padding:4px;"><input type="text" id="k_id_new" placeholder="아이디" style="width:100%;height:26px;padding:0 6px;border:1px solid var(--line);border-radius:var(--radius);font-size:12px;"></td>
+              <td style="border:1px solid var(--line);padding:4px;"><input type="password" id="k_pw_new" placeholder="비밀번호" style="width:100%;height:26px;padding:0 6px;border:1px solid var(--line);border-radius:var(--radius);font-size:12px;"></td>
+              <td style="border:1px solid var(--line);padding:4px;text-align:center;"><button type="button" class="btn-nav pri" style="height:26px;font-size:11px;" onclick="saveKooneAccountRow('new', '')">추가</button></td>
+            </tr>
+          </tbody>
+        </table>`;
     } catch (e) {
       listEl.textContent = '계정 목록 조회 오류: ' + e.message;
+    }
+  }
+
+  async function saveKooneAccountRow(idx, origId) {
+    const store_name = document.getElementById(`k_name_${idx}`)?.value?.trim() || '';
+    const id = document.getElementById(`k_id_${idx}`)?.value?.trim() || '';
+    const pw = document.getElementById(`k_pw_${idx}`)?.value?.trim() || '';
+    try {
+      const res = await fetch(`${API_BASE}/api/koone_account_save`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orig_id: origId, store_name, id, pw })
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') throw new Error(data.message || '저장 실패');
+      KOONE_ACCOUNT_MAP = {};
+      (data.accounts || []).forEach(a => {
+        const k = String(a.store_name || '').replace(/\s+/g, '').toLowerCase();
+        if (k && a.id) KOONE_ACCOUNT_MAP[k] = a.id;
+      });
+      renderFnbTable();
+      await toggleKooneAccountPanel(true);
+      showTopToast(`코원 계정 '${store_name}' 저장 완료`);
+    } catch (e) {
+      alert('계정 저장 오류: ' + e.message);
     }
   }
 
@@ -5255,9 +5347,23 @@ tr.baek-gray.baek-hidden {
       mid++;
     }
 
+    let prevFloor1 = null, prevFloor2 = null;
     list.forEach((item, idx) => {
       const tr = createElecTr(item, 'm_');
-      if (idx < mid) col1.appendChild(tr); else col2.appendChild(tr);
+      const curFloor = String(item.floor || '').trim();
+      if (idx < mid) {
+        if (idx > 0 && curFloor && prevFloor1 !== null && curFloor !== prevFloor1 && item.merge_group_size !== 0) {
+          tr.classList.add('floor-sep');
+        }
+        col1.appendChild(tr);
+        if (curFloor) prevFloor1 = curFloor;
+      } else {
+        if (idx > mid && curFloor && prevFloor2 !== null && curFloor !== prevFloor2 && item.merge_group_size !== 0) {
+          tr.classList.add('floor-sep');
+        }
+        col2.appendChild(tr);
+        if (curFloor) prevFloor2 = curFloor;
+      }
     });
   }
 
@@ -5928,7 +6034,7 @@ tr.baek-gray.baek-hidden {
 
     const btn = document.getElementById('btnRun');
     btn.disabled = true;
-    btn.innerText = "파일생성 중...";
+    if (document.getElementById('stepProg4Val')) document.getElementById('stepProg4Val').textContent = '파일 생성 중...';
 
     const targetYear = parseInt(document.getElementById('targetYear').value, 10);
     const targetMonth = parseInt(document.getElementById('targetMonth').value, 10);
@@ -5936,6 +6042,7 @@ tr.baek-gray.baek-hidden {
     const payload = {
       target_year: targetYear,
       target_month: targetMonth,
+      desktop_monthly_folder: Boolean(document.getElementById('chkDesktopMonthly')?.checked),
       generate_combined_pdf: Boolean(document.getElementById('chkCombinedPdf')?.checked),
       sugwang_prev_path: UPLOADED_FILES.sugwang_prev,
       mgmt_curr_path: UPLOADED_FILES.mgmt_curr,
@@ -6054,8 +6161,8 @@ tr.baek-gray.baek-hidden {
     .then(res => res.json())
     .then(res => {
       btn.disabled = false;
-      btn.innerText = "파일생성";
       if (res.status === 'success') {
+        LAST_GEN_RESULT = res;
         const val = res.validation || {};
         document.getElementById('chk1').textContent = (val.mrv_j10_mgmt_i5 ? '일치' : '확인필요') + ` (${Number(val.elec_kwh || 0).toLocaleString()} kWh)`;
         document.getElementById('chk2').textContent = (val.mrv_p10_mgmt_e5 ? '일치' : '확인필요') + ` (${Number(val.elec_supply || 0).toLocaleString()}원)`;
@@ -6150,6 +6257,10 @@ tr.baek-gray.baek-hidden {
         }
 
         const dlBox = document.getElementById('downloadBox');
+        const dlTitle = dlBox ? dlBox.querySelector('div') : null;
+        if (dlTitle && res.output_dir) {
+          dlTitle.textContent = `생성 완료 파일 저장 위치 (${res.output_dir})`;
+        }
         const dlAct = document.getElementById('downloadActions');
         const suUrl = res.download_sugwang_url ? (API_BASE + res.download_sugwang_url) : '';
         const mgUrl = res.download_mgmt_url ? (API_BASE + res.download_mgmt_url) : '';
@@ -6161,6 +6272,7 @@ tr.baek-gray.baek-hidden {
           if (res.out_mgmt_name) openBtns.push(`<button type="button" class="btn-dl" onclick="openResultFile('${escAttr(res.out_mgmt_name)}')">임대업체관리비산정자료 열기</button>`);
           if (res.out_elec_name) openBtns.push(`<button type="button" class="btn-dl" onclick="openResultFile('${escAttr(res.out_elec_name)}')">전력요금 열기</button>`);
           if (res.pdf_combined_name) openBtns.push(`<button type="button" class="btn-dl" onclick="openResultFile('${escAttr(res.pdf_combined_name)}')">통합 검침표 PDF 열기</button>`);
+          openBtns.push(`<button type="button" class="btn-dl" onclick="copyClosingReportSummary()">보고 요약 복사</button>`);
           dlAct.innerHTML = `<button type="button" class="btn-dl pri" id="btnOpenOutputDir" onclick="openOutputFolder()">폴더열기</button>` + openBtns.join('');
         }
         dlBox.classList.add('show');
@@ -6202,13 +6314,19 @@ tr.baek-gray.baek-hidden {
     })
     .catch(err => {
       btn.disabled = false;
-      btn.innerText = "파일생성";
+      updateStepProgressBar();
       alert("로컬 서버(server.py)가 실행 중이지 않습니다.\n폴더 안의 'run_app.bat'을 먼저 실행해 주세요.\n(" + err.message + ")");
     });
   }
 
+  let LAST_GEN_RESULT = null;
+
   function openOutputFolder() {
-    fetch(`${API_BASE}/api/open_output_dir`, { method: 'POST' })
+    fetch(`${API_BASE}/api/open_output_dir`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ output_dir: LAST_GEN_RESULT?.output_dir || '' })
+    })
       .then(res => res.json())
       .then(res => {
         if (res.status !== 'success') {
@@ -6441,7 +6559,16 @@ tr.baek-gray.baek-hidden {
         PHOTO_META,
         BAEK_HIDE_GRAY
       };
-      localStorage.setItem(getDraftStorageKey(targetPeriod), JSON.stringify(draft));
+      const dKey = getDraftStorageKey(targetPeriod);
+      const nextJson = JSON.stringify(draft);
+      const prevJson = localStorage.getItem(dKey);
+      if (prevJson && prevJson !== nextJson) {
+        try {
+          localStorage.setItem(dKey + '_prev_backup', prevJson);
+          localStorage.setItem(dKey + '_prev_ts', formatTimeHHMM(new Date()));
+        } catch (e2) {}
+      }
+      localStorage.setItem(dKey, nextJson);
       if (!periodOverride) {
         localStorage.setItem(LAST_PERIOD_STORAGE_KEY, targetPeriod);
       }
@@ -6781,9 +6908,9 @@ tr.baek-gray.baek-hidden {
     document.getElementById('imgLightboxModal').classList.remove('active');
   }
 
-  // 3. 4단계 마감 진행 체크바
+  // 3. 4단계 마감 진행 체크바 (1단계 7/7 + 3단계 탭별 미입력 + 4단계 버튼화)
   function updateStepProgressBar(justGenerated = false) {
-    const slotKeys = ['sugwang_prev', 'mgmt_curr', 'elec_bill', 'energy_report', 'water_op', 'remote_meter', 'manual_meter'];
+    const slotKeys = ['sugwang_prev', 'mgmt_curr', 'elec_bill', 'water_op', 'water_daily', 'remote_meter', 'manual_meter'];
     const attachedCnt = slotKeys.filter(k => Boolean(UPLOADED_FILES[k])).length;
     const p1 = document.getElementById('stepProg1');
     const p1v = document.getElementById('stepProg1Val');
@@ -6802,6 +6929,22 @@ tr.baek-gray.baek-hidden {
       p2v.textContent = done2 ? '수치 입력 완료' : `수도${hasWater ? '○' : '✕'} · 전기${hasElec ? '○' : '✕'}`;
     }
 
+    let elecEmpty = 0, baekEmpty = 0, fnbEmpty = 0;
+    if (LIVE_META.loaded) {
+      elecEmpty = (LIVE_META.elec || []).filter(x => !x.user_hidden && evaluateMeterDiff(getElecPrevVal(x), getElecCurrVal(x), x.is_formula && !x.is_multi_meter).kind === 'empty').length;
+      baekEmpty = (LIVE_META.baek || []).filter(x => {
+        if (x.is_gray) return false;
+        const hEmpty = getBaekCurrVal(x, 'h') === '';
+        const iEmpty = hasBaekMeterChannel(x, 'd', 'i') && getBaekCurrVal(x, 'i') === '';
+        const jEmpty = hasBaekMeterChannel(x, 'e', 'j') && getBaekCurrVal(x, 'j') === '';
+        return hEmpty || iEmpty || jEmpty;
+      }).length;
+      fnbEmpty = (LIVE_META.fnb || []).filter(x => {
+        const ed = FNB_EDITS[x.row] || {};
+        return ed.u === undefined || ed.u === '' || ed.a === undefined || ed.a === '';
+      }).length;
+    }
+    const totalEmpty = elecEmpty + baekEmpty + fnbEmpty;
     const p3 = document.getElementById('stepProg3');
     const p3v = document.getElementById('stepProg3Val');
     if (p3 && p3v) {
@@ -6809,29 +6952,107 @@ tr.baek-gray.baek-hidden {
         p3.className = 'step-prog-item';
         p3v.textContent = '파일 대기';
       } else {
-        const elecEmpty = (LIVE_META.elec || []).filter(x => !x.user_hidden && evaluateMeterDiff(getElecPrevVal(x), getElecCurrVal(x), x.is_formula && !x.is_multi_meter).kind === 'empty').length;
-        p3.className = 'step-prog-item ' + (elecEmpty > 0 ? 'warn' : 'done');
-        p3v.textContent = elecEmpty > 0 ? `미입력 ${elecEmpty}건 남음` : '검침 확인 완료';
+        p3.className = 'step-prog-item ' + (totalEmpty > 0 ? 'warn' : 'done');
+        p3v.textContent = totalEmpty > 0
+          ? `전기 ${elecEmpty} · 백검침 ${baekEmpty} · F&B ${fnbEmpty}`
+          : '검침 확인 완료';
       }
     }
 
-    const p4 = document.getElementById('stepProg4');
+    const p4 = document.getElementById('btnRun');
     const p4v = document.getElementById('stepProg4Val');
     if (p4 && p4v) {
-      const genShown = justGenerated || document.getElementById('valBox')?.classList.contains('show');
-      p4.className = 'step-prog-item ' + (genShown ? 'done' : '');
-      p4v.textContent = genShown ? '생성 완료' : '생성 대기';
+      const canGenerate = Boolean(UPLOADED_FILES.sugwang_prev && UPLOADED_FILES.mgmt_curr);
+      p4.classList.toggle('ready', canGenerate);
+      if (justGenerated) {
+        p4v.textContent = '생성 완료 (다시 생성)';
+      } else if (!canGenerate) {
+        p4v.textContent = '필수 2종 파일 필요';
+      } else if (totalEmpty > 0) {
+        p4v.textContent = `파일 생성하기 (미입력 ${totalEmpty}건)`;
+      } else {
+        p4v.textContent = '파일 생성하기 →';
+      }
     }
   }
 
   function jumpToWorkflowStep(step) {
     if (step === 1) document.getElementById('cardStep1')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     else if (step === 2) document.getElementById('cardStep2')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    else if (step === 3) document.getElementById('cardStep3')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    else if (step === 4) {
-      const vb = document.getElementById('valBox');
-      if (vb && vb.classList.contains('show')) vb.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      else document.getElementById('btnRun')?.focus();
+    else if (step === 3) {
+      document.getElementById('cardStep3')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (LIVE_META.loaded) {
+        const eEmp = (LIVE_META.elec || []).some(x => !x.user_hidden && evaluateMeterDiff(getElecPrevVal(x), getElecCurrVal(x), x.is_formula && !x.is_multi_meter).kind === 'empty');
+        const bEmp = (LIVE_META.baek || []).some(x => !x.is_gray && (getBaekCurrVal(x, 'h') === '' || (hasBaekMeterChannel(x, 'd', 'i') && getBaekCurrVal(x, 'i') === '') || (hasBaekMeterChannel(x, 'e', 'j') && getBaekCurrVal(x, 'j') === '')));
+        const fEmp = (LIVE_META.fnb || []).some(x => { const ed = FNB_EDITS[x.row] || {}; return ed.u === undefined || ed.u === '' || ed.a === undefined || ed.a === ''; });
+        if (eEmp) switchSubTab('elec');
+        else if (bEmp) switchSubTab('baek');
+        else if (fEmp) switchSubTab('fnb');
+      }
+    }
+  }
+
+  function undoLastDraft() {
+    const period = getCurrentPeriodStr();
+    const dKey = getDraftStorageKey(period);
+    const prevRaw = localStorage.getItem(dKey + '_prev_backup');
+    if (!prevRaw) {
+      alert('되돌릴 직전 자동저장 이력이 아직 없습니다.');
+      return;
+    }
+    const ts = localStorage.getItem(dKey + '_prev_ts') || '직전';
+    if (!confirm(`첨부 파일은 유지한 채 [${ts}] 자동저장 시점의 입력 수치로 되돌릴까요?`)) return;
+    try {
+      const prev = JSON.parse(prevRaw);
+      const inp = prev.inputs || {};
+      ['valSangsu', 'valHasu', 'valWaterFund', 'valElecKwh'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && inp[id] !== undefined) el.value = inp[id];
+      });
+      Object.keys(ELEC_EDITS).forEach(k => delete ELEC_EDITS[k]);
+      Object.assign(ELEC_EDITS, prev.ELEC_EDITS || {});
+      Object.keys(BAEK_EDITS).forEach(k => delete BAEK_EDITS[k]);
+      Object.assign(BAEK_EDITS, prev.BAEK_EDITS || {});
+      Object.keys(FNB_EDITS).forEach(k => delete FNB_EDITS[k]);
+      Object.assign(FNB_EDITS, prev.FNB_EDITS || {});
+      renderElecTable();
+      renderBaekTable();
+      renderFnbTable();
+      updateStepProgressBar();
+      showTopToast(`${ts} 저장 시점의 수치로 되돌렸습니다.`);
+    } catch (e) {
+      alert('되돌리기 오류: ' + e.message);
+    }
+  }
+
+  function copyClosingReportSummary() {
+    if (!LAST_GEN_RESULT) {
+      alert('먼저 파일을 생성해 주세요.');
+      return;
+    }
+    const r = LAST_GEN_RESULT;
+    const v = r.validation || {};
+    const an = v.analysis || {};
+    const cc = v.unit_crosscheck || [];
+    const okCnt = cc.filter(x => x.status === 'ok').length;
+    const getVal = cell => {
+      const f = cc.find(x => x.cell === cell);
+      return f && f.written_val != null ? Number(f.written_val).toLocaleString() : '-';
+    };
+    const txt = [
+      `[${r.target_year}년 ${r.target_month}월 청구(${r.use_month}월 사용분) 수광비 마감 완료]`,
+      `- 에비뉴엘 전기 사용량: ${Number(v.elec_kwh || 0).toLocaleString()} kWh (임대매장 ${(an.elec || {}).total || 0}개소)`,
+      `- 에비뉴엘 수도 분배: 상수도 ${getVal('I20')}원 / 하수도 ${getVal('L20')}원 / 물이용부담금 ${getVal('O20')}원`,
+      `- F&B 가스 (${(an.fnb || {}).count || 0}개소): 사용량 ${Number((an.fnb || {}).usage_sum || 0).toLocaleString()}㎥ / 금액 ${Number((an.fnb || {}).amount_sum || 0).toLocaleString()}원`,
+      `- 단가산출 자동 대조 검산: ${okCnt}/${cc.length}건 일치`,
+      `- 저장 위치: ${r.output_dir || ''}`,
+    ].join('\n');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => {
+        showTopToast('보고용 마감 요약 문구가 클립보드에 복사되었습니다.');
+      }).catch(() => prompt('아래 요약 문구를 복사해 주세요:', txt));
+    } else {
+      prompt('아래 요약 문구를 복사해 주세요:', txt);
     }
   }
 
@@ -7080,7 +7301,7 @@ tr.baek-gray.baek-hidden {
     fetch(`${API_BASE}/api/open_file`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ filename })
+      body: JSON.stringify({ filename, output_dir: LAST_GEN_RESULT?.output_dir || '' })
     })
     .then(r => r.json())
     .then(d => { if (d.status !== 'success') alert('파일 열기 실패: ' + (d.message || '')); })
