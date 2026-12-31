@@ -1417,7 +1417,6 @@ tr.baek-gray.baek-hidden {
       <!-- 1. 전기검침 모달 (좌/우 2단 분할로 스크롤 절반 이하 단축) -->
       <div id="modalSubElec" class="multi-col-grid">
         <div class="col-panel">
-          <div class="col-panel-title">전기검침 (1구역: 상단 절반)</div>
           <table class="data-table elec-table">
             <thead>
               <tr><th class="col-tight">NO</th><th class="col-tight">층</th><th class="col-name">판넬/매장명</th><th class="col-tight">구분</th><th class="col-prev">전월지침(D)</th><th class="col-curr">금월지침(C)</th><th class="col-ratio">배율</th><th class="col-tight">상태</th><th class="col-tight">사용량</th><th class="col-tight">참고</th></tr>
@@ -1426,7 +1425,6 @@ tr.baek-gray.baek-hidden {
           </table>
         </div>
         <div class="col-panel">
-          <div class="col-panel-title">전기검침 (2구역: 하단 절반)</div>
           <table class="data-table elec-table">
             <thead>
               <tr><th class="col-tight">NO</th><th class="col-tight">층</th><th class="col-name">판넬/매장명</th><th class="col-tight">구분</th><th class="col-prev">전월지침(D)</th><th class="col-curr">금월지침(C)</th><th class="col-ratio">배율</th><th class="col-tight">상태</th><th class="col-tight">사용량</th><th class="col-tight">참고</th></tr>
@@ -3407,7 +3405,7 @@ tr.baek-gray.baek-hidden {
     if (!item || !item.avg_3m || Number(item.avg_3m) <= 0) return false;
     const u = calcElecUsageNumber(getElecPrevVal(item), getElecCurrVal(item), item.ratio);
     if (u === null || u < 0) return false;
-    return u < Number(item.avg_3m);
+    return u <= Number(item.avg_3m) * 0.8;
   }
 
   function isElecDigitChange(item) {
