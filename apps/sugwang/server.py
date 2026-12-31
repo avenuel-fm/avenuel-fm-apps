@@ -273,6 +273,7 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        global LAST_OUTPUT_DIR
         parsed_url = urllib.parse.urlparse(self.path)
         content_length = int(self.headers.get("Content-Length", 0))
 
@@ -754,7 +755,6 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             return
 
         if parsed_url.path == "/api/run_automation":
-            global LAST_OUTPUT_DIR
             post_data = self.rfile.read(content_length)
             try:
                 config = json.loads(post_data.decode("utf-8"))
