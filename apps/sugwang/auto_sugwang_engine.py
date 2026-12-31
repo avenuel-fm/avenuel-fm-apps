@@ -1403,23 +1403,27 @@ def process_automation(config):
         ws_mrv['P10'] = elec_gonggeup
         ws_mrv['P13'] = elec_kigeum
 
-    # 수도요금 사진 삽입 (기존 이미지 삭제 후 새 이미지 N7, S7 삽입; 에비사용량 탭에는 넣지 않음)
+    # 수도요금 사진 삽입 (기존 상수도·지하수 고지서 이미지는 첨부 여부와 무관하게 무조건 삭제 후 TwoCellAnchor로 셀 100% 채움)
     try:
-        # 새로 넣는 사진 자리(N7 / S7 근처)의 기존 사진만 지우고 다른 이미지는 남긴다.
-        if _has_file(u_in.get('sangsu_photo_path')):
-            _remove_images_in_area(ws_su_water, 5, 9, 13, 17)    # N~Q열, 5~9행
-        if _has_file(u_in.get('jiha_photo_path')):
-            _remove_images_in_area(ws_su_water, 5, 9, 18, 23)    # R~W열, 5~9행
+        from openpyxl.drawing.spreadsheet_drawing import TwoCellAnchor, AnchorMarker
+        _remove_images_in_area(ws_su_water, 5, 13, 13, 17)    # N~Q열, 5~13행 (상수도 고지서 영역)
+        _remove_images_in_area(ws_su_water, 5, 13, 18, 23)    # R~W열, 5~13행 (지하수 고지서 영역)
         if _has_file(u_in.get('sangsu_photo_path')):
             img1 = XLImage(u_in['sangsu_photo_path'])
-            img1.width = 300
-            img1.height = 200
-            ws_su_water.add_image(img1, 'N7')
+            # N7:Q12 병합 영역 전체에 꽉 채움 (0-indexed: col 13..17, row 6..12)
+            img1.anchor = TwoCellAnchor(
+                _from=AnchorMarker(col=13, colOff=0, row=6, rowOff=0),
+                to=AnchorMarker(col=17, colOff=0, row=12, rowOff=0),
+            )
+            ws_su_water.add_image(img1)
         if _has_file(u_in.get('jiha_photo_path')):
             img2 = XLImage(u_in['jiha_photo_path'])
-            img2.width = 300
-            img2.height = 200
-            ws_su_water.add_image(img2, 'S7')
+            # S7:U12 병합 영역 전체에 꽉 채움 (0-indexed: col 18..21, row 6..12)
+            img2.anchor = TwoCellAnchor(
+                _from=AnchorMarker(col=18, colOff=0, row=6, rowOff=0),
+                to=AnchorMarker(col=21, colOff=0, row=12, rowOff=0),
+            )
+            ws_su_water.add_image(img2)
     except Exception as e:
         warnings.append(f"수도요금 사진 삽입 경고: {e}")
 
@@ -1460,11 +1464,15 @@ def process_automation(config):
 
     wb_mgmt = openpyxl.load_workbook(out_mgmt_path, data_only=False)
 
-    # 5-0 (1순위). 백 검침@ 탭: F1/B3/G3 날짜 갱신 + O5:O60 값만 P5:P60으로 이관 + H,I,J -> C,D,E 이관
+    # 5-0 (1순위). 백 검침@ 탭: 상단 사용기간 월(E1/F1/L2)·부과월(B2)·B3/G3 갱신 + O5:O60 값만 P5:P60으로 이관 + H,I,J -> C,D,E 이관
     ws_baek = wb_mgmt['백 검침@']
     prev_use_month = use_month - 1 if use_month > 1 else 12
     prev_use_year = use_year if use_month > 1 else use_year - 1
-    ws_baek['F1'] = f"{target_month}월"
+    use_last_day = calendar.monthrange(use_year, use_month)[1]
+    ws_baek['E1'] = f"{use_year}년"
+    ws_baek['F1'] = f"{use_month}월"
+    ws_baek['B2'] = f"※ '{str(target_year)[-2:]}.{target_month:02d}월에 부과"
+    ws_baek['L2'] = f"{use_year}.{use_month:02d}.01 ~ {use_year}.{use_month:02d}.{use_last_day:02d}"
     ws_baek['B3'] = f"{prev_use_year}년 {prev_use_month:02d}월"
     ws_baek['G3'] = f"{use_year}년 {use_month:02d}월"
 
@@ -1783,26 +1791,97 @@ def process_automation(config):
             other_gas_usage_sum += usage
             other_gas_amount_sum += amount
 
-    # 5-4. 단가산출-전店用@ 탭 값 주입
+    # 5-4. 단가산출-전店用@ 탭 값 주입 및 3중 정합성 검산
     ws_unit = wb_mgmt['단가산출-전店用@']
+    ws_unit_prev = wb_mgmt_vals['단가산출-전店用@'] if '단가산출-전店用@' in wb_mgmt_vals.sheetnames else None
+
+    def _prev_unit_num(addr):
+        if ws_unit_prev is None:
+            return None
+        v = ws_unit_prev[addr].value
+        return round(float(v), 2) if isinstance(v, (int, float)) else None
+
+    prev_unit_snapshot = {
+        a: _prev_unit_num(a)
+        for a in ('I20', 'L20', 'O20', 'E37', 'I37', 'E40', 'I40', 'E45', 'I45')
+    }
+
+    # 항목 4: 단가산출-전店用@ 상단 제목을 사용기간 월로 자동 갱신
+    ws_unit['A1'] = f"에비뉴엘 월드타워점 {use_year}년 {use_month}월 임대매장 수도광열비 단가산출내역"
     ws_unit['I5'] = elec_kwh_val
     ws_unit['E5'] = elec_gonggeup
     ws_unit['E13'] = elec_kigeum
 
-    tot_water_ton = ws_su_water['F8'].value or 1
-    ebi_water_ton = (ws_su_water['I15'].value or 0)
-    ratio = ebi_water_ton / tot_water_ton if tot_water_ton else 0
+    def _cell_num(ws_f, ws_v, addr, default=0.0):
+        v = ws_f[addr].value if ws_f is not None else None
+        if isinstance(v, (int, float)):
+            return float(v)
+        if ws_v is not None:
+            vv = ws_v[addr].value
+            if isinstance(vv, (int, float)):
+                return float(vv)
+        return float(default)
 
-    g10 = floor_num(sangsu_bill * ratio)
-    g11 = floor_num(hasu_bill * ratio)
-    g12 = floor_num(water_fund_bill * ratio)
-    b10 = floor_num(ebi_water_ton)
+    # 항목 5: 수도요금!S20:S22 실제 수식 = O20*(MRV!B10/F8), MRV!B10 = 수도요금!I15 + 수도요금!T25(=I25*S23%)
+    tot_water_ton = _cell_num(ws_su_water, ws_su_water_vals, 'F8', 1.0) or 1.0
+    i15_water_ton = _cell_num(ws_su_water, ws_su_water_vals, 'I15', 0.0)
+    i25_water_ton = _cell_num(ws_su_water, ws_su_water_vals, 'I25', 0.0)
+    s23_water_pct = _cell_num(ws_su_water, ws_su_water_vals, 'S23', 0.0)
+    t25_water_ton = i25_water_ton * (s23_water_pct / 100.0)
+    ebi_water_ton = i15_water_ton + t25_water_ton
+    ratio = ebi_water_ton / tot_water_ton if tot_water_ton else 0.0
 
-    ws_unit['I20'] = g10
-    ws_unit['L20'] = g11
-    ws_unit['O20'] = g12
-    ws_unit['E20'] = g10 + g11 + g12
-    ws_unit['G20'] = b10
+    py_g10 = int(round(sangsu_bill * ratio))
+    py_g11 = int(round(hasu_bill * ratio))
+    py_g12 = int(round(water_fund_bill * ratio))
+    py_b10 = int(round(ebi_water_ton))
+
+    # 항목 6: MRV 연료고지서(급탕 B117/G117, 난방 B82/G82, 연료전지 B49/G49) 원본 수식 계산
+    ws_su_gas = wb_su['도시가스요금-연료전지 전기생산량'] if '도시가스요금-연료전지 전기생산량' in wb_su.sheetnames else None
+    ws_su_gas_vals = wb_su_vals['도시가스요금-연료전지 전기생산량'] if '도시가스요금-연료전지 전기생산량' in wb_su_vals.sheetnames else None
+    if ws_su_gas is not None:
+        r30_pct = _cell_num(ws_su_gas, ws_su_gas_vals, 'R30', 0.0) / 100.0
+        r70_pct = _cell_num(ws_su_gas, ws_su_gas_vals, 'R70', 0.0) / 100.0
+        e22 = _cell_num(ws_su_gas, ws_su_gas_vals, 'E22', 0.0)
+        f22 = _cell_num(ws_su_gas, ws_su_gas_vals, 'F22', 0.0)
+        g22 = _cell_num(ws_su_gas, ws_su_gas_vals, 'G22', 0.0)
+        h22 = _cell_num(ws_su_gas, ws_su_gas_vals, 'H22', 0.0)
+        e31 = _cell_num(ws_su_gas, ws_su_gas_vals, 'E31', 0.0)
+        f31 = _cell_num(ws_su_gas, ws_su_gas_vals, 'F31', 0.0)
+        g31 = _cell_num(ws_su_gas, ws_su_gas_vals, 'G31', 0.0)
+        h31 = _cell_num(ws_su_gas, ws_su_gas_vals, 'H31', 0.0)
+        e63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'E63', 0.0)
+        f63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'F63', 0.0)
+        g63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'G63', 0.0)
+        h63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'H63', 0.0)
+        i63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'I63', 0.0)
+        j63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'J63', 0.0)
+        e72 = _cell_num(ws_su_gas, ws_su_gas_vals, 'E72', 0.0)
+        f72 = _cell_num(ws_su_gas, ws_su_gas_vals, 'F72', 0.0)
+        g72 = _cell_num(ws_su_gas, ws_su_gas_vals, 'G72', 0.0)
+        h72 = _cell_num(ws_su_gas, ws_su_gas_vals, 'H72', 0.0)
+
+        s71 = g72 * r70_pct
+        v71 = h72 * r70_pct
+        y71 = e72 * r70_pct
+        ab71 = f72 * r70_pct
+
+        s31 = e31 * r30_pct + s71
+        v31 = f31 * r30_pct + v71
+        y31 = g31 * r30_pct + y71
+        ab31 = h31 * r30_pct + ab71
+
+        v32 = (i63 * r30_pct) / 42.399
+        ab32 = j63 * r30_pct
+
+        py_hot_usage = int(round(g22 + y31 + e63))
+        py_hot_amt = int(round(h22 + ab31 + f63))
+        py_heat_usage = int(round((e22 + s31 + g63) / 42.399))
+        py_heat_amt = int(round(f22 + v31 + h63))
+        py_fc_usage = int(round(v32))
+        py_fc_amt = int(round(ab32))
+    else:
+        py_hot_usage = py_hot_amt = py_heat_usage = py_heat_amt = py_fc_usage = py_fc_amt = 0
 
     # G22: 10월 사용분부터 동절기 계수 42 (10, 11, 12, 1, 2, 3월은 42, 그 외는 40)
     ws_unit['G22'] = 42 if use_month in [10, 11, 12, 1, 2, 3] else 40
@@ -1835,6 +1914,76 @@ def process_automation(config):
         ws_mrv_re['G183'] = other_gas_amount_sum
     wb_su_reload.save(out_sugwang_path)
 
+    # 재발 방지 1단계: PC Excel(COM) 실제 재계산으로 01 수광비 분석 원본 수식 결과 1원 단위 대조
+    excel_com_vals = _recalc_sugwang_via_excel_com(out_sugwang_path)
+    excel_com_verified = bool(excel_com_vals)
+
+    def _pick_verified(py_val, com_key, label):
+        com_v = excel_com_vals.get(com_key)
+        if com_v is not None:
+            com_int = int(round(com_v))
+            if abs(com_int - py_val) > 1:
+                warnings.append(f"[단가산출 자동검산] {label}: 수식계산({py_val:,})과 엑셀재계산({com_int:,}) 차이 감지 → 엑셀 실제값({com_int:,}) 적용")
+                return com_int, com_int, True
+            return com_int, com_int, False
+        return py_val, None, False
+
+    g10, com_g10, diff_g10 = _pick_verified(py_g10, 'S20', '상수도요금(I20)')
+    g11, com_g11, diff_g11 = _pick_verified(py_g11, 'S21', '하수도요금(L20)')
+    g12, com_g12, diff_g12 = _pick_verified(py_g12, 'S22', '물이용부담금(O20)')
+    b10 = int(round(excel_com_vals['B10'])) if excel_com_vals.get('B10') is not None else py_b10
+
+    hot_amt, com_hot_amt, diff_hot_amt = _pick_verified(py_hot_amt, 'G117', '급탕 사용요금(E37)')
+    hot_usage, com_hot_usage, diff_hot_usage = _pick_verified(py_hot_usage, 'B117', '급탕 사용량(I37)')
+    heat_amt, com_heat_amt, diff_heat_amt = _pick_verified(py_heat_amt, 'G82', '보일러2 난방 요금(E40)')
+    heat_usage, com_heat_usage, diff_heat_usage = _pick_verified(py_heat_usage, 'B82', '보일러2 난방 사용량(I40)')
+    fc_amt, com_fc_amt, diff_fc_amt = _pick_verified(py_fc_amt, 'G49', '연료전지 요금(E45)')
+    fc_usage, com_fc_usage, diff_fc_usage = _pick_verified(py_fc_usage, 'B49', '연료전지 사용량(I45)')
+
+    ws_unit['I20'] = g10
+    ws_unit['L20'] = g11
+    ws_unit['O20'] = g12
+    ws_unit['E20'] = g10 + g11 + g12
+    ws_unit['G20'] = b10
+
+    ws_unit['E37'] = hot_amt
+    ws_unit['I37'] = hot_usage
+    ws_unit['E40'] = heat_amt
+    ws_unit['I40'] = heat_usage
+    ws_unit['E45'] = fc_amt
+    ws_unit['I45'] = fc_usage
+
+    # 재발 방지 2~3단계: 전월값 잔존 자동 감지 + 최종 검산표 데이터 생성
+    crosscheck_specs = [
+        ('수도 - 상수도요금', 'I20', py_g10, g10, com_g10, diff_g10, '원'),
+        ('수도 - 하수도요금', 'L20', py_g11, g11, com_g11, diff_g11, '원'),
+        ('수도 - 물이용부담금', 'O20', py_g12, g12, com_g12, diff_g12, '원'),
+        ('연료 - 급탕용/폐열 요금', 'E37', py_hot_amt, hot_amt, com_hot_amt, diff_hot_amt, '원'),
+        ('연료 - 급탕용/폐열 사용량', 'I37', py_hot_usage, hot_usage, com_hot_usage, diff_hot_usage, 'Nm³'),
+        ('연료 - 보일러2(난방) 요금', 'E40', py_heat_amt, heat_amt, com_heat_amt, diff_heat_amt, '원'),
+        ('연료 - 보일러2(난방) 사용량', 'I40', py_heat_usage, heat_usage, com_heat_usage, diff_heat_usage, 'Nm³'),
+        ('연료 - 연료전지 요금', 'E45', py_fc_amt, fc_amt, com_fc_amt, diff_fc_amt, '원'),
+        ('연료 - 연료전지 사용량', 'I45', py_fc_usage, fc_usage, com_fc_usage, diff_fc_usage, 'Nm³'),
+    ]
+    unit_crosscheck = []
+    for label, cell_addr, src_v, written_v, com_v, has_diff, unit_str in crosscheck_specs:
+        prev_v = prev_unit_snapshot.get(cell_addr)
+        same_as_prev = (prev_v is not None and abs(float(written_v) - float(prev_v)) < 0.5 and float(written_v) != 0)
+        if same_as_prev:
+            warnings.append(f"[전월값 잔존 의심] 단가산출!{cell_addr} ({label}): 전월({int(round(prev_v)):,})과 동일합니다. 확인해 주세요.")
+        status = 'warn_diff' if has_diff else ('warn_same_prev' if same_as_prev else 'ok')
+        unit_crosscheck.append({
+            'label': label,
+            'cell': cell_addr,
+            'unit': unit_str,
+            'prev_val': int(round(prev_v)) if prev_v is not None else None,
+            'source_val': com_v if com_v is not None else src_v,
+            'written_val': written_v,
+            'excel_verified': com_v is not None,
+            'status': status,
+        })
+
+    wb_mgmt_vals.close()
     wb_mgmt.save(out_mgmt_path)
 
     # 6. 검침값 전체화면 상태 HTML 3종 생성 (저장 시 매장명 변경/병합 반영)
@@ -1869,11 +2018,73 @@ def process_automation(config):
             "sangsu_bill": sangsu_bill,
             "hasu_bill": hasu_bill,
             "water_fund_bill": water_fund_bill,
-            "ebi_water_ton": ebi_water_ton,
+            "ebi_water_ton": round(ebi_water_ton, 2),
             "tot_water_ton": tot_water_ton,
+            "excel_com_verified": excel_com_verified,
+            "unit_crosscheck": unit_crosscheck,
             "analysis": html_paths.get("analysis") or {},
         }
     }
+
+
+def _recalc_sugwang_via_excel_com(xlsx_path):
+    """Windows Excel COM을 백그라운드 실행해 01 수광비 분석의 실제 수식 계산값(수도 S20:S22, MRV B10/연료 6셀)을 읽어온다."""
+    if not xlsx_path or not os.path.isfile(xlsx_path):
+        return {}
+    ps_code = r'''
+param([string]$Path)
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$excel = $null
+$wb = $null
+try {
+  $excel = New-Object -ComObject Excel.Application
+  $excel.Visible = $false
+  $excel.DisplayAlerts = $false
+  $wb = $excel.Workbooks.Open($Path, 0, $true)
+  $excel.CalculateFull()
+  $out = @{}
+  $wsW = $wb.Worksheets.Item("수도요금")
+  foreach ($a in @("S20","S21","S22")) {
+    $v = $wsW.Range($a).Value2
+    if ($v -is [double] -or $v -is [int] -or $v -is [decimal]) { $out[$a] = [double]$v }
+  }
+  $wsM = $wb.Worksheets.Item("MRV")
+  foreach ($a in @("B10","B117","G117","B82","G82","B49","G49")) {
+    $v = $wsM.Range($a).Value2
+    if ($v -is [double] -or $v -is [int] -or $v -is [decimal]) { $out[$a] = [double]$v }
+  }
+  $out | ConvertTo-Json -Compress
+} catch {
+  "{}"
+} finally {
+  if ($wb -ne $null) { try { $wb.Close($false) } catch {} }
+  if ($excel -ne $null) { try { $excel.Quit() } catch {} }
+  if ($wb -ne $null) { try { [System.Runtime.Interopservices.Marshal]::ReleaseComObject($wb) | Out-Null } catch {} }
+  if ($excel -ne $null) { try { [System.Runtime.Interopservices.Marshal]::ReleaseComObject($excel) | Out-Null } catch {} }
+}
+'''
+    tf = None
+    try:
+        tf = tempfile.NamedTemporaryFile(mode='w', suffix='.ps1', encoding='utf-8-sig', delete=False)
+        tf.write(ps_code)
+        tf.close()
+        res = subprocess.run(
+            ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tf.name, '-Path', os.path.abspath(xlsx_path)],
+            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=25
+        )
+        raw = (res.stdout or '').strip()
+        if raw.startswith('{') and raw.endswith('}'):
+            parsed = json.loads(raw)
+            return {k: float(v) for k, v in parsed.items() if isinstance(v, (int, float))}
+    except Exception:
+        pass
+    finally:
+        if tf and os.path.exists(tf.name):
+            try:
+                os.remove(tf.name)
+            except OSError:
+                pass
+    return {}
 
 
 def _ocr_image_words_windows(img_path):
@@ -2414,23 +2625,28 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
                     return int(round(v2))
             return None
 
-        h_val = _parse_cell_int(buckets['금냉'])
-        if h_val is None:
-            p_h, u_h = _parse_cell_int(buckets['전냉']), _parse_cell_int(buckets['사용1'])
-            if p_h is not None and u_h is not None and u_h >= 0:
-                h_val = p_h + u_h
+        def _parse_meter_channel(prev_toks, curr_toks, usage_toks):
+            curr_v = _parse_cell_int(curr_toks)
+            usage_only = None
+            note = None
+            if curr_v is None:
+                p_v = _parse_cell_int(prev_toks)
+                u_v = _parse_cell_int(usage_toks)
+                if u_v is not None and u_v >= 0:
+                    if p_v is not None:
+                        curr_v = p_v + u_v
+                    else:
+                        usage_only = u_v
+                        curr_joined = "".join(curr_toks)
+                        if any(k in curr_joined for k in ('고장', '교체')):
+                            note = '고장·사용량 적용'
+                        else:
+                            note = '사용량 적용'
+            return curr_v, usage_only, note
 
-        i_val = _parse_cell_int(buckets['금온'])
-        if i_val is None and not any('고장' in t for t in buckets['금온']):
-            p_i, u_i = _parse_cell_int(buckets['전온']), _parse_cell_int(buckets['사용2'])
-            if p_i is not None and u_i is not None and u_i >= 0:
-                i_val = p_i + u_i
-
-        j_val = _parse_cell_int(buckets['금환'])
-        if j_val is None:
-            p_j, u_j = _parse_cell_int(buckets['전환']), _parse_cell_int(buckets['사용3'])
-            if p_j is not None and u_j is not None and u_j >= 0:
-                j_val = p_j + u_j
+        h_val, h_usage, h_note = _parse_meter_channel(buckets['전냉'], buckets['금냉'], buckets['사용1'])
+        i_val, i_usage, i_note = _parse_meter_channel(buckets['전온'], buckets['금온'], buckets['사용2'])
+        j_val, j_usage, j_note = _parse_meter_channel(buckets['전환'], buckets['금환'], buckets['사용3'])
 
         extracted.append({
             "floor": floor_txt,
@@ -2438,6 +2654,12 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
             "h": h_val,
             "i": i_val,
             "j": j_val,
+            "h_usage": h_usage,
+            "i_usage": i_usage,
+            "j_usage": j_usage,
+            "h_note": h_note,
+            "i_note": i_note,
+            "j_note": j_note,
         })
     return extracted
 
@@ -2533,7 +2755,10 @@ def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
         rn_clean = _norm_b_name(row_item.get('name'), strip_parens=True)
         if not rn:
             continue
-        if row_item['h'] is None and row_item['i'] is None and row_item['j'] is None:
+        if (
+            row_item['h'] is None and row_item['i'] is None and row_item['j'] is None
+            and row_item.get('h_usage') is None and row_item.get('i_usage') is None and row_item.get('j_usage') is None
+        ):
             continue
 
         if cartier_combined and rf == _norm_b_floor(cartier_combined.get('floor')) and rn_clean == '까르띠에':
@@ -2579,12 +2804,9 @@ def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
         if target_st is not None:
             r_key = str(target_st['row'])
             entry = {}
-            if row_item['h'] is not None:
-                entry['h'] = row_item['h']
-            if row_item['i'] is not None:
-                entry['i'] = row_item['i']
-            if row_item['j'] is not None:
-                entry['j'] = row_item['j']
+            for k in ('h', 'i', 'j', 'h_usage', 'i_usage', 'j_usage', 'h_note', 'i_note', 'j_note'):
+                if row_item.get(k) is not None:
+                    entry[k] = row_item[k]
             if entry:
                 matched_values[r_key] = entry
 

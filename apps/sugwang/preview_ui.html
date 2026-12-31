@@ -1070,7 +1070,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v1.6</small>
+      <small>에비뉴엘 시설팀 · v1.7</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
@@ -4222,9 +4222,15 @@ tr.baek-gray.baek-hidden {
     }
   }
 
-  function onBaekCurrInputChange(row, field, rawVal) {
+  let BAEK_USAGE_NOTES = {};
+
+  function onBaekCurrInputChange(row, field, rawVal, keepNote = false) {
     const clean = stripCommas(rawVal);
     const formatted = formatCommaInt(rawVal);
+    if (!keepNote && BAEK_USAGE_NOTES[row]) {
+      delete BAEK_USAGE_NOTES[row][field];
+      if (!Object.keys(BAEK_USAGE_NOTES[row]).length) delete BAEK_USAGE_NOTES[row];
+    }
     if (clean === '') {
       if (BAEK_EDITS[row]) {
         delete BAEK_EDITS[row][field];
@@ -4240,7 +4246,7 @@ tr.baek-gray.baek-hidden {
     refreshBaekRowUsageUi(row);
   }
 
-  function getBaekUsageMeta(prevRaw, currRaw) {
+  function getBaekUsageMeta(prevRaw, currRaw, noteText = '') {
     const pClean = stripCommas(prevRaw);
     const cClean = stripCommas(currRaw);
     if (cClean === '') return { text: '미입력', isErr: false, diff: null };
@@ -4249,7 +4255,8 @@ tr.baek-gray.baek-hidden {
     if (isNaN(p) || isNaN(c)) return { text: '-', isErr: false, diff: null };
     const diff = Math.round((c - p) * 100) / 100;
     if (diff < 0) return { text: `${diff.toLocaleString()} (마이너스)`, isErr: true, diff };
-    return { text: `사용 ${diff.toLocaleString()}`, isErr: false, diff };
+    const suffix = noteText ? ` (${noteText})` : '';
+    return { text: `사용 ${diff.toLocaleString()}${suffix}`, isErr: false, diff };
   }
 
   function refreshBaekRowUsageUi(row) {
@@ -4257,7 +4264,8 @@ tr.baek-gray.baek-hidden {
     if (!item) return;
     const pairs = [['c', 'h'], ['d', 'i'], ['e', 'j']];
     pairs.forEach(([pf, cf]) => {
-      const meta = getBaekUsageMeta(getBaekPrevVal(item, pf), getBaekCurrVal(item, cf));
+      const note = BAEK_USAGE_NOTES[row]?.[cf] || '';
+      const meta = getBaekUsageMeta(getBaekPrevVal(item, pf), getBaekCurrVal(item, cf), note);
       ['', 'm_'].forEach(prefix => {
         const sub = document.getElementById(`${prefix}baek_use_${cf}_${row}`);
         if (sub) {
@@ -4305,11 +4313,11 @@ tr.baek-gray.baek-hidden {
     const fmtPrevC = formatCommaInt(prevC);
     const fmtPrevD = formatCommaInt(prevD);
     const fmtPrevE = formatCommaInt(prevE);
-    const uH = getBaekUsageMeta(prevC, valH);
+    const uH = getBaekUsageMeta(prevC, valH, BAEK_USAGE_NOTES[item.row]?.h || '');
     const showHot = hasBaekMeterChannel(item, 'd', 'i');
     const showRet = hasBaekMeterChannel(item, 'e', 'j');
-    const uI = showHot ? getBaekUsageMeta(prevD, valI) : null;
-    const uJ = showRet ? getBaekUsageMeta(prevE, valJ) : null;
+    const uI = showHot ? getBaekUsageMeta(prevD, valI, BAEK_USAGE_NOTES[item.row]?.i || '') : null;
+    const uJ = showRet ? getBaekUsageMeta(prevE, valJ, BAEK_USAGE_NOTES[item.row]?.j || '') : null;
     const hotCellsHtml = showHot
       ? `<td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_d_${item.row}" value="${fmtPrevD}" title="클릭하여 전월온수 수정" oninput="onBaekPrevInputChange(${item.row}, 'd', this.value); refreshBaekRowUsageUi(${item.row});"></td>
          <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input ${uI.isErr ? 'baek-err' : ''}" id="${idPrefix}baek_i_${item.row}" placeholder="미입력" value="${formatCommaInt(valI)}" oninput="onBaekCurrInputChange(${item.row}, 'i', this.value)"><div class="baek-use-sub ${uI.isErr ? 'err' : ''}" id="${idPrefix}baek_use_i_${item.row}">${uI.text}</div></td>`
@@ -4814,11 +4822,23 @@ tr.baek-gray.baek-hidden {
       refreshBaekPdfBoxes();
 
       const vals = data.values || {};
+      const baekList = getActiveMeta().baek || [];
       Object.entries(vals).forEach(([rowStr, fields]) => {
         const rNum = parseInt(rowStr, 10);
-        if (fields.h !== undefined && fields.h !== null) onBaekCurrInputChange(rNum, 'h', String(fields.h));
-        if (fields.i !== undefined && fields.i !== null) onBaekCurrInputChange(rNum, 'i', String(fields.i));
-        if (fields.j !== undefined && fields.j !== null) onBaekCurrInputChange(rNum, 'j', String(fields.j));
+        const stItem = baekList.find(x => x.row === rNum);
+        const applyField = (cf, pf) => {
+          if (fields[cf] !== undefined && fields[cf] !== null) {
+            onBaekCurrInputChange(rNum, cf, String(fields[cf]));
+          } else if (fields[`${cf}_usage`] !== undefined && fields[`${cf}_usage`] !== null) {
+            const prevNum = stItem ? (Number(stripCommas(getBaekPrevVal(stItem, pf))) || 0) : 0;
+            const calcCurr = prevNum + Number(fields[`${cf}_usage`]);
+            (BAEK_USAGE_NOTES[rNum] = BAEK_USAGE_NOTES[rNum] || {})[cf] = fields[`${cf}_note`] || '고장·사용량 적용';
+            onBaekCurrInputChange(rNum, cf, String(calcCurr), true);
+          }
+        };
+        applyField('h', 'c');
+        applyField('i', 'd');
+        applyField('j', 'e');
       });
       renderBaekTable();
       if (document.getElementById('fsModal')?.classList.contains('active')) {
@@ -5797,6 +5817,54 @@ tr.baek-gray.baek-hidden {
           const backupHtml = res.backup_dir
             ? `<div style="color:var(--ink-muted);">• <b>기존 결과물 백업 (${res.backup_count || 0}건)</b>: ${escHtml(res.backup_dir)}</div>`
             : '';
+          const ccList = Array.isArray(val.unit_crosscheck) ? val.unit_crosscheck : [];
+          let ccHtml = '';
+          if (ccList.length) {
+            const warnCnt = ccList.filter(x => x.status !== 'ok').length;
+            const badgeStyle = warnCnt > 0
+              ? 'display:inline-block;padding:1px 6px;border:1px solid var(--error);color:var(--error);background:var(--white);border-radius:2px;font-size:11px;font-weight:600;'
+              : 'display:inline-block;padding:1px 6px;background:var(--navy);color:var(--white);border-radius:2px;font-size:11px;font-weight:500;';
+            const badgeTxt = warnCnt > 0
+              ? `확인 필요 ${warnCnt}건`
+              : (val.excel_com_verified ? `${ccList.length}건 Excel 재계산 1원 단위 일치` : `${ccList.length}건 수식 일치`);
+            const rowsHtml = ccList.map(x => {
+              const prevTxt = (x.prev_val !== null && x.prev_val !== undefined) ? Number(x.prev_val).toLocaleString() : '-';
+              const srcTxt = (x.source_val !== null && x.source_val !== undefined) ? Number(x.source_val).toLocaleString() : '-';
+              const wrTxt = (x.written_val !== null && x.written_val !== undefined) ? Number(x.written_val).toLocaleString() : '-';
+              let stHtml = '<span style="display:inline-block;padding:1px 6px;background:var(--navy);color:var(--white);border-radius:2px;font-size:11px;">일치</span>';
+              if (x.status === 'warn_same_prev') {
+                stHtml = '<span style="color:var(--error);font-weight:600;font-size:11px;">전월 동일·확인</span>';
+              } else if (x.status === 'warn_diff') {
+                stHtml = '<span style="color:var(--error);font-weight:600;font-size:11px;">차이 보정됨</span>';
+              }
+              return `<tr>
+                <td style="border:1px solid var(--line);padding:4px 6px;">${escHtml(x.label)} <span style="color:var(--text-sub);">(${escHtml(x.cell)})</span></td>
+                <td style="border:1px solid var(--line);padding:4px 6px;text-align:right;color:var(--text-sub);">${prevTxt}</td>
+                <td style="border:1px solid var(--line);padding:4px 6px;text-align:right;">${srcTxt}</td>
+                <td style="border:1px solid var(--line);padding:4px 6px;text-align:right;font-weight:600;color:${x.status === 'ok' ? 'var(--navy)' : 'var(--error)'};">${wrTxt}</td>
+                <td style="border:1px solid var(--line);padding:4px 6px;text-align:center;">${stHtml}</td>
+              </tr>`;
+            }).join('');
+            ccHtml = `
+              <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--line);">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+                  <b style="color:var(--navy);">단가산출-전店用@ 자동 대조 검산표</b>
+                  <span style="${badgeStyle}">${badgeTxt}</span>
+                </div>
+                <table style="width:100%; border-collapse:collapse; font-size:12px; background:var(--white);">
+                  <thead>
+                    <tr style="background:var(--tint); color:var(--navy);">
+                      <th style="border:1px solid var(--line);padding:4px 6px;text-align:left;">항목 (셀)</th>
+                      <th style="border:1px solid var(--line);padding:4px 6px;text-align:right;">전월 파일 값</th>
+                      <th style="border:1px solid var(--line);padding:4px 6px;text-align:right;">수광비 분석 원본</th>
+                      <th style="border:1px solid var(--line);padding:4px 6px;text-align:right;">단가산출 입력값</th>
+                      <th style="border:1px solid var(--line);padding:4px 6px;text-align:center;">대조 결과</th>
+                    </tr>
+                  </thead>
+                  <tbody>${rowsHtml}</tbody>
+                </table>
+              </div>`;
+          }
           detailEl.innerHTML =
             `<div style="font-weight:700; color:var(--navy); margin-bottom:4px;">세부 분석 요약</div>` +
             `<div>• <b>전력·수도 청구 연동</b>: 전력기금 ${Number(val.elec_kigeum || 0).toLocaleString()}원 · 상수도 ${Number(val.sangsu_bill || 0).toLocaleString()}원 · 하수도 ${Number(val.hasu_bill || 0).toLocaleString()}원 · 물이용부담금 ${Number(val.water_fund_bill || 0).toLocaleString()}원 (E비 ${Number(val.ebi_water_ton || 0).toLocaleString()}㎥ / 전체 ${Number(val.tot_water_ton || 0).toLocaleString()}㎥)</div>` +
@@ -5804,7 +5872,7 @@ tr.baek-gray.baek-hidden {
             `<div>• <b>백 검침</b>: 활성 ${bkA.active || 0}개소 (회색음영 제외 ${bkA.gray || 0}개소) · 냉수 합계 ${Number(bkA.cold_sum || 0).toLocaleString()}㎥ · 온수 합계 ${Number(bkA.hot_sum || 0).toLocaleString()}㎥ · 환수 합계 ${Number(bkA.ret_sum || 0).toLocaleString()}㎥</div>` +
             `<div>• <b>F&amp;B 가스 (${fbA.count || 0}개소)</b>: 사용량 합계 ${Number(fbA.usage_sum || 0).toLocaleString(undefined, {maximumFractionDigits:3})}㎥ · 금액 합계 ${Number(fbA.amount_sum || 0).toLocaleString()}원 (직원식당 ${Number(fbA.staff_usage || 0).toLocaleString(undefined, {maximumFractionDigits:3})}㎥ / ${Number(fbA.staff_amount || 0).toLocaleString()}원)</div>` +
             `<div style="margin-top:4px; color:var(--ink-muted);">• <b>생성 파일 (${files.length}종)</b>: ${files.map(escHtml).join(' / ')}</div>` +
-            backupHtml;
+            backupHtml + ccHtml;
         }
 
         const warnEl = document.getElementById('valWarnings');
