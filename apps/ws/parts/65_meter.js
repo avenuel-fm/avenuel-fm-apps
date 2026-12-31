@@ -346,9 +346,11 @@ function mtCell(s, i, m, j) {
   const g = S.mt, w = g.kind === 'water', src = w ? g.ph[m.k] : m.photo && m.photo.src, nm = h((s.name || '매장 ' + (i + 1)) + ' ' + (w ? (m.t || '계량기 ' + (j + 1)) : '검침값')), warn = mtWarn(m), u = mtUsage(m);
   const phMsg = !src ? '사진이 입력되지 않았습니다' : (!w && m.photo && !m.photo.id ? '사진이 저장되지 않았습니다' : '');
   const pickCam = '<button type="button" class="btn dfbt dfcam" onclick="mtCamOpen(' + i + ',' + j + ')">' + ICON.cam + ' 카메라</button>';
+  const pickFile = '<label class="btn dfbt mtfile">' + ICON.folder + ' 파일첨부<input type="file" accept="image/*" hidden onclick="mtPosSave()" onchange="mtPhoto(' + i + ',' + j + ',this)"></label>';
   const fileIn = '<input type="file" id="mtf-' + i + '-' + j + '" accept="image/*" capture="environment" hidden onchange="mtPhoto(' + i + ',' + j + ',this)">';
-  const phBox = '<div class="whim dfph' + (phMsg ? ' no-photo' : '') + '">' + (src ? '<img src="' + h(src) + '" alt="' + nm + ' 사진" onclick="mtAsk(' + i + ',' + j + ')">' : pickCam) + '</div>' + fileIn +
-    (src ? '<div class="whbs">' + pickCam + '<button class="btn sm mtphdel" onclick="mtRmPhoto(' + i + ',' + j + ')" aria-label="' + nm + ' 사진 지우기">삭제</button></div>' : '') +
+  const emptyPick = w ? pickCam : '<div class="mtcam-row">' + pickCam + pickFile + '</div>';
+  const phBox = '<div class="whim dfph' + (phMsg ? ' no-photo' : '') + '">' + (src ? '<img src="' + h(src) + '" alt="' + nm + ' 사진" onclick="mtAsk(' + i + ',' + j + ')">' : emptyPick) + '</div>' + fileIn +
+    (src ? '<div class="whbs">' + pickCam + (!w ? pickFile : '') + '<button class="btn sm mtphdel" onclick="mtRmPhoto(' + i + ',' + j + ')" aria-label="' + nm + ' 사진 지우기">삭제</button></div>' : '') +
     (phMsg ? '<small class="mtph-warn" role="status">' + phMsg + '</small>' : '');
   const inp = (f, label) => '<input class="inp mtv" data-f="' + f + '" inputmode="decimal" maxlength="12" placeholder="' + label + '" aria-label="' + nm + ' ' + label + '" value="' + h(m[f]) + '" oninput="mtIn(' + i + ',' + j + ',\'' + f + '\',this)"' + (f === 'v' ? ' onblur="mtBlur(' + i + ',' + j + ')"' : '') + '>';
   const curInp = m.broken ? '<input class="inp mtv" data-f="v" aria-label="' + nm + ' 금월" value="고장" disabled>' : inp('v', '금월');

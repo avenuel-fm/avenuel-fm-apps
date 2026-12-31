@@ -847,7 +847,7 @@ const count = fn => CALLS.filter(c => c.fn === fn).length;
   ok(/계량기 검침/.test(mrows[mi + 1]), 'M1) 점검: 「계량기 검침」이 열화상 바로 아래');
   await p.evaluate(() => openMeter()); await p.locator('.wrap.list .row').first().click(); await p.waitForFunction(() => S.view === 'mt' && S.mt.stores);
   const eMetaCol = await p.evaluate(() => { const el = document.querySelector('.mtn-b .mtmeta'); return el ? getComputedStyle(el).color : ''; });
-  ok(await p.evaluate(() => !S.mt.list) && await p.locator('#mtq').count() === 0 && await p.locator('.mtpad').count() === 0 && await p.locator('.mtn-b').count() === 1 && await p.locator('.mtnote input').count() === 1 && await p.locator('label:has-text("파일")').count() === 0 && eMetaCol === 'rgb(255, 255, 255)', 'M2) 전기: 첫 화면 입력·세로 카메라전용(파일 없음)·배율/종류 흰색·특이사항 입력칸');
+  ok(await p.evaluate(() => !S.mt.list) && await p.locator('#mtq').count() === 0 && await p.locator('.mtpad').count() === 0 && await p.locator('.mtn-b').count() === 1 && await p.locator('.mtnote input').count() === 1 && await p.locator('.mtcam-row .dfcam').count() === 1 && await p.locator('.mtcam-row .mtfile').count() === 1 && eMetaCol === 'rgb(255, 255, 255)', 'M2) 전기: 첫 화면 입력·카메라+파일첨부 나란히·배율/종류 흰색·특이사항 입력칸');
   await p.click('button:has-text("매장 관리")');
   ok(await p.locator('.mtmgr-mulw small', { hasText: '배율입력' }).count() === 1 && await p.locator('.mtmgr-kind').count() === 1 && await p.locator('.mtmgr-note').count() === 1, 'M15) 전기 매장 관리: 배율입력·일반/비상·특이사항 입력칸');
   await p.locator('.mtmgr-fl').first().selectOption('B1F');
