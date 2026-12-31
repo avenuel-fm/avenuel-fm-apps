@@ -2062,10 +2062,13 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
     def _norm_hdr(t):
         s = re.sub(r'\s+', '', str(t or ''))
         alias = {
+            '충': '층',
             '전월냉수': '전냉',
             '금월냉수': '금냉',
             '전월온수': '전온',
+            '전월은수': '전온',
             '금월온수': '금온',
+            '금월은수': '금온',
             '전월환수': '전환',
             '금월환수': '금환',
             '매장서명': '서명',
@@ -2082,10 +2085,10 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
             hdr_candidates.append((tok, cx, cy, w[0], w[2]))
 
     header_y = None
+    col_x0 = {}
     col_centers = {}
     if hdr_candidates:
-        # 가장 많은 헤더 토큰이 모인 y좌표 선택
-        y_tol_hdr = max(page_h * 0.02, 10.0)
+        y_tol_hdr = max(page_h * 0.02, 12.0)
         best_group = []
         for hc in hdr_candidates:
             grp = [x for x in hdr_candidates if abs(x[2] - hc[2]) <= y_tol_hdr]
@@ -2094,36 +2097,57 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
         if len(best_group) >= 3:
             header_y = sum(x[2] for x in best_group) / len(best_group)
             usage_items = sorted([x for x in best_group if x[0] == '사용량'], key=lambda x: x[1])
-            for tok, cx, _, _, _ in best_group:
+            for tok, cx, _, x0, _ in best_group:
                 if tok != '사용량':
                     col_centers[tok] = cx
+                    col_x0[tok] = x0
             for u_idx, u_item in enumerate(usage_items[:3], start=1):
                 col_centers[f'사용{u_idx}'] = u_item[1]
+                col_x0[f'사용{u_idx}'] = u_item[3]
 
-    # 열 경계 계산 (12개 열: 사용량 열을 포함해 금냉/금온/금환 숫자가 사용량 열과 섞이지 않도록 분리)
+    # 열 경계 계산 (숫자 열은 오른쪽 정렬이므로 헤더 왼쪽 경계 x0 기준으로 분리해 인접 열 혼입 방지)
     default_ratios = {
-        '층': 0.055, '매장명': 0.145,
-        '전냉': 0.255, '금냉': 0.325, '사용1': 0.395,
-        '전온': 0.465, '금온': 0.535, '사용2': 0.605,
-        '전환': 0.675, '금환': 0.745, '사용3': 0.815,
-        '서명': 0.915,
+        '층': 0.045, '매장명': 0.080,
+        '전냉': 0.233, '금냉': 0.307, '사용1': 0.386,
+        '전온': 0.456, '금온': 0.530, '사용2': 0.610,
+        '전환': 0.680, '금환': 0.754, '사용3': 0.833,
+        '서명': 0.906,
     }
     ordered_keys = ['층', '매장명', '전냉', '금냉', '사용1', '전온', '금온', '사용2', '전환', '금환', '사용3', '서명']
-    centers = {k: col_centers.get(k, default_ratios[k] * page_w) for k in ordered_keys}
+    starts = {}
+    for k in ordered_keys:
+        if k in col_x0:
+            starts[k] = col_x0[k]
+        elif k in col_centers:
+            starts[k] = col_centers[k] - page_w * 0.02
+        else:
+            starts[k] = default_ratios[k] * page_w
+
     bounds = {}
+    pad = page_w * 0.008
     for idx, k in enumerate(ordered_keys):
-        left = 0.0 if idx == 0 else (centers[ordered_keys[idx - 1]] + centers[k]) / 2.0
-        right = page_w if idx == len(ordered_keys) - 1 else (centers[k] + centers[ordered_keys[idx + 1]]) / 2.0
+        if idx == 0:
+            left = 0.0
+        elif k == '매장명':
+            left = starts['매장명'] - pad * 1.5
+        else:
+            left = starts[k] - pad
+        if idx == len(ordered_keys) - 1:
+            right = page_w
+        elif ordered_keys[idx + 1] == '매장명':
+            right = starts['매장명'] - pad * 1.5
+        else:
+            right = starts[ordered_keys[idx + 1]] - pad
         bounds[k] = (left, right)
 
-    min_y = (header_y + max(page_h * 0.015, 8.0)) if header_y is not None else page_h * 0.14
+    min_y = (header_y + max(page_h * 0.015, 10.0)) if header_y is not None else page_h * 0.14
     body_words = [w for w in words if ((w[1] + w[3]) / 2.0) >= min_y]
     if not body_words:
         return []
 
     # y 좌표 기준 행 클러스터링
     body_words.sort(key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
-    y_tol_row = max(page_h * 0.013, 7.0)
+    y_tol_row = max(page_h * 0.013, 8.0)
     rows = []
     cur_row = []
     cur_y = None
@@ -2141,7 +2165,7 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
 
     extracted = []
     for rw in rows:
-        buckets = {k: [] for k in ('층', '매장명', '금냉', '금온', '금환')}
+        buckets = {k: [] for k in ('층', '매장명', '전냉', '금냉', '사용1', '전온', '금온', '사용2', '전환', '금환', '사용3')}
         for w in sorted(rw, key=lambda x: x[0]):
             cx = (w[0] + w[2]) / 2.0
             for k in buckets:
@@ -2158,7 +2182,10 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
             if not tokens:
                 return None
             def _to_num(s):
-                cleaned = re.sub(r'[^0-9.\-]', '', str(s or ''))
+                txt = str(s or '').strip()
+                if any(ch in txt for ch in ('고장', '미설치', '없음')):
+                    return None
+                cleaned = re.sub(r'[^0-9.\-]', '', txt)
                 if not cleaned or cleaned in ('.', '-', '-.'):
                     return None
                 try:
@@ -2176,8 +2203,23 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
             return None
 
         h_val = _parse_cell_int(buckets['금냉'])
+        if h_val is None:
+            p_h, u_h = _parse_cell_int(buckets['전냉']), _parse_cell_int(buckets['사용1'])
+            if p_h is not None and u_h is not None and u_h >= 0:
+                h_val = p_h + u_h
+
         i_val = _parse_cell_int(buckets['금온'])
+        if i_val is None and not any('고장' in t for t in buckets['금온']):
+            p_i, u_i = _parse_cell_int(buckets['전온']), _parse_cell_int(buckets['사용2'])
+            if p_i is not None and u_i is not None and u_i >= 0:
+                i_val = p_i + u_i
+
         j_val = _parse_cell_int(buckets['금환'])
+        if j_val is None:
+            p_j, u_j = _parse_cell_int(buckets['전환']), _parse_cell_int(buckets['사용3'])
+            if p_j is not None and u_j is not None and u_j >= 0:
+                j_val = p_j + u_j
+
         extracted.append({
             "floor": floor_txt,
             "name": name_txt,
@@ -2190,6 +2232,7 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
 
 def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
     """수도계량기 검침표(다중 페이지 PDF 또는 이미지)를 PNG로 변환하고 활성 매장의 금냉·금온·금환 값을 추출한다."""
+    import difflib
     os.makedirs(img_out_dir, exist_ok=True)
     ext = os.path.splitext(file_path)[1].lower()
     page_img_urls = []
@@ -2207,13 +2250,12 @@ def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
             page_rect = page.rect
             img_name = f"baek_p{p_idx + 1}.png"
             img_path = os.path.join(img_out_dir, img_name)
-            pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0), alpha=False)
+            pix = page.get_pixmap(matrix=fitz.Matrix(3.0, 3.0), alpha=False)
             pix.save(img_path)
             page_img_urls.append(f"{url_prefix}/{img_name}?t={ts_tag}")
 
             words = page.get_text("words") or []
             rows_p = _extract_baek_rows_from_words(words, page_rect.width, page_rect.height) if words else []
-            # 텍스트 레이어에서 숫자 추출이 없거나 행이 부족하면 Windows OCR 보조 시도
             has_any_num = any((r['h'] is not None or r['i'] is not None or r['j'] is not None) for r in rows_p)
             if not rows_p or not has_any_num:
                 ocr_words, ow, oh = _ocr_image_words_windows(img_path)
@@ -2234,20 +2276,43 @@ def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
         if ocr_words:
             all_rows.extend(_extract_baek_rows_from_words(ocr_words, ow, oh))
 
-    def _norm_b_name(s, strip_parens=False):
+    def _fix_ocr_store_name(s):
         txt = str(s or '')
+        repls = [
+            ('」S', 'JS'), ('」s', 'JS'), ('｣S', 'JS'),
+            ('를렉스', '롤렉스'), ('를랙스', '롤렉스'),
+            ('물가리', '불가리'),
+            ('까르따에', '까르띠에'), ('까르떠에', '까르띠에'), ('까르피에', '까르띠에'),
+            ('해남전일관', '해남천일관'),
+            ('기이로', '키이로'), ('카이로', '키이로'),
+            ('장고', '창고'),
+            ('(위', '(우)'),
+        ]
+        for a, b in repls:
+            txt = txt.replace(a, b)
+        return txt
+
+    def _norm_b_name(s, strip_parens=False):
+        txt = _fix_ocr_store_name(s)
         if strip_parens:
             txt = re.sub(r'\([^)]*\)', '', txt)
         return re.sub(r'[^0-9A-Za-z가-힣]', '', txt).lower()
 
     def _norm_b_floor(s):
-        return re.sub(r'\s+', '', str(s or '')).upper()
+        f = re.sub(r'\s+', '', str(s or '')).upper()
+        f = f.replace('BIF', 'B1F').replace('BLF', 'B1F')
+        if f in ('IF', 'LF', '1층'):
+            f = '1F'
+        return f
 
     active_stores = [st for st in (baek_stores or []) if not st.get('is_gray')]
-    name_counts = {}
-    for st in active_stores:
-        nn = _norm_b_name(st.get('name'))
-        name_counts[nn] = name_counts.get(nn, 0) + 1
+
+    # 까르띠에(좌) + 까르띠에(우) -> 까르띠에(좌우 합산) 자동 합산 지원
+    cartier_combined = next(
+        (st for st in active_stores if '까르띠에' in _norm_b_name(st.get('name')) and '합산' in _norm_b_name(st.get('name'))),
+        None,
+    )
+    cartier_parts = []
 
     matched_values = {}
     for row_item in all_rows:
@@ -2259,36 +2324,45 @@ def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
         if row_item['h'] is None and row_item['i'] is None and row_item['j'] is None:
             continue
 
+        if cartier_combined and rf == _norm_b_floor(cartier_combined.get('floor')) and rn_clean == '까르띠에':
+            cartier_parts.append(row_item)
+            continue
+
+        # 층이 인식된 경우 반드시 같은 층의 매장만 후보로 제한 (B1F vs 3F 등 교차 덮어쓰기 원천 차단)
+        same_floor_stores = [st for st in active_stores if (not rf or not _norm_b_floor(st.get('floor')) or _norm_b_floor(st.get('floor')) == rf)]
+        if not same_floor_stores:
+            continue
+
         target_st = None
-        # 1순위: 층 + 매장명 정확 일치
-        for st in active_stores:
-            sf = _norm_b_floor(st.get('floor'))
-            sn = _norm_b_name(st.get('name'))
-            if sn == rn and (not rf or not sf or rf == sf):
+        # 1순위: 같은 층 + 매장명 정확 일치
+        for st in same_floor_stores:
+            if _norm_b_name(st.get('name')) == rn:
                 target_st = st
                 break
-        # 2순위: 괄호 제거 후 층 + 매장명 일치
+        # 2순위: 같은 층 + 괄호 제거 후 매장명 일치
         if target_st is None and rn_clean:
-            for st in active_stores:
-                sf = _norm_b_floor(st.get('floor'))
-                sn_clean = _norm_b_name(st.get('name'), strip_parens=True)
-                if sn_clean and sn_clean == rn_clean and (not rf or not sf or rf == sf):
-                    target_st = st
-                    break
-        # 3순위: 전체 매장 중 매장명이 유일할 때 층 무관 매칭
-        if target_st is None and name_counts.get(rn, 0) == 1:
-            for st in active_stores:
-                if _norm_b_name(st.get('name')) == rn:
-                    target_st = st
-                    break
-        # 4순위: 부분 문자열 포함 매칭 (동명 다층 매장의 경우 층 일치 필수)
+            cands = [st for st in same_floor_stores if _norm_b_name(st.get('name'), strip_parens=True) == rn_clean]
+            if len(cands) == 1:
+                target_st = cands[0]
+        # 3순위: 같은 층 + 부분 문자열 포함 매칭
         if target_st is None:
-            for st in active_stores:
-                sf = _norm_b_floor(st.get('floor'))
+            cands = [st for st in same_floor_stores if _norm_b_name(st.get('name')) and (_norm_b_name(st.get('name')) in rn or rn in _norm_b_name(st.get('name')))]
+            if len(cands) == 1:
+                target_st = cands[0]
+        # 4순위: 같은 층 + 유사도 매칭 (OCR 미세 오타 대응)
+        if target_st is None:
+            best_score = 0.0
+            best_st = None
+            for st in same_floor_stores:
                 sn = _norm_b_name(st.get('name'))
-                if sn and (sn in rn or rn in sn) and (not rf or not sf or rf == sf):
-                    target_st = st
-                    break
+                if not sn:
+                    continue
+                score = difflib.SequenceMatcher(None, rn, sn).ratio()
+                if score > best_score:
+                    best_score = score
+                    best_st = st
+            if best_st is not None and best_score >= 0.68:
+                target_st = best_st
 
         if target_st is not None:
             r_key = str(target_st['row'])
@@ -2301,6 +2375,18 @@ def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
                 entry['j'] = row_item['j']
             if entry:
                 matched_values[r_key] = entry
+
+    if cartier_combined and cartier_parts:
+        r_key = str(cartier_combined['row'])
+        h_sum = sum(p['h'] for p in cartier_parts if p.get('h') is not None)
+        i_vals = [p['i'] for p in cartier_parts if p.get('i') is not None]
+        j_vals = [p['j'] for p in cartier_parts if p.get('j') is not None]
+        entry = {'h': h_sum}
+        if i_vals:
+            entry['i'] = sum(i_vals)
+        if j_vals:
+            entry['j'] = sum(j_vals)
+        matched_values[r_key] = entry
 
     return {
         "status": "success",
