@@ -288,7 +288,10 @@ async function boot(fromStart) {
   idleStart();
   arcStart();
   if (window.WS_API && typeof loadOpsSummary === 'function') loadOpsSummary();
-  if (['login', 'loading', 'retry', 'sign'].indexOf(S.view) !== -1) go('main');
+  if (['login', 'loading', 'retry', 'sign'].indexOf(S.view) !== -1) {
+    if (typeof mtResumePos === 'function' && mtResumePos()) return;
+    go('main');
+  }
   else if (S.view === 'main') render();   // 먼저 보여 준 지난번 화면을 새 숫자로
 }
 let arcTimer = null, arcBusy = false, arcShownIds = '';

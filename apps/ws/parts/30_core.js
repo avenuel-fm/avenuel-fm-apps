@@ -48,7 +48,7 @@ function toastNext() {
   setTimeout(() => { t.classList.add('hide'); setTimeout(toastNext, 500); }, toastMs());
 }
 function dialog(html) { $('layer').innerHTML = '<div class="dialog-back" onclick="if(event.target===this)closeDialog()"><div class="dialog" role="dialog" aria-modal="true">' + html + '</div></div>'; }
-function closeDialog() { $('layer').innerHTML = ''; }
+function closeDialog() { if (typeof mtCamStop === 'function') mtCamStop(); $('layer').innerHTML = ''; }
 // 메뉴 줄 아이콘(결정 186): 22px 선 그림, 칸 색은 줄마다 style 로 (06 문서 「메뉴 줄 아이콘 규칙」)
 const _pi = (b, z = 22) => '<svg width="' + z + '" height="' + z + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + b + '</svg>';
 const ICON = {
