@@ -8,6 +8,7 @@ import socket
 import mimetypes
 import threading
 import urllib.parse
+from datetime import datetime
 from auto_sugwang_engine import (
     process_automation,
     extract_meters_preview,
@@ -16,9 +17,15 @@ from auto_sugwang_engine import (
     parse_baek_meter_file,
     match_fnb_store_from_text,
     parse_sangsu_receipt_image,
+    parse_ebi_capture_image,
     parse_remote_meter_xls_list,
+    parse_manual_meter_xlsx_list,
+    load_remote_mapping_overrides,
     save_remote_mapping_override,
+    load_elec_store_states,
     save_elec_store_state,
+    load_elec_mode_overrides,
+    save_elec_mode_override,
 )
 from koone_gas_fetcher import fetch_koone_bills, get_public_koone_accounts
 
@@ -26,6 +33,7 @@ PORT = 8089
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
+HISTORY_DIR = os.path.join(BASE_DIR, "data", "history")
 
 KOONE_LOCK = threading.Lock()
 KOONE_JOB = {
@@ -151,6 +159,65 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, snap)
             return
 
+        if parsed_url.path == "/api/elec_settings_summary":
+            try:
+                self._send_json(200, {
+                    "status": "success",
+                    "store_states": load_elec_store_states(BASE_DIR),
+                    "mode_overrides": load_elec_mode_overrides(BASE_DIR),
+                    "remote_mappings": load_remote_mapping_overrides(BASE_DIR),
+                })
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/history_list":
+            try:
+                os.makedirs(HISTORY_DIR, exist_ok=True)
+                items = []
+                for fn in sorted(os.listdir(HISTORY_DIR), reverse=True):
+                    if not fn.endswith(".json"):
+                        continue
+                    fp = os.path.join(HISTORY_DIR, fn)
+                    try:
+                        with open(fp, "r", encoding="utf-8") as f:
+                            d = json.load(f)
+                        items.append({
+                            "period": d.get("period") or fn[:-5],
+                            "target_year": d.get("target_year"),
+                            "target_month": d.get("target_month"),
+                            "use_year": d.get("use_year"),
+                            "use_month": d.get("use_month"),
+                            "saved_at": d.get("saved_at", ""),
+                            "files": d.get("files") or [],
+                            "excel_com_verified": bool((d.get("validation") or {}).get("excel_com_verified")),
+                            "warn_count": len(d.get("warnings") or []),
+                        })
+                    except Exception:
+                        pass
+                self._send_json(200, {"status": "success", "items": items})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/history_detail":
+            qs = urllib.parse.parse_qs(parsed_url.query)
+            period = safe_period((qs.get("period") or [""])[0])
+            if not period:
+                self._send_json(400, {"status": "error", "message": "조회할 월(period)이 필요합니다."})
+                return
+            fp = os.path.join(HISTORY_DIR, f"{period}.json")
+            if not os.path.isfile(fp):
+                self._send_json(404, {"status": "error", "message": f"{period} 마감 이력이 없습니다."})
+                return
+            try:
+                with open(fp, "r", encoding="utf-8") as f:
+                    d = json.load(f)
+                self._send_json(200, {"status": "success", "data": d})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
         if parsed_url.path.startswith("/mockups/"):
             fname = os.path.basename(urllib.parse.unquote(parsed_url.path[len("/mockups/"):]))
             mockup_dir = os.path.abspath(os.path.join(BASE_DIR, "..", "agy-handoff", "시안"))
@@ -269,6 +336,11 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                     resp_data["parsed_water"] = parse_sangsu_receipt_image(save_path)
                 except Exception:
                     resp_data["parsed_water"] = {"parsed_ok": False}
+            elif slot == "ebi_capture":
+                try:
+                    resp_data["parsed_ebi"] = parse_ebi_capture_image(save_path)
+                except Exception:
+                    resp_data["parsed_ebi"] = {"parsed_ok": False}
             self._send_json(200, resp_data)
             return
 
@@ -488,6 +560,62 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                 self._send_json(500, {"status": "error", "message": str(e)})
             return
 
+        if parsed_url.path == "/api/elec_mode_override":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+                store_key = (payload.get("store_key") or "").strip()
+                mode = (payload.get("mode") or "").strip().lower()
+                if not store_key:
+                    self._send_json(400, {"status": "error", "message": "매장명이 비어 있습니다."})
+                    return
+                overrides = save_elec_mode_override(store_key, mode, base_dir=BASE_DIR)
+                self._send_json(200, {"status": "success", "store_key": store_key, "mode": mode, "overrides": overrides})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/elec_source_preview":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+                period = safe_period(payload.get("period") or "")
+                use_month = int(payload.get("use_month") or 11)
+                slots = scan_slot_files(get_period_upload_dir(period), period)
+                r_info = slots.get("remote_meter") or {}
+                m_info = slots.get("manual_meter") or {}
+                remote_items = parse_remote_meter_xls_list(r_info["path"]) if r_info.get("path") and os.path.isfile(r_info["path"]) else []
+                manual_items = parse_manual_meter_xlsx_list(m_info["path"], use_month) if m_info.get("path") and os.path.isfile(m_info["path"]) else []
+                self._send_json(200, {
+                    "status": "success",
+                    "remote_filename": r_info.get("filename", ""),
+                    "manual_filename": m_info.get("filename", ""),
+                    "remote_items": remote_items,
+                    "manual_items": manual_items,
+                })
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/open_file":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+                fname = os.path.basename((payload.get("filename") or "").strip())
+                if not fname:
+                    self._send_json(400, {"status": "error", "message": "파일명이 비어 있습니다."})
+                    return
+                output_root = os.path.abspath(OUTPUT_DIR)
+                target_path = os.path.abspath(os.path.join(output_root, fname))
+                if os.path.commonpath([output_root, target_path]) != output_root or not os.path.isfile(target_path):
+                    self._send_json(404, {"status": "error", "message": f"파일을 찾을 수 없습니다: {fname}"})
+                    return
+                os.startfile(target_path)
+                self._send_json(200, {"status": "success", "filename": fname})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
         if parsed_url.path == "/api/koone_fetch":
             post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
             try:
@@ -586,11 +714,39 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                     ("html_elec_path", "html_elec_name", "download_html_elec_url"),
                     ("html_baek_path", "html_baek_name", "download_html_baek_url"),
                     ("html_fnb_path", "html_fnb_name", "download_html_fnb_url"),
+                    ("pdf_combined_path", "pdf_combined_name", "download_pdf_combined_url"),
                 ]:
                     if result.get(path_key):
                         fn = os.path.basename(result[path_key])
                         result[name_key] = fn
                         result[url_key] = "/api/download?file=" + urllib.parse.quote(fn)
+
+                try:
+                    os.makedirs(HISTORY_DIR, exist_ok=True)
+                    ty = int(result.get("target_year") or 0)
+                    tm = int(result.get("target_month") or 0)
+                    if ty and tm:
+                        p_key = f"{ty:04d}-{tm:02d}"
+                        snap = {
+                            "period": p_key,
+                            "target_year": ty,
+                            "target_month": tm,
+                            "use_year": result.get("use_year"),
+                            "use_month": result.get("use_month"),
+                            "saved_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                            "files": [
+                                result.get(k) for k in (
+                                    "out_sugwang_name", "out_mgmt_name", "out_elec_name", "pdf_combined_name"
+                                ) if result.get(k)
+                            ],
+                            "validation": result.get("validation") or {},
+                            "warnings": result.get("warnings") or [],
+                        }
+                        with open(os.path.join(HISTORY_DIR, f"{p_key}.json"), "w", encoding="utf-8") as hf:
+                            json.dump(snap, hf, ensure_ascii=False, indent=2)
+                except Exception:
+                    pass
+
                 self._send_json(200, result)
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})

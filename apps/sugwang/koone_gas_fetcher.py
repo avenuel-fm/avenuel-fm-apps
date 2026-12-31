@@ -298,7 +298,15 @@ def fetch_koone_bills(
                 except Exception:
                     pass
 
-        saved_merged = _merge_pdfs_to_single_file(collected_pdfs, merged_pdf_path)
+        if target_id and os.path.isfile(merged_pdf_path) and collected_pdfs:
+            existing_copy = os.path.join(tmp_dir, "_existing_merged.pdf")
+            try:
+                shutil.copy2(merged_pdf_path, existing_copy)
+                saved_merged = _merge_pdfs_to_single_file([existing_copy] + collected_pdfs, merged_pdf_path)
+            except Exception:
+                saved_merged = _merge_pdfs_to_single_file(collected_pdfs, merged_pdf_path)
+        else:
+            saved_merged = _merge_pdfs_to_single_file(collected_pdfs, merged_pdf_path)
     finally:
         # 개별 PDF 임시 폴더 완전 삭제 (최종 통합 PDF 1개만 로컬 보관)
         shutil.rmtree(tmp_dir, ignore_errors=True)

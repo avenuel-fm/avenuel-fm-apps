@@ -149,8 +149,65 @@ body {
   align-items: start;
 }
 
+/* 4단계 마감 진행 체크바 */
+.step-progress-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-4);
+}
+.step-prog-item {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--white);
+  padding: 8px 12px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.step-prog-item:hover { border-color: var(--navy); }
+.step-prog-item.done { border-color: var(--navy); background: var(--tint); }
+.step-prog-item.warn { border-color: var(--error); background: var(--white); }
+.step-prog-title { font-size: 11px; color: var(--text-sub); font-weight: 600; }
+.step-prog-val { font-size: 13px; color: var(--navy); font-weight: 700; }
+.step-prog-item.warn .step-prog-val { color: var(--error); }
+
+/* 3번 영역 2열 배치 & 나란히 검수(Split View) */
+.two-col-tables {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-3);
+  align-items: start;
+}
+.split-inspect-grid {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: var(--sp-3);
+  align-items: start;
+}
+.split-left-pane {
+  border: 1px solid var(--navy);
+  border-radius: var(--radius);
+  background: var(--tint);
+  padding: var(--sp-2);
+  max-height: 680px;
+  overflow: auto;
+}
+.split-right-pane {
+  max-height: 680px;
+  overflow: auto;
+}
+.row-edited > td:first-child {
+  border-left: 3px solid var(--navy) !important;
+}
+.src-row-active {
+  background: #DCE6F2 !important;
+  font-weight: 700;
+}
+
 @media (max-width: 1024px) {
-  .grid-container {
+  .grid-container, .two-col-tables, .split-inspect-grid, .step-progress-bar {
     grid-template-columns: 1fr;
   }
 }
@@ -1070,14 +1127,19 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v1.7</small>
+      <small>에비뉴엘 시설팀 · v1.8</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
   <div class="top-actions">
     <span id="serverStatusBadge" class="chip tint" style="border-color:rgba(255,255,255,0.4); color:#FFFFFF; background:transparent;">서버 확인 중</span>
     <span class="chip tint" style="border-color:rgba(255,255,255,0.4); color:#FFFFFF; background:transparent;">2026년 정기</span>
+    <button type="button" class="btn-nav" id="btnOpenHistory" onclick="openHistoryModal()" style="background:transparent; color:var(--white); border-color:rgba(255,255,255,0.6);">마감 이력</button>
     <button type="button" class="btn-nav" id="btnResetAll" onclick="resetAllInputs()" style="background:transparent; color:var(--white); border-color:rgba(255,255,255,0.6);">전체 초기화</button>
+    <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--white); cursor:pointer;" title="파일 생성 시 전기·백검침·F&B 가스 A4 통합 PDF를 함께 저장합니다">
+      <input type="checkbox" id="chkCombinedPdf" checked style="width:14px; height:14px; accent-color:var(--white);">
+      통합PDF
+    </label>
     <button type="button" class="btn-nav" id="btnRun" onclick="runAutomation()" style="background:var(--white); color:var(--navy); border-color:var(--white); font-weight:700;">파일생성</button>
   </div>
 </header>
@@ -1097,10 +1159,30 @@ tr.baek-gray.baek-hidden {
     </div>
   </div>
 
+  <!-- 4단계 마감 진행 체크바 -->
+  <div class="step-progress-bar" id="stepProgressBar">
+    <div class="step-prog-item" id="stepProg1" onclick="jumpToWorkflowStep(1)">
+      <div class="step-prog-title">1단계 · 엑셀 문서</div>
+      <div class="step-prog-val" id="stepProg1Val">0 / 7 첨부</div>
+    </div>
+    <div class="step-prog-item" id="stepProg2" onclick="jumpToWorkflowStep(2)">
+      <div class="step-prog-title">2단계 · 고지서·수치</div>
+      <div class="step-prog-val" id="stepProg2Val">입력 대기</div>
+    </div>
+    <div class="step-prog-item" id="stepProg3" onclick="jumpToWorkflowStep(3)">
+      <div class="step-prog-title">3단계 · 검침 확인</div>
+      <div class="step-prog-val" id="stepProg3Val">파일 대기</div>
+    </div>
+    <div class="step-prog-item" id="stepProg4" onclick="jumpToWorkflowStep(4)">
+      <div class="step-prog-title">4단계 · 파일 생성</div>
+      <div class="step-prog-val" id="stepProg4Val">대기 중</div>
+    </div>
+  </div>
+
   <div class="grid-container">
     <!-- 좌측 컬럼: 원천 파일 일괄 업로드 (7종 슬롯) -->
     <div class="col-left">
-      <div class="card">
+      <div class="card" id="cardStep1">
         <div class="card-head">
           <div class="card-title">1. 관련 엑셀 및 검침 문서 일괄 첨부 (7종)</div>
           <span class="chip tint">단계 1</span>
@@ -1185,7 +1267,7 @@ tr.baek-gray.baek-hidden {
     <!-- 우측 컬럼: 사진 첨부, 수치 입력, 인라인 테이블 (개선사항 2) -->
     <div class="col-right">
       <!-- 2-1. 수도 & 전기 고지서 사진 및 주요 수치 -->
-      <div class="card">
+      <div class="card" id="cardStep2">
         <div class="card-head">
           <div class="card-title">2. 고지서 사진 첨부 및 핵심 수치 직접 입력</div>
           <span class="chip tint">단계 2</span>
@@ -1244,48 +1326,76 @@ tr.baek-gray.baek-hidden {
         </div>
       </div>
 
-      <!-- 2-2. 인라인 수기 입력창 (개선사항 2: 백 검침 & F&B 가스) -->
-      <div class="card">
-        <div class="card-head">
-          <div style="display:flex; align-items:center; gap:var(--sp-2); flex-wrap:nowrap;">
-            <div class="card-title">3. 검침값 확인 및 직접 수정</div>
-            <span class="chip tint" id="meterPeriodBadge" style="height:24px;">-</span>
-          </div>
-          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <div class="tab-btns" style="margin-bottom:0;">
-              <button class="tab-btn active" id="tabBtnElec" onclick="switchSubTab('elec')">전기검침기록</button>
-              <button class="tab-btn" id="tabBtnBaek" onclick="switchSubTab('baek')">백 검침</button>
-              <button class="tab-btn" id="tabBtnFnb" onclick="switchSubTab('fnb')">F&B 가스</button>
-            </div>
-            <button type="button" class="btn-nav" id="btnFilterAnomalies" onclick="toggleAnomalyFilter()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--white);" title="금월<전월·전월동일·미입력 항목만 필터링합니다">이상 항목만 보기</button>
-            <button type="button" class="btn-nav" id="btnReloadMeters" onclick="reloadMetersFromUploadedFiles()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--white);" title="1번에 첨부된 엑셀·검침 문서를 다시 읽어 검침값을 갱신합니다">다시 읽어들이기</button>
-            <button type="button" class="btn-nav" onclick="openFullscreenModal()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--tint);" title="큰 화면으로 보기">전체화면 확대</button>
-          </div>
-        </div>
+      </div>
+    </div>
+  </div>
 
-        <!-- 전기검침 테이블 (자동 매핑 결과 확인 및 직접 수정) -->
+  <!-- 3번 영역: 상단 1+2번 전체 가로폭 확장 + 2열 배치 + 나란히 검수 -->
+  <div class="card" id="cardStep3" style="margin-top:var(--sp-4);">
+    <div class="card-head">
+      <div style="display:flex; align-items:center; gap:var(--sp-2); flex-wrap:nowrap;">
+        <div class="card-title">3. 검침값 확인 및 직접 수정</div>
+        <span class="chip tint" id="meterPeriodBadge" style="height:24px;">-</span>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+        <div class="tab-btns" style="margin-bottom:0;">
+          <button class="tab-btn active" id="tabBtnElec" onclick="switchSubTab('elec')">전기검침기록</button>
+          <button class="tab-btn" id="tabBtnBaek" onclick="switchSubTab('baek')">백 검침</button>
+          <button class="tab-btn" id="tabBtnFnb" onclick="switchSubTab('fnb')">F&B 가스</button>
+        </div>
+        <button type="button" class="btn-nav" id="btnSplitInspect" onclick="toggleSplitInspect()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--white);" title="원본 PDF/엑셀과 입력표를 나란히 놓고 검수합니다">나란히 검수</button>
+        <button type="button" class="btn-nav" id="btnSettingsHistory" onclick="openSettingsHistoryModal()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--white);" title="숨김·원격/수검침 전환·재연결 매장 통합 관리">매장 설정 이력</button>
+        <button type="button" class="btn-nav" id="btnFilterAnomalies" onclick="toggleAnomalyFilter()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--white);" title="금월<전월·전월동일·미입력 항목만 필터링합니다">이상 항목만 보기</button>
+        <button type="button" class="btn-nav" id="btnReloadMeters" onclick="reloadMetersFromUploadedFiles()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--white);" title="1번에 첨부된 엑셀·검침 문서를 다시 읽어 검침값을 갱신합니다">다시 읽어들이기</button>
+        <button type="button" class="btn-nav" onclick="openFullscreenModal()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--tint);" title="큰 화면으로 보기">전체화면 확대</button>
+      </div>
+    </div>
+
+    <!-- 나란히 검수 모드(Split View) 래퍼: 활성 시 좌측에 원본 패널 표시 -->
+    <div id="splitInspectWrap">
+      <div id="splitLeftPane" class="split-left-pane" style="display:none;"></div>
+      <div id="splitRightPane">
+        <!-- 전기검침 테이블 -->
         <div id="subTabElec">
-          <div class="field-tip">※ 임대업체관리비산정자료와 원격/수검침 파일을 올리면 실제 지침이 자동 로드됩니다. (전월과 동일하거나 낮으면 강조 표시)</div>
+          <div class="field-tip">※ 구분(원격/수검침) 버튼을 눌러 원격 ↔ 수검침을 전환할 수 있습니다. (숨긴 매장은 상단 집계에서 자동 제외)</div>
           <div class="diff-summary" id="elecDiffSummary">임대업체관리비산정자료 파일을 업로드하면 실제 전월·금월 지침이 표시됩니다.</div>
-          <div class="data-table-wrap">
-            <table class="data-table elec-table">
-              <thead>
-                <tr>
-                  <th class="col-tight">층</th>
-                  <th class="col-name">구분 (판넬/매장명)</th>
-                  <th class="col-tight">구분</th>
-                  <th class="col-prev" id="thElecPrev">전월지침(D)</th>
-                  <th class="col-curr" id="thElecCurr">금월지침(C)</th>
-                  <th class="col-ratio">배율</th>
-                  <th class="col-tight">상태</th>
-                  <th class="col-tight">사용량(금-전)</th>
-                  <th class="col-tight">참고</th>
-                </tr>
-              </thead>
-              <tbody id="elecTableBody">
-                <!-- JS 자동 렌더링 -->
-              </tbody>
-            </table>
+          <div id="elecTwoColWrap" class="two-col-tables">
+            <div class="data-table-wrap">
+              <table class="data-table elec-table">
+                <thead>
+                  <tr>
+                    <th class="col-tight">층</th>
+                    <th class="col-name">구분 (판넬/매장명)</th>
+                    <th class="col-tight">구분</th>
+                    <th class="col-prev" id="thElecPrev">전월지침(D)</th>
+                    <th class="col-curr" id="thElecCurr">금월지침(C)</th>
+                    <th class="col-ratio">배율</th>
+                    <th class="col-tight">상태</th>
+                    <th class="col-tight">사용량(금-전)</th>
+                    <th class="col-tight">참고</th>
+                  </tr>
+                </thead>
+                <tbody id="elecTableBody"></tbody>
+              </table>
+            </div>
+            <div class="data-table-wrap" id="elecRightTableWrap">
+              <table class="data-table elec-table">
+                <thead>
+                  <tr>
+                    <th class="col-tight">층</th>
+                    <th class="col-name">구분 (판넬/매장명)</th>
+                    <th class="col-tight">구분</th>
+                    <th class="col-prev" id="thElecPrevRight">전월지침(D)</th>
+                    <th class="col-curr" id="thElecCurrRight">금월지침(C)</th>
+                    <th class="col-ratio">배율</th>
+                    <th class="col-tight">상태</th>
+                    <th class="col-tight">사용량(금-전)</th>
+                    <th class="col-tight">참고</th>
+                  </tr>
+                </thead>
+                <tbody id="elecTableBodyRight"></tbody>
+              </table>
+            </div>
           </div>
         </div>
 
@@ -1299,24 +1409,41 @@ tr.baek-gray.baek-hidden {
             <span id="baekCheckBadge" style="font-size:12px; margin-left:auto;"></span>
             <input type="file" id="baekPdfInput" accept=".pdf,image/*" style="display:none;" onchange="const f=this.files&&this.files[0]; this.value=''; if(f) uploadBaekPdf(f);">
           </div>
-          <div class="data-table-wrap">
-            <table class="data-table baek-table">
-              <thead>
-                <tr>
-                  <th style="width:50px;">층</th>
-                  <th>매장명</th>
-                  <th class="col-prev">전월냉수</th>
-                  <th class="col-curr" style="width:90px;">금월냉수(H)</th>
-                  <th class="col-prev">전월온수</th>
-                  <th class="col-curr" style="width:90px;">금월온수(I)</th>
-                  <th class="col-prev">전월환수</th>
-                  <th class="col-curr" style="width:90px;">금월환수(J)</th>
-                </tr>
-              </thead>
-              <tbody id="baekTableBody">
-                <!-- JS 자동 렌더링 -->
-              </tbody>
-            </table>
+          <div id="baekTwoColWrap" class="two-col-tables">
+            <div class="data-table-wrap">
+              <table class="data-table baek-table">
+                <thead>
+                  <tr>
+                    <th style="width:50px;">층</th>
+                    <th>매장명</th>
+                    <th class="col-prev">전월냉수</th>
+                    <th class="col-curr" style="width:90px;">금월냉수(H)</th>
+                    <th class="col-prev">전월온수</th>
+                    <th class="col-curr" style="width:90px;">금월온수(I)</th>
+                    <th class="col-prev">전월환수</th>
+                    <th class="col-curr" style="width:90px;">금월환수(J)</th>
+                  </tr>
+                </thead>
+                <tbody id="baekTableBody"></tbody>
+              </table>
+            </div>
+            <div class="data-table-wrap" id="baekRightTableWrap">
+              <table class="data-table baek-table">
+                <thead>
+                  <tr>
+                    <th style="width:50px;">층</th>
+                    <th>매장명</th>
+                    <th class="col-prev">전월냉수</th>
+                    <th class="col-curr" style="width:90px;">금월냉수(H)</th>
+                    <th class="col-prev">전월온수</th>
+                    <th class="col-curr" style="width:90px;">금월온수(I)</th>
+                    <th class="col-prev">전월환수</th>
+                    <th class="col-curr" style="width:90px;">금월환수(J)</th>
+                  </tr>
+                </thead>
+                <tbody id="baekTableBodyRight"></tbody>
+              </table>
+            </div>
           </div>
         </div>
 
@@ -1364,31 +1491,29 @@ tr.baek-gray.baek-hidden {
                   <th style="width:110px;">사용량(㎥)</th>
                   <th style="width:130px;">사용금액(원)</th>
                   <th>비고</th>
-                  <th style="width:155px;">고지서 (PDF/이미지)</th>
+                  <th style="width:190px;">고지서 · 재수집</th>
                 </tr>
               </thead>
-              <tbody id="fnbTableBody">
-                <!-- JS 자동 렌더링 -->
-              </tbody>
+              <tbody id="fnbTableBody"></tbody>
             </table>
           </div>
         </div>
+      </div>
+    </div>
 
-        <!-- 개선사항 3: 실시간 순환 연동 정합성 검증 확인창 및 다운로드 -->
-        <div class="validation-card" id="valBox">
-          <div style="font-weight:700; color:#15803D; margin-bottom:4px; font-size:13px;">✔ 생성 완료 및 정합성 검증 결과</div>
-          <div class="val-item"><span>MRV 전기사용량 (J10) = 단가산출 전기량 (I5)</span><span id="chk1">-</span></div>
-          <div class="val-item"><span>MRV 전기공급가 (P10) = 단가산출 공급가 (E5)</span><span id="chk2">-</span></div>
-          <div class="val-item"><span>MRV 수도합계 (B10, G10~G12) = 단가산출 수도 (G20, I20, L20, O20)</span><span id="chk3">-</span></div>
-          <div class="val-item"><span>동절기 계수 (G22)</span><span id="chk4">-</span></div>
-          <div id="valDetailAnalysis" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--line); font-size:12px; line-height:1.6; color:var(--ink);"></div>
-          <div class="warn-list" id="valWarnings"></div>
-          <div class="download-box" id="downloadBox">
-            <div style="font-size:12px; font-weight:700; color:var(--navy);">생성 완료 파일 저장 위치 (output/ 폴더에 자동 저장됨)</div>
-            <div class="download-actions">
-              <button type="button" class="btn-dl pri" id="btnOpenOutputDir" onclick="openOutputFolder()">폴더열기</button>
-            </div>
-          </div>
+    <!-- 생성 완료 및 정합성 검증 결과 -->
+    <div class="validation-card" id="valBox">
+      <div style="font-weight:700; color:#15803D; margin-bottom:4px; font-size:13px;">✔ 생성 완료 및 정합성 검증 결과</div>
+      <div class="val-item"><span>MRV 전기사용량 (J10) = 단가산출 전기량 (I5)</span><span id="chk1">-</span></div>
+      <div class="val-item"><span>MRV 전기공급가 (P10) = 단가산출 공급가 (E5)</span><span id="chk2">-</span></div>
+      <div class="val-item"><span>MRV 수도합계 (B10, G10~G12) = 단가산출 수도 (G20, I20, L20, O20)</span><span id="chk3">-</span></div>
+      <div class="val-item"><span>동절기 계수 (G22)</span><span id="chk4">-</span></div>
+      <div id="valDetailAnalysis" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--line); font-size:12px; line-height:1.6; color:var(--ink);"></div>
+      <div class="warn-list" id="valWarnings"></div>
+      <div class="download-box" id="downloadBox">
+        <div style="font-size:12px; font-weight:700; color:var(--navy);">생성 완료 파일 저장 위치 (output/ 폴더에 자동 저장됨)</div>
+        <div class="download-actions" id="downloadActions">
+          <button type="button" class="btn-dl pri" id="btnOpenOutputDir" onclick="openOutputFolder()">폴더열기</button>
         </div>
       </div>
     </div>
@@ -1527,6 +1652,41 @@ tr.baek-gray.baek-hidden {
         </div>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- 첨부 사진 크게 보기 라이트박스 모달 -->
+<div class="pdf-preview-modal" id="imgLightboxModal" onclick="if(event.target===this) closeImageLightbox()">
+  <div class="pdf-preview-box" style="width:min(860px, 95vw);">
+    <div class="pdf-preview-head">
+      <span id="imgLightboxTitle">첨부 사진 크게 보기</span>
+      <button type="button" class="btn-nav" onclick="closeImageLightbox()" style="background:var(--white); color:var(--navy); border-color:var(--white);">닫기 ✕</button>
+    </div>
+    <div class="pdf-preview-body" style="max-height:80vh; overflow:auto; text-align:center;">
+      <img id="imgLightboxImg" src="" alt="첨부 사진 확대" style="max-width:100%; height:auto; border:1px solid var(--line);">
+    </div>
+  </div>
+</div>
+
+<!-- 매장 설정 이력 통합 관리 모달 -->
+<div class="pdf-preview-modal" id="settingsHistoryModal" onclick="if(event.target===this) closeSettingsHistoryModal()">
+  <div class="pdf-preview-box" style="width:min(760px, 95vw);">
+    <div class="pdf-preview-head">
+      <span>매장 설정 이력 통합 관리</span>
+      <button type="button" class="btn-nav" onclick="closeSettingsHistoryModal()" style="background:var(--white); color:var(--navy); border-color:var(--white);">닫기 ✕</button>
+    </div>
+    <div class="pdf-preview-body" id="settingsHistoryBody" style="max-height:76vh; overflow-y:auto; text-align:left; font-size:13px;"></div>
+  </div>
+</div>
+
+<!-- 월별 마감 아카이브 모달 -->
+<div class="pdf-preview-modal" id="historyArchiveModal" onclick="if(event.target===this) closeHistoryModal()">
+  <div class="pdf-preview-box" style="width:min(860px, 95vw);">
+    <div class="pdf-preview-head">
+      <span>월별 마감 아카이브 (서버 영구 보관)</span>
+      <button type="button" class="btn-nav" onclick="closeHistoryModal()" style="background:var(--white); color:var(--navy); border-color:var(--white);">닫기 ✕</button>
+    </div>
+    <div class="pdf-preview-body" id="historyArchiveBody" style="max-height:78vh; overflow-y:auto; text-align:left; font-size:13px;"></div>
   </div>
 </div>
 
@@ -3514,7 +3674,8 @@ tr.baek-gray.baek-hidden {
       return;
     }
     let eq = 0, low = 0, emp = 0, belowAvg = 0, spikeCnt = 0;
-    list.forEach(item => {
+    const activeList = list.filter(x => !x.user_hidden);
+    activeList.forEach(item => {
       const cur = getElecCurrVal(item);
       const prevD = getElecPrevVal(item);
       const d = evaluateMeterDiff(prevD, cur, item.is_formula && !item.is_multi_meter);
@@ -3555,11 +3716,12 @@ tr.baek-gray.baek-hidden {
       </span>`;
     if (el1) el1.innerHTML = html;
     if (el2) el2.innerHTML = html;
+    if (typeof updateStepProgressBar === 'function') updateStepProgressBar();
 
     const btnE = document.getElementById('modalTabBtnElec');
     const btnB = document.getElementById('modalTabBtnBaek');
     const btnF = document.getElementById('modalTabBtnFnb');
-    if (btnE) btnE.textContent = `전기검침기록 (${(LIVE_META.elec || []).length}개소)`;
+    if (btnE) btnE.textContent = `전기검침기록 (${activeList.length}개소)`;
     if (btnB) btnB.textContent = `백 검침 (${(LIVE_META.baek || []).length}개소)`;
     if (btnF) btnF.textContent = `F&B 가스 (${(LIVE_META.fnb || []).length}개소)`;
   }
@@ -3571,6 +3733,7 @@ tr.baek-gray.baek-hidden {
       delete ELEC_EDITS[row];
     } else {
       ELEC_EDITS[row] = clean;
+      if (typeof markRowEdited === 'function') markRowEdited('elec', row);
     }
     const mainInp = document.getElementById(`elec_c_${row}`);
     const modalInp = document.getElementById(`m_elec_c_${row}`);
@@ -3741,6 +3904,12 @@ tr.baek-gray.baek-hidden {
     const tr = document.createElement('tr');
     tr.id = `${prefix}elec_tr_${item.row}`;
     if (diff.cls) tr.classList.add(diff.cls);
+    if (typeof MODIFIED_ELEC_ROWS !== 'undefined' && MODIFIED_ELEC_ROWS.has(item.row)) tr.classList.add('row-edited');
+    if (!prefix) {
+      tr.addEventListener('click', () => {
+        if (SPLIT_INSPECT_MODE && CURRENT_SUB_TAB === 'elec') highlightElecSourceRow(item);
+      });
+    }
     const isManual = item.is_manual;
     const chipText = item.is_multi_meter ? '다중' : (isManual ? '수검침' : '원격');
     const isRemote = !isManual;
@@ -3797,7 +3966,7 @@ tr.baek-gray.baek-hidden {
     tr.innerHTML = `
       <td class="col-tight">${item.floor || '-'}</td>
       ${nameTdHtml}
-      <td class="col-tight"><span class="chip ${isManual || item.is_multi_meter ? 'navy' : 'tint'}" style="font-size:10px;">${chipText}</span></td>
+      <td class="col-tight"><button type="button" onclick="event.stopPropagation(); toggleElecMode(${item.row})" class="chip ${isManual || item.is_multi_meter ? 'navy' : 'tint'}" style="font-size:10px; cursor:pointer; border:1px solid var(--navy); font-family:inherit;" title="${item.is_multi_meter ? '다중 계량기' : '클릭하여 원격 ↔ 수검침 전환'}">${chipText}</button></td>
       <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${prefix}elec_d_${item.row}" value="${prevDisp}" placeholder="-" title="클릭하여 전월지침 수정" oninput="onElecPrevInputChange(${item.row}, this.value)"></td>
       ${buildElecInputTd(item, prefix)}
       <td class="col-ratio" style="color:#64748B;">${item.ratio || '1'}</td>
@@ -4159,11 +4328,26 @@ tr.baek-gray.baek-hidden {
 
   function renderElecTable() {
     const tbody = document.getElementById('elecTableBody');
+    const tbodyR = document.getElementById('elecTableBodyRight');
+    const rightWrap = document.getElementById('elecRightTableWrap');
+    const twoWrap = document.getElementById('elecTwoColWrap');
     if (!tbody) return;
     tbody.innerHTML = '';
+    if (tbodyR) tbodyR.innerHTML = '';
+    const useTwoCol = !SPLIT_INSPECT_MODE;
+    if (twoWrap) twoWrap.className = useTwoCol ? 'two-col-tables' : '';
+    if (rightWrap) rightWrap.style.display = useTwoCol ? '' : 'none';
+    const thP = document.getElementById('thElecPrev');
+    const thC = document.getElementById('thElecCurr');
+    const thPR = document.getElementById('thElecPrevRight');
+    const thCR = document.getElementById('thElecCurrRight');
+    if (thP && thPR) thPR.textContent = thP.textContent;
+    if (thC && thCR) thCR.textContent = thC.textContent;
+
     const list = getActiveMeta().elec || [];
     if (!LIVE_META.loaded) {
       tbody.innerHTML = '<tr><td colspan="9" style="padding:20px; color:var(--text-sub);">왼쪽 1단계에서 <b>임대업체관리비산정자료</b> 및 검침 파일을 업로드하면 실제 지침이 표시됩니다.</td></tr>';
+      if (rightWrap) rightWrap.style.display = 'none';
       updateElecDiffSummary();
       return;
     }
@@ -4173,10 +4357,19 @@ tr.baek-gray.baek-hidden {
       : (FILTER_ANOMALIES_ONLY ? baseList.filter(isElecAnomaly) : baseList);
     if (!rowsToShow.length) {
       tbody.innerHTML = '<tr><td colspan="9" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
+      if (rightWrap) rightWrap.style.display = 'none';
+    } else if (useTwoCol && rowsToShow.length > 1) {
+      let splitIdx = Math.ceil(rowsToShow.length / 2);
+      while (splitIdx < rowsToShow.length && rowsToShow[splitIdx].merge_group_size === 0) {
+        splitIdx++;
+      }
+      rowsToShow.slice(0, splitIdx).forEach(item => tbody.appendChild(createElecTr(item, '')));
+      if (tbodyR) {
+        rowsToShow.slice(splitIdx).forEach(item => tbodyR.appendChild(createElecTr(item, '')));
+      }
     } else {
-      rowsToShow.forEach((item) => {
-        tbody.appendChild(createElecTr(item, ''));
-      });
+      rowsToShow.forEach(item => tbody.appendChild(createElecTr(item, '')));
+      if (rightWrap) rightWrap.style.display = 'none';
     }
     updateElecDiffSummary();
   }
@@ -4339,11 +4532,20 @@ tr.baek-gray.baek-hidden {
 
   function renderBaekTable() {
     const tbody = document.getElementById('baekTableBody');
+    const tbodyR = document.getElementById('baekTableBodyRight');
+    const rightWrap = document.getElementById('baekRightTableWrap');
+    const twoWrap = document.getElementById('baekTwoColWrap');
     if (!tbody) return;
     tbody.innerHTML = '';
+    if (tbodyR) tbodyR.innerHTML = '';
+    const useTwoCol = !SPLIT_INSPECT_MODE;
+    if (twoWrap) twoWrap.className = useTwoCol ? 'two-col-tables' : '';
+    if (rightWrap) rightWrap.style.display = useTwoCol ? '' : 'none';
+
     const list = getActiveMeta().baek || [];
     if (!LIVE_META.loaded) {
       tbody.innerHTML = '<tr><td colspan="8" style="padding:20px; color:var(--text-sub);"><b>임대업체관리비산정자료</b> 파일을 업로드하면 백 검침 전월 지침이 표시됩니다.</td></tr>';
+      if (rightWrap) rightWrap.style.display = 'none';
       return;
     }
     const grayCount = list.filter(x => x.is_gray).length;
@@ -4356,17 +4558,29 @@ tr.baek-gray.baek-hidden {
     const rowsToShow = FILTER_ANOMALIES_ONLY ? list.filter(isBaekAnomaly) : list;
     if (!rowsToShow.length) {
       tbody.innerHTML = '<tr><td colspan="8" style="padding:20px; color:#15803D;">미입력된 백 검침 항목이 없습니다.</td></tr>';
+      if (rightWrap) rightWrap.style.display = 'none';
       updateBaekSummaryBadge();
       return;
     }
-    let prevFloor = null;
-    rowsToShow.forEach((item, idx) => {
-      const curFloor = String(item.floor || '').trim();
-      const isBoundary = (idx > 0 && curFloor && prevFloor !== null && curFloor !== prevFloor);
-      tbody.appendChild(createBaekTr(item, '', isBoundary));
-      if (curFloor) prevFloor = curFloor;
-    });
+    const appendSide = (targetBody, subRows) => {
+      let prevFloor = null;
+      subRows.forEach((item, idx) => {
+        const curFloor = String(item.floor || '').trim();
+        const isBoundary = (idx > 0 && curFloor && prevFloor !== null && curFloor !== prevFloor);
+        targetBody.appendChild(createBaekTr(item, '', isBoundary));
+        if (curFloor) prevFloor = curFloor;
+      });
+    };
+    if (useTwoCol && rowsToShow.length > 1) {
+      const mid = Math.ceil(rowsToShow.length / 2);
+      appendSide(tbody, rowsToShow.slice(0, mid));
+      if (tbodyR) appendSide(tbodyR, rowsToShow.slice(mid));
+    } else {
+      appendSide(tbody, rowsToShow);
+      if (rightWrap) rightWrap.style.display = 'none';
+    }
     updateBaekSummaryBadge();
+    if (typeof updateStepProgressBar === 'function') updateStepProgressBar();
   }
 
   function onFnbInputChange(row, field, rawVal) {
@@ -4452,19 +4666,40 @@ tr.baek-gray.baek-hidden {
     return parts.length ? parts.join(' · ') : '-';
   }
 
+  let KOONE_ACCOUNT_MAP = {};
+
+  function findKooneAccountId(storeName) {
+    const n = String(storeName || '').replace(/\s+/g, '').toLowerCase();
+    for (const [k, id] of Object.entries(KOONE_ACCOUNT_MAP)) {
+      if (n.includes(k) || k.includes(n)) return id;
+    }
+    return '';
+  }
+
   function renderFnbPdfCellHtml(row) {
     const info = FNB_PDFS[row];
+    const item = (getActiveMeta().fnb || []).find(x => x.row === row);
+    const kooneId = item ? findKooneAccountId(item.name) : '';
+    const retryBtnHtml = kooneId
+      ? `<button type="button" class="fnb-pdf-btn" style="border-color:var(--navy); background:var(--white); color:var(--navy); flex-shrink:0;" onclick="event.stopPropagation(); startKooneAutoFetch('${kooneId}')" title="이 매장만 코원 고지서 다시 수집">재수집</button>`
+      : '';
     if (info && info.imgUrl) {
       return `
-        <div class="fnb-pdf-drop" onmouseenter="CURRENT_HOVERED_FNB_ROW=${row}" onmouseleave="if(CURRENT_HOVERED_FNB_ROW===${row}) CURRENT_HOVERED_FNB_ROW=null" ondragover="event.preventDefault(); this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="handleFnbPdfDrop(event, ${row})" onclick="pickFnbPdf(${row})">
-          <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:78px;" title="${info.filename || ''}">${info.filename || '고지서'}</span>
-          <button type="button" class="fnb-pdf-btn" onclick="event.stopPropagation(); openFnbPdfPreview(${row})">보기</button>
+        <div style="display:flex; align-items:center; gap:4px;">
+          <div class="fnb-pdf-drop" style="flex:1;" onmouseenter="CURRENT_HOVERED_FNB_ROW=${row}" onmouseleave="if(CURRENT_HOVERED_FNB_ROW===${row}) CURRENT_HOVERED_FNB_ROW=null" ondragover="event.preventDefault(); this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="handleFnbPdfDrop(event, ${row})" onclick="pickFnbPdf(${row})">
+            <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:68px;" title="${info.filename || ''}">${info.filename || '고지서'}</span>
+            <button type="button" class="fnb-pdf-btn" onclick="event.stopPropagation(); openFnbPdfPreview(${row})">보기</button>
+          </div>
+          ${retryBtnHtml}
         </div>
       `;
     }
     return `
-      <div class="fnb-pdf-drop" onmouseenter="CURRENT_HOVERED_FNB_ROW=${row}" onmouseleave="if(CURRENT_HOVERED_FNB_ROW===${row}) CURRENT_HOVERED_FNB_ROW=null" ondragover="event.preventDefault(); this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="handleFnbPdfDrop(event, ${row})" onclick="pickFnbPdf(${row})">
-        드래그·클릭·Ctrl+V
+      <div style="display:flex; align-items:center; gap:4px;">
+        <div class="fnb-pdf-drop" style="flex:1;" onmouseenter="CURRENT_HOVERED_FNB_ROW=${row}" onmouseleave="if(CURRENT_HOVERED_FNB_ROW===${row}) CURRENT_HOVERED_FNB_ROW=null" ondragover="event.preventDefault(); this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="handleFnbPdfDrop(event, ${row})" onclick="pickFnbPdf(${row})">
+          드래그·클릭
+        </div>
+        ${retryBtnHtml}
       </div>
     `;
   }
@@ -4885,6 +5120,15 @@ tr.baek-gray.baek-hidden {
 
   function createFnbTr(item, idPrefix, seqNo) {
     const tr = document.createElement('tr');
+    if (typeof MODIFIED_FNB_ROWS !== 'undefined' && MODIFIED_FNB_ROWS.has(item.row)) tr.classList.add('row-edited');
+    if (!idPrefix) {
+      tr.addEventListener('click', () => {
+        if (SPLIT_INSPECT_MODE && CURRENT_SUB_TAB === 'fnb') {
+          SPLIT_FNB_ROW = item.row;
+          renderSplitLeftPane();
+        }
+      });
+    }
     const ed = FNB_EDITS[item.row] || {};
     const valU = formatCommaInt(ed.u ?? '');
     const valA = formatCommaInt(ed.a ?? '');
@@ -5068,7 +5312,9 @@ tr.baek-gray.baek-hidden {
     });
   }
 
+  let CURRENT_SUB_TAB = 'elec';
   function switchSubTab(type) {
+    CURRENT_SUB_TAB = type;
     document.getElementById('subTabElec').style.display = (type === 'elec') ? 'block' : 'none';
     document.getElementById('subTabBaek').style.display = (type === 'baek') ? 'block' : 'none';
     document.getElementById('subTabFnb').style.display = (type === 'fnb') ? 'block' : 'none';
@@ -5076,6 +5322,9 @@ tr.baek-gray.baek-hidden {
     document.getElementById('tabBtnElec').classList.toggle('active', type === 'elec');
     document.getElementById('tabBtnBaek').classList.toggle('active', type === 'baek');
     document.getElementById('tabBtnFnb').classList.toggle('active', type === 'fnb');
+    if (typeof SPLIT_INSPECT_MODE !== 'undefined' && SPLIT_INSPECT_MODE) {
+      renderSplitLeftPane();
+    }
   }
 
   // 사진 첨부 인터랙션
@@ -5381,7 +5630,17 @@ tr.baek-gray.baek-hidden {
         fillNum('valWaterFund', pw.water_fund);
         renderWaterReceiptCheck();
         showTopToast('상수도 영수증 금액(상수도·하수도·물이용부담금)이 자동 입력되었습니다.');
+      } else if (slotKey === 'ebi_capture' && data.parsed_ebi && data.parsed_ebi.parsed_ok && data.parsed_ebi.elec_kwh) {
+        const elKwh = document.getElementById('valElecKwh');
+        if (elKwh) {
+          elKwh.value = Number(data.parsed_ebi.elec_kwh).toLocaleString('ko-KR');
+          formatCommaField(elKwh);
+        }
+        const hintEl = document.getElementById('elecKwhExtractHint');
+        if (hintEl) hintEl.textContent = '캡처 OCR 자동 추출됨';
+        showTopToast(`에비뉴엘 전기 계(${Number(data.parsed_ebi.elec_kwh).toLocaleString('ko-KR')} kWh)가 자동 입력되었습니다.`);
       }
+      if (typeof updateStepProgressBar === 'function') updateStepProgressBar();
       saveDraftToLocalStorage(false);
     }
     return data;
@@ -5394,9 +5653,15 @@ tr.baek-gray.baek-hidden {
   function renderPhotoBoxWithDelete(boxId, imgSrc, fileName) {
     const box = document.getElementById(boxId);
     box.classList.add('has-image');
+    const titleMap = {
+      boxSangsu: '상수도 고지서 사진 크게 보기',
+      boxJiha: '지하수 고지서 사진 크게 보기',
+      boxEbi: '에비뉴엘 전기 계 캡처 크게 보기'
+    };
+    const modalTitle = titleMap[boxId] || (fileName || '첨부 사진 크게 보기');
     box.innerHTML = `
-      <div style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center;">
-        <img src="${imgSrc}" style="width:100%; height:100%; min-height:100px; object-fit:contain; display:block;">
+      <div style="position:relative; width:100%; height:100%; display:flex; align-items:center; justify-content:center; cursor:pointer;" title="클릭하여 크게 보기">
+        <img src="${imgSrc}" style="width:100%; height:100%; min-height:100px; object-fit:contain; display:block;" onclick="event.stopPropagation(); openImageLightbox('${modalTitle.replace(/'/g, "\\'")}', this.src)">
         <button type="button" onclick="resetPhotoBox('${boxId}', event)" style="position:absolute; top:4px; right:4px; width:20px; height:20px; border-radius:2px; background:#B42318; color:#FFFFFF; border:none; font-size:11px; font-weight:700; cursor:pointer; line-height:1; display:flex; align-items:center; justify-content:center;" title="사진 삭제">✕</button>
       </div>
     `;
@@ -5442,7 +5707,7 @@ tr.baek-gray.baek-hidden {
     box.addEventListener('focus', () => { CURRENT_HOVERED_BOX_ID = boxId; });
     box.addEventListener('click', (e) => {
       CURRENT_HOVERED_BOX_ID = boxId;
-      if (e.target.tagName !== 'BUTTON') {
+      if (e.target.tagName !== 'BUTTON' && e.target.tagName !== 'IMG') {
         const inp = document.getElementById(inputId);
         if (inp) inp.click();
       }
@@ -5671,6 +5936,7 @@ tr.baek-gray.baek-hidden {
     const payload = {
       target_year: targetYear,
       target_month: targetMonth,
+      generate_combined_pdf: Boolean(document.getElementById('chkCombinedPdf')?.checked),
       sugwang_prev_path: UPLOADED_FILES.sugwang_prev,
       mgmt_curr_path: UPLOADED_FILES.mgmt_curr,
       elec_bill_path: UPLOADED_FILES.elec_bill || "",
@@ -5884,11 +6150,22 @@ tr.baek-gray.baek-hidden {
         }
 
         const dlBox = document.getElementById('downloadBox');
+        const dlAct = document.getElementById('downloadActions');
         const suUrl = res.download_sugwang_url ? (API_BASE + res.download_sugwang_url) : '';
         const mgUrl = res.download_mgmt_url ? (API_BASE + res.download_mgmt_url) : '';
         const elUrl = res.download_elec_url ? (API_BASE + res.download_elec_url) : '';
+        if (dlAct) {
+          const escAttr = s => String(s || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+          const openBtns = [];
+          if (res.out_sugwang_name) openBtns.push(`<button type="button" class="btn-dl" onclick="openResultFile('${escAttr(res.out_sugwang_name)}')">01 수광비 분석 열기</button>`);
+          if (res.out_mgmt_name) openBtns.push(`<button type="button" class="btn-dl" onclick="openResultFile('${escAttr(res.out_mgmt_name)}')">임대업체관리비산정자료 열기</button>`);
+          if (res.out_elec_name) openBtns.push(`<button type="button" class="btn-dl" onclick="openResultFile('${escAttr(res.out_elec_name)}')">전력요금 열기</button>`);
+          if (res.pdf_combined_name) openBtns.push(`<button type="button" class="btn-dl" onclick="openResultFile('${escAttr(res.pdf_combined_name)}')">통합 검침표 PDF 열기</button>`);
+          dlAct.innerHTML = `<button type="button" class="btn-dl pri" id="btnOpenOutputDir" onclick="openOutputFolder()">폴더열기</button>` + openBtns.join('');
+        }
         dlBox.classList.add('show');
         document.getElementById('valBox').classList.add('show');
+        if (typeof updateStepProgressBar === 'function') updateStepProgressBar(true);
 
         // 자동 다운로드 트리거
         if (suUrl) {
@@ -6448,6 +6725,409 @@ tr.baek-gray.baek-hidden {
       }
     }
   }
+
+  // ===== v1.8 신규 기능 통합 스크립트 =====
+  let SPLIT_INSPECT_MODE = false;
+  let SPLIT_FNB_ROW = null;
+  let ELEC_SOURCE_CACHE = { period: '', remote_items: [], manual_items: [], remote_filename: '', manual_filename: '', tab: 'remote', query: '' };
+  const MODIFIED_ELEC_ROWS = new Set();
+  const MODIFIED_BAEK_ROWS = new Set();
+  const MODIFIED_FNB_ROWS = new Set();
+
+  function markRowEdited(kind, row) {
+    if (kind === 'elec') {
+      MODIFIED_ELEC_ROWS.add(row);
+      const tr = document.getElementById(`elec_tr_${row}`);
+      if (tr) tr.classList.add('row-edited');
+    } else if (kind === 'baek') {
+      MODIFIED_BAEK_ROWS.add(row);
+    } else if (kind === 'fnb') {
+      MODIFIED_FNB_ROWS.add(row);
+    }
+  }
+
+  // 1. 원격 ↔ 수검침 전환
+  async function toggleElecMode(row) {
+    const item = getElecItem(row);
+    if (!item || item.is_multi_meter) return;
+    const storeKey = item.raw_b || item.name;
+    const nextMode = item.is_manual ? 'remote' : 'manual';
+    if (!confirm(`'${item.name}' 매장을 [${nextMode === 'manual' ? '수검침(직접 입력)' : '원격(.xls 연동)'}] 방식으로 전환할까요?`)) return;
+    try {
+      const res = await fetch(`${API_BASE}/api/elec_mode_override`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ store_key: storeKey, mode: nextMode })
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') throw new Error(data.message || '전환 실패');
+      item.is_manual = (nextMode === 'manual');
+      item.mode_override = nextMode;
+      await refreshMetersPreview(false);
+      showTopToast(`'${item.name}' 구분을 ${nextMode === 'manual' ? '수검침' : '원격'}(으)로 변경했습니다.`);
+    } catch (e) {
+      alert('구분 전환 오류: ' + e.message);
+    }
+  }
+
+  // 2. 첨부 사진 크게 보기 라이트박스
+  function openImageLightbox(title, imgUrl) {
+    if (!imgUrl) return;
+    document.getElementById('imgLightboxTitle').textContent = title || '첨부 사진 크게 보기';
+    document.getElementById('imgLightboxImg').src = imgUrl;
+    document.getElementById('imgLightboxModal').classList.add('active');
+  }
+  function closeImageLightbox() {
+    document.getElementById('imgLightboxModal').classList.remove('active');
+  }
+
+  // 3. 4단계 마감 진행 체크바
+  function updateStepProgressBar(justGenerated = false) {
+    const slotKeys = ['sugwang_prev', 'mgmt_curr', 'elec_bill', 'energy_report', 'water_op', 'remote_meter', 'manual_meter'];
+    const attachedCnt = slotKeys.filter(k => Boolean(UPLOADED_FILES[k])).length;
+    const p1 = document.getElementById('stepProg1');
+    const p1v = document.getElementById('stepProg1Val');
+    if (p1 && p1v) {
+      p1.className = 'step-prog-item ' + (attachedCnt >= 7 ? 'done' : '');
+      p1v.textContent = `${attachedCnt} / 7 첨부${attachedCnt >= 7 ? ' 완료' : ''}`;
+    }
+
+    const hasWater = numOrZero('valSangsu') > 0 && numOrZero('valHasu') > 0;
+    const hasElec = numOrZero('valElecKwh') > 0;
+    const p2 = document.getElementById('stepProg2');
+    const p2v = document.getElementById('stepProg2Val');
+    if (p2 && p2v) {
+      const done2 = hasWater && hasElec;
+      p2.className = 'step-prog-item ' + (done2 ? 'done' : '');
+      p2v.textContent = done2 ? '수치 입력 완료' : `수도${hasWater ? '○' : '✕'} · 전기${hasElec ? '○' : '✕'}`;
+    }
+
+    const p3 = document.getElementById('stepProg3');
+    const p3v = document.getElementById('stepProg3Val');
+    if (p3 && p3v) {
+      if (!LIVE_META.loaded) {
+        p3.className = 'step-prog-item';
+        p3v.textContent = '파일 대기';
+      } else {
+        const elecEmpty = (LIVE_META.elec || []).filter(x => !x.user_hidden && evaluateMeterDiff(getElecPrevVal(x), getElecCurrVal(x), x.is_formula && !x.is_multi_meter).kind === 'empty').length;
+        p3.className = 'step-prog-item ' + (elecEmpty > 0 ? 'warn' : 'done');
+        p3v.textContent = elecEmpty > 0 ? `미입력 ${elecEmpty}건 남음` : '검침 확인 완료';
+      }
+    }
+
+    const p4 = document.getElementById('stepProg4');
+    const p4v = document.getElementById('stepProg4Val');
+    if (p4 && p4v) {
+      const genShown = justGenerated || document.getElementById('valBox')?.classList.contains('show');
+      p4.className = 'step-prog-item ' + (genShown ? 'done' : '');
+      p4v.textContent = genShown ? '생성 완료' : '생성 대기';
+    }
+  }
+
+  function jumpToWorkflowStep(step) {
+    if (step === 1) document.getElementById('cardStep1')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else if (step === 2) document.getElementById('cardStep2')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else if (step === 3) document.getElementById('cardStep3')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    else if (step === 4) {
+      const vb = document.getElementById('valBox');
+      if (vb && vb.classList.contains('show')) vb.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      else document.getElementById('btnRun')?.focus();
+    }
+  }
+
+  // 4. 나란히 검수 (Split View — 백 검침 / F&B 가스 / 전기 원격·수검침)
+  function toggleSplitInspect() {
+    SPLIT_INSPECT_MODE = !SPLIT_INSPECT_MODE;
+    const btn = document.getElementById('btnSplitInspect');
+    const wrap = document.getElementById('splitInspectWrap');
+    const left = document.getElementById('splitLeftPane');
+    if (btn) {
+      btn.style.background = SPLIT_INSPECT_MODE ? 'var(--navy)' : 'var(--white)';
+      btn.style.color = SPLIT_INSPECT_MODE ? 'var(--white)' : 'var(--navy)';
+      btn.textContent = SPLIT_INSPECT_MODE ? '나란히 검수 끄기' : '나란히 검수';
+    }
+    if (wrap) wrap.className = SPLIT_INSPECT_MODE ? 'split-inspect-grid' : '';
+    if (left) left.style.display = SPLIT_INSPECT_MODE ? 'block' : 'none';
+    renderElecTable();
+    renderBaekTable();
+    if (SPLIT_INSPECT_MODE) renderSplitLeftPane();
+  }
+
+  async function ensureElecSourceLoaded() {
+    const period = getCurrentPeriodStr();
+    if (ELEC_SOURCE_CACHE.period === period && (ELEC_SOURCE_CACHE.remote_items.length || ELEC_SOURCE_CACHE.manual_items.length)) {
+      return;
+    }
+    const ty = parseInt(document.getElementById('targetYear')?.value || '2026', 10);
+    const tm = parseInt(document.getElementById('targetMonth')?.value || '12', 10);
+    const useMonth = tm > 1 ? tm - 1 : 12;
+    try {
+      const res = await fetch(`${API_BASE}/api/elec_source_preview`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ period, use_month: useMonth })
+      });
+      const data = await res.json();
+      if (res.ok && data.status === 'success') {
+        ELEC_SOURCE_CACHE.period = period;
+        ELEC_SOURCE_CACHE.remote_items = data.remote_items || [];
+        ELEC_SOURCE_CACHE.manual_items = data.manual_items || [];
+        ELEC_SOURCE_CACHE.remote_filename = data.remote_filename || '';
+        ELEC_SOURCE_CACHE.manual_filename = data.manual_filename || '';
+      }
+    } catch (e) {}
+  }
+
+  async function renderSplitLeftPane() {
+    const left = document.getElementById('splitLeftPane');
+    if (!left || !SPLIT_INSPECT_MODE) return;
+    const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    if (CURRENT_SUB_TAB === 'baek') {
+      if (BAEK_PDF && BAEK_PDF.imgUrls && BAEK_PDF.imgUrls.length) {
+        left.innerHTML = `<div style="font-weight:700; color:var(--navy); margin-bottom:8px;">수도계량기 검침표 (${esc(BAEK_PDF.filename)})</div>` +
+          BAEK_PDF.imgUrls.map((u, idx) => `<img src="${u}" style="width:100%; border:1px solid var(--line); margin-bottom:8px; display:block;" alt="백검침 ${idx + 1}쪽">`).join('');
+      } else {
+        left.innerHTML = `<div style="padding:24px; text-align:center; color:var(--text-sub);">오른쪽 상단의 <b>수도계량기 검침표 PDF/이미지</b>를 첨부하면 이 곳에 원본이 나란히 표시됩니다.</div>`;
+      }
+      return;
+    }
+
+    if (CURRENT_SUB_TAB === 'fnb') {
+      const fnbList = getActiveMeta().fnb || [];
+      const curRow = SPLIT_FNB_ROW || (fnbList.find(x => FNB_PDFS[x.row]?.imgUrl)?.row) || (fnbList[0]?.row);
+      const item = fnbList.find(x => x.row === curRow);
+      const info = curRow ? FNB_PDFS[curRow] : null;
+      if (info && info.imgUrl) {
+        left.innerHTML = `<div style="font-weight:700; color:var(--navy); margin-bottom:8px;">${esc(item?.name || '')} — ${esc(info.filename)} <span style="font-weight:400; color:var(--text-sub);">(오른쪽 표 행 클릭 시 전환)</span></div>` +
+          `<img src="${info.imgUrl}" style="width:100%; border:1px solid var(--line); display:block;">`;
+      } else {
+        left.innerHTML = `<div style="padding:24px; text-align:center; color:var(--text-sub);">F&amp;B 가스 고지서를 첨부하거나 수집한 뒤 오른쪽 업소 행을 클릭하면 고지서 원본이 표시됩니다.</div>`;
+      }
+      return;
+    }
+
+    // 전기검침기록: 원격검침(.xls) / 수검침(.xlsx) 원본 테이블
+    left.innerHTML = `<div style="padding:16px; color:var(--text-sub);">원격·수검침 원본 데이터를 불러오는 중...</div>`;
+    await ensureElecSourceLoaded();
+    const isRemTab = ELEC_SOURCE_CACHE.tab !== 'manual';
+    const q = (ELEC_SOURCE_CACHE.query || '').trim().toLowerCase();
+    const rowsHtml = isRemTab
+      ? ELEC_SOURCE_CACHE.remote_items
+          .filter(x => !q || String(x.no).includes(q) || (x.panel || '').toLowerCase().includes(q) || (x.dong || '').toLowerCase().includes(q))
+          .map(x => `<tr id="src_rem_${x.no}" data-panel="${esc(x.panel)}"><td style="border:1px solid var(--line);padding:4px 6px;text-align:center;">${x.no ?? '-'}</td><td style="border:1px solid var(--line);padding:4px 6px;">${esc(x.dong)}</td><td style="border:1px solid var(--line);padding:4px 6px;">${esc(x.panel)}</td><td style="border:1px solid var(--line);padding:4px 6px;text-align:right;font-weight:600;">${Number(x.value || 0).toLocaleString()}</td></tr>`)
+          .join('')
+      : ELEC_SOURCE_CACHE.manual_items
+          .filter(x => !q || (x.label || '').toLowerCase().includes(q) || (x.gubun || '').toLowerCase().includes(q))
+          .map(x => `<tr id="src_man_${x.row}" data-label="${esc(x.label)}"><td style="border:1px solid var(--line);padding:4px 6px;text-align:center;">${esc(x.floor)}</td><td style="border:1px solid var(--line);padding:4px 6px;">${esc(x.label)}</td><td style="border:1px solid var(--line);padding:4px 6px;text-align:center;">${esc(x.gubun)}</td><td style="border:1px solid var(--line);padding:4px 6px;text-align:right;font-weight:600;">${Number(x.value || 0).toLocaleString()}</td></tr>`)
+          .join('');
+
+    left.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+        <div style="display:flex; gap:4px;">
+          <button type="button" class="btn-nav ${isRemTab ? 'pri' : ''}" style="height:28px; font-size:12px;" onclick="ELEC_SOURCE_CACHE.tab='remote'; renderSplitLeftPane();">원격검침(.xls) ${ELEC_SOURCE_CACHE.remote_items.length}건</button>
+          <button type="button" class="btn-nav ${!isRemTab ? 'pri' : ''}" style="height:28px; font-size:12px;" onclick="ELEC_SOURCE_CACHE.tab='manual'; renderSplitLeftPane();">수검침(.xlsx) ${ELEC_SOURCE_CACHE.manual_items.length}건</button>
+        </div>
+        <input type="text" placeholder="판넬/매장명/NO 검색" value="${esc(ELEC_SOURCE_CACHE.query)}" oninput="ELEC_SOURCE_CACHE.query=this.value; renderSplitLeftPane();" style="height:28px; padding:0 8px; border:1px solid var(--line); border-radius:var(--radius); font-size:12px; width:150px;">
+      </div>
+      <div style="font-size:11px; color:var(--text-sub); margin-bottom:6px;">파일: ${esc(isRemTab ? ELEC_SOURCE_CACHE.remote_filename : ELEC_SOURCE_CACHE.manual_filename) || '미첨부'} · 오른쪽 매장을 클릭하면 일치 행이 강조됩니다.</div>
+      <table style="width:100%; border-collapse:collapse; font-size:12px; background:var(--white);">
+        <thead>
+          <tr style="background:var(--tint); position:sticky; top:0;">
+            ${isRemTab
+              ? '<th style="border:1px solid var(--line);padding:4px 6px;">NO</th><th style="border:1px solid var(--line);padding:4px 6px;">동</th><th style="border:1px solid var(--line);padding:4px 6px;">원격 판넬명</th><th style="border:1px solid var(--line);padding:4px 6px;">지침값</th>'
+              : '<th style="border:1px solid var(--line);padding:4px 6px;">층</th><th style="border:1px solid var(--line);padding:4px 6px;">매장명</th><th style="border:1px solid var(--line);padding:4px 6px;">구분</th><th style="border:1px solid var(--line);padding:4px 6px;">지침값</th>'}
+          </tr>
+        </thead>
+        <tbody>${rowsHtml || '<tr><td colspan="4" style="padding:16px;text-align:center;color:var(--text-sub);">표시할 원본 데이터가 없습니다.</td></tr>'}</tbody>
+      </table>
+    `;
+  }
+
+  function highlightElecSourceRow(item) {
+    if (!SPLIT_INSPECT_MODE || CURRENT_SUB_TAB !== 'elec' || !item) return;
+    const wantTab = item.is_manual ? 'manual' : 'remote';
+    const switchAndMark = () => {
+      document.querySelectorAll('#splitLeftPane .src-row-active').forEach(el => el.classList.remove('src-row-active'));
+      let target = null;
+      if (!item.is_manual) {
+        const noStr = String(item.remote_no || getElecIVal(item) || '').replace(/[^0-9]/g, '');
+        if (noStr) target = document.getElementById(`src_rem_${noStr}`);
+      } else {
+        const nm = String(item.raw_b || item.name || '').replace(/\s+/g, '');
+        document.querySelectorAll('#splitLeftPane tr[data-label]').forEach(tr => {
+          if (!target && (tr.dataset.label || '').replace(/\s+/g, '').includes(nm)) target = tr;
+        });
+      }
+      if (target) {
+        target.classList.add('src-row-active');
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    };
+    if (ELEC_SOURCE_CACHE.tab !== wantTab) {
+      ELEC_SOURCE_CACHE.tab = wantTab;
+      renderSplitLeftPane().then(switchAndMark);
+    } else {
+      switchAndMark();
+    }
+  }
+
+  // 5. 매장 설정 이력 통합 관리 모달
+  async function openSettingsHistoryModal() {
+    const body = document.getElementById('settingsHistoryBody');
+    body.innerHTML = '설정 이력을 불러오는 중...';
+    document.getElementById('settingsHistoryModal').classList.add('active');
+    try {
+      const res = await fetch(`${API_BASE}/api/elec_settings_summary`);
+      const data = await res.json();
+      const states = data.store_states || {};
+      const modes = data.mode_overrides || {};
+      const maps = data.remote_mappings || {};
+      const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+      const stateRows = Object.entries(states).map(([k, v]) =>
+        `<tr><td style="border:1px solid var(--line);padding:6px;">${esc(k)}</td><td style="border:1px solid var(--line);padding:6px;">${v === 'hidden' ? '숨김' : '삭제'}</td><td style="border:1px solid var(--line);padding:6px;text-align:center;"><button type="button" class="btn-nav" style="height:24px;font-size:11px;" onclick="restoreSettingItem('state','${esc(k)}')">복원</button></td></tr>`
+      ).join('');
+      const modeRows = Object.entries(modes).map(([k, v]) =>
+        `<tr><td style="border:1px solid var(--line);padding:6px;">${esc(k)}</td><td style="border:1px solid var(--line);padding:6px;">${v === 'manual' ? '수검침' : '원격'}</td><td style="border:1px solid var(--line);padding:6px;text-align:center;"><button type="button" class="btn-nav" style="height:24px;font-size:11px;" onclick="restoreSettingItem('mode','${esc(k)}')">초기화</button></td></tr>`
+      ).join('');
+      const mapRows = Object.entries(maps).map(([k, v]) => {
+        const p = (typeof v === 'object' && v) ? `${v.panel || ''} (NO.${v.no || '-'})` : String(v || '');
+        return `<tr><td style="border:1px solid var(--line);padding:6px;">${esc(k)}</td><td style="border:1px solid var(--line);padding:6px;">${esc(p)}</td></tr>`;
+      }).join('');
+
+      body.innerHTML = `
+        <div style="font-weight:700;margin-bottom:6px;color:var(--navy);">1) 숨김 / 삭제된 매장 (${Object.keys(states).length}건)</div>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:14px;"><thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;">매장키</th><th style="border:1px solid var(--line);padding:6px;">상태</th><th style="border:1px solid var(--line);padding:6px;">복원</th></tr></thead><tbody>${stateRows || '<tr><td colspan="3" style="border:1px solid var(--line);padding:10px;text-align:center;color:var(--text-sub);">없음</td></tr>'}</tbody></table>
+        <div style="font-weight:700;margin-bottom:6px;color:var(--navy);">2) 원격 ↔ 수검침 수동 전환 매장 (${Object.keys(modes).length}건)</div>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:14px;"><thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;">매장키</th><th style="border:1px solid var(--line);padding:6px;">전환 방식</th><th style="border:1px solid var(--line);padding:6px;">복원</th></tr></thead><tbody>${modeRows || '<tr><td colspan="3" style="border:1px solid var(--line);padding:10px;text-align:center;color:var(--text-sub);">없음</td></tr>'}</tbody></table>
+        <div style="font-weight:700;margin-bottom:6px;color:var(--navy);">3) 원격검침 수동 재연결 이력 (${Object.keys(maps).length}건)</div>
+        <table style="width:100%;border-collapse:collapse;"><thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;">매장키</th><th style="border:1px solid var(--line);padding:6px;">연결 판넬</th></tr></thead><tbody>${mapRows || '<tr><td colspan="2" style="border:1px solid var(--line);padding:10px;text-align:center;color:var(--text-sub);">없음</td></tr>'}</tbody></table>
+      `;
+    } catch (e) {
+      body.innerHTML = `<div style="color:var(--error);">불러오기 오류: ${e.message}</div>`;
+    }
+  }
+  function closeSettingsHistoryModal() {
+    document.getElementById('settingsHistoryModal').classList.remove('active');
+  }
+  async function restoreSettingItem(kind, storeKey) {
+    const url = kind === 'state' ? `${API_BASE}/api/elec_store_state` : `${API_BASE}/api/elec_mode_override`;
+    const body = kind === 'state' ? { store_key: storeKey, state: '' } : { store_key: storeKey, mode: '' };
+    await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    await refreshMetersPreview(false);
+    openSettingsHistoryModal();
+  }
+
+  // 6. 월별 마감 아카이브 모달
+  async function openHistoryModal() {
+    const body = document.getElementById('historyArchiveBody');
+    body.innerHTML = '마감 이력을 불러오는 중...';
+    document.getElementById('historyArchiveModal').classList.add('active');
+    try {
+      const res = await fetch(`${API_BASE}/api/history_list`);
+      const data = await res.json();
+      const items = data.items || [];
+      const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const rows = items.map(x => `
+        <tr>
+          <td style="border:1px solid var(--line);padding:6px;font-weight:600;">${esc(x.period)} (${x.use_month || '-'}월 사용분)</td>
+          <td style="border:1px solid var(--line);padding:6px;">${esc(x.saved_at)}</td>
+          <td style="border:1px solid var(--line);padding:6px;">${(x.files || []).map(esc).join('<br>')}</td>
+          <td style="border:1px solid var(--line);padding:6px;text-align:center;"><button type="button" class="btn-nav" style="height:26px;font-size:12px;" onclick="viewHistoryDetail('${esc(x.period)}')">내역 보기</button></td>
+        </tr>`).join('');
+      body.innerHTML = `
+        <table style="width:100%;border-collapse:collapse;margin-bottom:12px;">
+          <thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;">청구 월</th><th style="border:1px solid var(--line);padding:6px;">저장 일시</th><th style="border:1px solid var(--line);padding:6px;">생성 파일</th><th style="border:1px solid var(--line);padding:6px;">조회</th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="4" style="border:1px solid var(--line);padding:14px;text-align:center;color:var(--text-sub);">아직 저장된 마감 이력이 없습니다. 파일생성 시 자동 보관됩니다.</td></tr>'}</tbody>
+        </table>
+        <div id="historyDetailBox"></div>
+      `;
+    } catch (e) {
+      body.innerHTML = `<div style="color:var(--error);">불러오기 오류: ${e.message}</div>`;
+    }
+  }
+  function closeHistoryModal() {
+    document.getElementById('historyArchiveModal').classList.remove('active');
+  }
+  async function viewHistoryDetail(period) {
+    const box = document.getElementById('historyDetailBox');
+    if (!box) return;
+    box.innerHTML = '상세 내역을 불러오는 중...';
+    const res = await fetch(`${API_BASE}/api/history_detail?period=${encodeURIComponent(period)}`);
+    const json = await res.json();
+    const d = json.data || {};
+    const cc = (d.validation || {}).unit_crosscheck || [];
+    const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const ccRows = cc.map(x => `<tr>
+      <td style="border:1px solid var(--line);padding:4px 6px;">${esc(x.label)} (${esc(x.cell)})</td>
+      <td style="border:1px solid var(--line);padding:4px 6px;text-align:right;">${x.prev_val != null ? Number(x.prev_val).toLocaleString() : '-'}</td>
+      <td style="border:1px solid var(--line);padding:4px 6px;text-align:right;">${x.source_val != null ? Number(x.source_val).toLocaleString() : '-'}</td>
+      <td style="border:1px solid var(--line);padding:4px 6px;text-align:right;font-weight:600;">${x.written_val != null ? Number(x.written_val).toLocaleString() : '-'}</td>
+      <td style="border:1px solid var(--line);padding:4px 6px;text-align:center;">${x.status === 'ok' ? '일치' : '확인'}</td>
+    </tr>`).join('');
+    box.innerHTML = `<div style="border:1px solid var(--navy);padding:10px;background:var(--tint);">
+      <div style="font-weight:700;margin-bottom:6px;color:var(--navy);">${esc(period)} 단가산출 자동 대조 검산 기록</div>
+      <table style="width:100%;border-collapse:collapse;background:var(--white);font-size:12px;">
+        <thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:4px 6px;">항목</th><th style="border:1px solid var(--line);padding:4px 6px;text-align:right;">전월값</th><th style="border:1px solid var(--line);padding:4px 6px;text-align:right;">수광비 원본</th><th style="border:1px solid var(--line);padding:4px 6px;text-align:right;">입력값</th><th style="border:1px solid var(--line);padding:4px 6px;text-align:center;">결과</th></tr></thead>
+        <tbody>${ccRows || '<tr><td colspan="5" style="padding:10px;text-align:center;">검산표 없음</td></tr>'}</tbody>
+      </table>
+    </div>`;
+  }
+
+  // 7. 결과 엑셀/PDF 바로 열기
+  function openResultFile(filename) {
+    fetch(`${API_BASE}/api/open_file`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ filename })
+    })
+    .then(r => r.json())
+    .then(d => { if (d.status !== 'success') alert('파일 열기 실패: ' + (d.message || '')); })
+    .catch(e => alert('파일 열기 오류: ' + e.message));
+  }
+
+  // 8. 엑셀형 키보드 이동 (Enter / ArrowUp / ArrowDown) & 코원 계정 매핑 로드
+  document.addEventListener('DOMContentLoaded', () => {
+    fetch(`${API_BASE}/api/koone_accounts`)
+      .then(r => r.json())
+      .then(d => {
+        if (d.status === 'success' && Array.isArray(d.accounts)) {
+          KOONE_ACCOUNT_MAP = {};
+          d.accounts.forEach(a => {
+            const k = String(a.store_name || '').replace(/\s+/g, '').toLowerCase();
+            if (k && a.id) KOONE_ACCOUNT_MAP[k] = a.id;
+          });
+          renderFnbTable();
+        }
+      }).catch(() => {});
+
+    const card3 = document.getElementById('cardStep3');
+    if (card3) {
+      card3.addEventListener('keydown', (e) => {
+        if (!['Enter', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+        const tgt = e.target;
+        if (!tgt || tgt.tagName !== 'INPUT' || tgt.type === 'checkbox') return;
+        const cls = tgt.classList.contains('elec-curr-input') ? 'elec-curr-input'
+          : (tgt.classList.contains('baek-curr-input') ? 'baek-curr-input'
+          : (tgt.classList.contains('fnb-curr-input') ? 'fnb-curr-input' : ''));
+        if (!cls) return;
+        e.preventDefault();
+        const all = Array.from(card3.querySelectorAll(`input.${cls}`)).filter(el => el.offsetParent !== null);
+        const idx = all.indexOf(tgt);
+        if (idx === -1) return;
+        const nextIdx = (e.key === 'ArrowUp') ? idx - 1 : idx + 1;
+        if (nextIdx >= 0 && nextIdx < all.length) {
+          all[nextIdx].focus();
+          all[nextIdx].select();
+        }
+      });
+    }
+    ['valSangsu', 'valHasu', 'valWaterFund', 'valElecKwh'].forEach(id => {
+      document.getElementById(id)?.addEventListener('input', () => updateStepProgressBar());
+    });
+    updateStepProgressBar();
+  });
 </script>
 </body>
 </html>

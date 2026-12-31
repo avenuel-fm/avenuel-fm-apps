@@ -400,6 +400,36 @@ def save_remote_mapping_override(store_key, panel_name, dong="", no=None, base_d
     return data
 
 
+def load_elec_mode_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_mode_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_elec_mode_override(store_key, mode, base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_mode_overrides.json")
+    data = load_elec_mode_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    m = str(mode or "").strip().lower()
+    if m in ("remote", "manual"):
+        data[norm_key] = m
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
 def _resolve_remote_override(ov_entry, xls_items, avenuel_remote, all_remote, avenuel_no, all_no):
     """
     저장된 원격 재연결 정보(panel, dong, no)를 이번 달 .xls 목록과 대조한다.
@@ -524,6 +554,36 @@ def save_elec_store_state(store_key, state, base_dir=None):
     return data
 
 
+def load_elec_mode_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_mode_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_elec_mode_override(store_key, mode, base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_mode_overrides.json")
+    data = load_elec_mode_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    m = str(mode or "").strip().lower()
+    if m in ("remote", "manual"):
+        data[norm_key] = m
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
 def save_elec_usage_history(period, usage_map, base_dir=None):
     if not period or not usage_map:
         return
@@ -624,6 +684,49 @@ def _load_manual_meter_dict(manual_meter_path, use_month):
                     manual_dict.setdefault(f"{fl_norm}{norm_s}", val)
     wb_manual.close()
     return manual_dict
+
+
+def parse_manual_meter_xlsx_list(manual_meter_path, use_month):
+    """전력량계 수검침(.xlsx) 원본 목록을 추출해 나란히 검수 좌측 표로 반환한다."""
+    items = []
+    if not _has_file(manual_meter_path):
+        return items
+    wb_manual = openpyxl.load_workbook(manual_meter_path, data_only=True)
+    man_sheet = '전력사용량 (25.11.07 수정본)'
+    if man_sheet not in wb_manual.sheetnames:
+        man_sheet = wb_manual.sheetnames[0]
+    ws_man_use = wb_manual[man_sheet]
+    a_merged_man = _build_merged_col_map(ws_man_use, 1)
+    b_merged_man = _build_merged_col_map(ws_man_use, 2)
+    man_curr_col = 4 + use_month
+    target_hdr_norm = f"{use_month}월지침"
+    for c_idx in range(4, ws_man_use.max_column + 1):
+        h_val = re.sub(r'\s+', '', str(ws_man_use.cell(3, c_idx).value or ''))
+        if h_val == target_hdr_norm or h_val.endswith(target_hdr_norm):
+            man_curr_col = c_idx
+            break
+    for r in range(5, ws_man_use.max_row + 1):
+        raw_b = str(ws_man_use.cell(r, 2).value or '').strip()
+        merged_b = b_merged_man.get(r, '')
+        c_lbl = str(ws_man_use.cell(r, 3).value or '').strip()
+        floor_lbl = str(ws_man_use.cell(r, 1).value or a_merged_man.get(r, '') or '').strip()
+        if raw_b == '사용량' or c_lbl == '사용량':
+            continue
+        val = ws_man_use.cell(r, man_curr_col).value
+        if val is None or not isinstance(val, (int, float)):
+            continue
+        eff_b = raw_b or merged_b
+        if not eff_b:
+            continue
+        items.append({
+            "row": r,
+            "floor": floor_lbl,
+            "label": eff_b,
+            "gubun": c_lbl,
+            "value": round_half_up_int(val),
+        })
+    wb_manual.close()
+    return items
 
 
 def _norm_label(s):
@@ -957,6 +1060,7 @@ def extract_meters_preview(config):
     manual_dict = _load_manual_meter_dict(config.get('manual_meter_path'), use_month)
     remote_overrides = load_remote_mapping_overrides()
     elec_store_states = load_elec_store_states()
+    elec_mode_overrides = load_elec_mode_overrides()
     elec_history = load_elec_usage_history()
     current_period = f"{target_year:04d}-{target_month:02d}"
 
@@ -1007,7 +1111,13 @@ def extract_meters_preview(config):
             if store_state == 'deleted':
                 continue
 
-            is_manual = ('수검침' in type_i) or (norm_b in ('1층구찌', '1층구찌-비상', '다미아니'))
+            mode_ov = elec_mode_overrides.get(norm_b, '')
+            if mode_ov == 'manual':
+                is_manual = True
+            elif mode_ov == 'remote':
+                is_manual = False
+            else:
+                is_manual = ('수검침' in type_i) or (norm_b in ('1층구찌', '1층구찌-비상', '다미아니'))
             sub_meters = _get_multi_meter_info(
                 ws_v, ws_v, r, raw_b, formula_c_map.get(r, ''),
                 avenuel_remote, all_remote, manual_dict,
@@ -1151,6 +1261,7 @@ def extract_meters_preview(config):
                 "linked_panel": linked_panel,
                 "relinked": relinked_flag,
                 "user_hidden": (store_state == 'hidden'),
+                "mode_override": mode_ov or None,
                 "is_manual": is_manual,
                 "is_formula": is_formula,
                 "is_multi_meter": is_multi_meter,
@@ -1527,6 +1638,7 @@ def process_automation(config):
     manual_dict = _load_manual_meter_dict(config.get('manual_meter_path'), use_month)
     remote_overrides = load_remote_mapping_overrides()
     elec_store_states = load_elec_store_states()
+    elec_mode_overrides = load_elec_mode_overrides()
     usage_history_curr = {}
     if not _has_file(config.get('manual_meter_path')):
         warnings.append("월말 전력량계 수검침 파일이 없어 수검침 매장 자동 매칭을 건너뛰었습니다.")
@@ -1607,11 +1719,14 @@ def process_automation(config):
             avenuel_no=avenuel_no, all_no=all_no,
         )
 
+        mode_ov = elec_mode_overrides.get(norm_b, '')
+        eff_is_manual = (mode_ov == 'manual') if mode_ov in ('manual', 'remote') else (('수검침' in type_i) or (norm_b in ('1층구찌', '1층구찌-비상', '다미아니')))
+
         # 사용자가 I열(원격 계량기 번호)을 직접 수정한 경우 반영, 미수정 시 최신 .xls NO 자동 반영
         if not is_excluded and r in elec_i_overrides:
             iv_str = elec_i_overrides[r]
             _safe_set_cell(ws_elec_rec, r, 9, int(iv_str) if iv_str.isdigit() else iv_str)
-        elif not is_excluded and (avenuel_no or all_no) and '수검침' not in type_i and norm_b not in ('1층구찌', '1층구찌-비상', '다미아니'):
+        elif not is_excluded and (avenuel_no or all_no) and not eff_is_manual:
             if sub_meters and any(isinstance(sm.get('remote_no'), int) for sm in sub_meters):
                 sep_i = '+' if '+' in type_i else ' '
                 old_toks = [t for t in re.split(r'[+\s]+', type_i.strip()) if t]
@@ -1671,7 +1786,7 @@ def process_automation(config):
             _safe_set_cell(ws_elec_rec, r, 3, round_half_up_int(elec_user_overrides[r]))
         else:
             new_c_val = None
-            if '수검침' in type_i or norm_b in ('1층구찌', '1층구찌-비상', '다미아니'):
+            if eff_is_manual:
                 if store_b:
                     new_c_val = _lookup_manual_val([store_b], manual_dict)
             else:
@@ -1991,6 +2106,15 @@ def process_automation(config):
         config, output_dir, target_year, target_month, use_year, use_month, u_in
     )
 
+    pdf_combined_path = ""
+    if config.get("generate_combined_pdf", True):
+        try:
+            pdf_combined_path = _generate_combined_meter_pdf(
+                html_paths, output_dir, use_year, use_month
+            )
+        except Exception as e:
+            warnings.append(f"검침표 통합 PDF 생성 경고: {e}")
+
     return {
         "status": "success",
         "target_year": target_year,
@@ -2003,6 +2127,7 @@ def process_automation(config):
         "html_elec_path": html_paths.get("elec"),
         "html_baek_path": html_paths.get("baek"),
         "html_fnb_path": html_paths.get("fnb"),
+        "pdf_combined_path": pdf_combined_path,
         "backup_dir": backup_dir,
         "backup_count": backup_count,
         "warnings": warnings,
@@ -2182,9 +2307,139 @@ def parse_sangsu_receipt_image(img_path):
     if not img_path or not os.path.isfile(img_path):
         return result
 
+
+def parse_ebi_capture_image(img_path):
+    """
+    에너지 현황보고 [에비뉴엘 계] 캡처 이미지에서 하단 '계' 행의 에비뉴엘 합계(kWh)를 OCR로 추출한다.
+    """
+    result = {"parsed_ok": False, "elec_kwh": None}
+    if not img_path or not os.path.isfile(img_path):
+        return result
+
     words, img_w, img_h = _ocr_image_words_windows(img_path)
     if not words:
         return result
+
+    # 1. '에비뉴엘' 헤더의 x 좌표 탐색 (우측 끝 열인 경우가 많음)
+    ebi_x_cands = []
+    for x0, y0, x1, y1, txt in words:
+        norm = re.sub(r'\s+', '', str(txt or ''))
+        if '에비뉴엘' in norm:
+            ebi_x_cands.append(((x0 + x1) / 2.0, y0))
+    ebi_xc = None
+    if ebi_x_cands:
+        ebi_x_cands.sort(key=lambda t: t[1])
+        ebi_xc = ebi_x_cands[0][0]
+
+    # 2. y 좌표 기준 행 그룹화
+    sorted_w = sorted(words, key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
+    lines = []
+    for w in sorted_w:
+        yc = (w[1] + w[3]) / 2.0
+        if not lines or abs(yc - lines[-1]['y']) > 18:
+            lines.append({'y': yc, 'words': [w]})
+        else:
+            lines[-1]['words'].append(w)
+
+    def _pick_kwh_from_row(rw):
+        nums = []
+        for x0, y0, x1, y1, txt in rw:
+            v = _clean_krw_digits(txt)
+            if v is not None and 10000 <= v <= 50000000:
+                nums.append((((x0 + x1) / 2.0), v))
+        if not nums:
+            return None
+        if ebi_xc is not None:
+            nums.sort(key=lambda t: abs(t[0] - ebi_xc))
+            if abs(nums[0][0] - ebi_xc) <= max(img_w * 0.15, 120):
+                return nums[0][1]
+        nums.sort(key=lambda t: t[0])
+        return nums[-1][1]
+
+    # 3. '계'/'합계'/'총계' 행 우선 탐색 (아래쪽부터)
+    for ln in reversed(lines):
+        row_txt = "".join(re.sub(r'\s+', '', str(w[4] or '')) for w in ln['words'])
+        if '계' in row_txt and not any(k in row_txt for k in ('소계', '공용', '일반', '사용량')):
+            val = _pick_kwh_from_row(ln['words'])
+            if val is not None:
+                return {"parsed_ok": True, "elec_kwh": int(val)}
+
+    # 4. 폴백: 가장 아래쪽 5자리 이상 숫자 행
+    for ln in reversed(lines):
+        val = _pick_kwh_from_row(ln['words'])
+        if val is not None:
+            return {"parsed_ok": True, "elec_kwh": int(val)}
+
+    return result
+
+    words, img_w, img_h = _ocr_image_words_windows(img_path)
+    if not words:
+        return result
+
+
+def parse_ebi_capture_image(img_path):
+    """
+    에너지 현황보고 [에비뉴엘 계] 캡처 이미지에서 하단 '계' 행의 에비뉴엘 합계(kWh)를 OCR로 추출한다.
+    """
+    result = {"parsed_ok": False, "elec_kwh": None}
+    if not img_path or not os.path.isfile(img_path):
+        return result
+
+    words, img_w, img_h = _ocr_image_words_windows(img_path)
+    if not words:
+        return result
+
+    # 1. '에비뉴엘' 헤더의 x 좌표 탐색 (우측 끝 열인 경우가 많음)
+    ebi_x_cands = []
+    for x0, y0, x1, y1, txt in words:
+        norm = re.sub(r'\s+', '', str(txt or ''))
+        if '에비뉴엘' in norm:
+            ebi_x_cands.append(((x0 + x1) / 2.0, y0))
+    ebi_xc = None
+    if ebi_x_cands:
+        ebi_x_cands.sort(key=lambda t: t[1])
+        ebi_xc = ebi_x_cands[0][0]
+
+    # 2. y 좌표 기준 행 그룹화
+    sorted_w = sorted(words, key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
+    lines = []
+    for w in sorted_w:
+        yc = (w[1] + w[3]) / 2.0
+        if not lines or abs(yc - lines[-1]['y']) > 18:
+            lines.append({'y': yc, 'words': [w]})
+        else:
+            lines[-1]['words'].append(w)
+
+    def _pick_kwh_from_row(rw):
+        nums = []
+        for x0, y0, x1, y1, txt in rw:
+            v = _clean_krw_digits(txt)
+            if v is not None and 10000 <= v <= 50000000:
+                nums.append((((x0 + x1) / 2.0), v))
+        if not nums:
+            return None
+        if ebi_xc is not None:
+            nums.sort(key=lambda t: abs(t[0] - ebi_xc))
+            if abs(nums[0][0] - ebi_xc) <= max(img_w * 0.15, 120):
+                return nums[0][1]
+        nums.sort(key=lambda t: t[0])
+        return nums[-1][1]
+
+    # 3. '계'/'합계'/'총계' 행 우선 탐색 (아래쪽부터)
+    for ln in reversed(lines):
+        row_txt = "".join(re.sub(r'\s+', '', str(w[4] or '')) for w in ln['words'])
+        if '계' in row_txt and not any(k in row_txt for k in ('소계', '공용', '일반', '사용량')):
+            val = _pick_kwh_from_row(ln['words'])
+            if val is not None:
+                return {"parsed_ok": True, "elec_kwh": int(val)}
+
+    # 4. 폴백: 가장 아래쪽 5자리 이상 숫자 행
+    for ln in reversed(lines):
+        val = _pick_kwh_from_row(ln['words'])
+        if val is not None:
+            return {"parsed_ok": True, "elec_kwh": int(val)}
+
+    return result
 
     # 0. 상단 '납부금액(원)' 총액 추출 (검산 기준값)
     total_cands = []
@@ -2236,10 +2491,140 @@ def parse_sangsu_receipt_image(img_path):
     if header_y is None or 'sangsu' not in col_x:
         return result
 
+
+def parse_ebi_capture_image(img_path):
+    """
+    에너지 현황보고 [에비뉴엘 계] 캡처 이미지에서 하단 '계' 행의 에비뉴엘 합계(kWh)를 OCR로 추출한다.
+    """
+    result = {"parsed_ok": False, "elec_kwh": None}
+    if not img_path or not os.path.isfile(img_path):
+        return result
+
+    words, img_w, img_h = _ocr_image_words_windows(img_path)
+    if not words:
+        return result
+
+    # 1. '에비뉴엘' 헤더의 x 좌표 탐색 (우측 끝 열인 경우가 많음)
+    ebi_x_cands = []
+    for x0, y0, x1, y1, txt in words:
+        norm = re.sub(r'\s+', '', str(txt or ''))
+        if '에비뉴엘' in norm:
+            ebi_x_cands.append(((x0 + x1) / 2.0, y0))
+    ebi_xc = None
+    if ebi_x_cands:
+        ebi_x_cands.sort(key=lambda t: t[1])
+        ebi_xc = ebi_x_cands[0][0]
+
+    # 2. y 좌표 기준 행 그룹화
+    sorted_w = sorted(words, key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
+    lines = []
+    for w in sorted_w:
+        yc = (w[1] + w[3]) / 2.0
+        if not lines or abs(yc - lines[-1]['y']) > 18:
+            lines.append({'y': yc, 'words': [w]})
+        else:
+            lines[-1]['words'].append(w)
+
+    def _pick_kwh_from_row(rw):
+        nums = []
+        for x0, y0, x1, y1, txt in rw:
+            v = _clean_krw_digits(txt)
+            if v is not None and 10000 <= v <= 50000000:
+                nums.append((((x0 + x1) / 2.0), v))
+        if not nums:
+            return None
+        if ebi_xc is not None:
+            nums.sort(key=lambda t: abs(t[0] - ebi_xc))
+            if abs(nums[0][0] - ebi_xc) <= max(img_w * 0.15, 120):
+                return nums[0][1]
+        nums.sort(key=lambda t: t[0])
+        return nums[-1][1]
+
+    # 3. '계'/'합계'/'총계' 행 우선 탐색 (아래쪽부터)
+    for ln in reversed(lines):
+        row_txt = "".join(re.sub(r'\s+', '', str(w[4] or '')) for w in ln['words'])
+        if '계' in row_txt and not any(k in row_txt for k in ('소계', '공용', '일반', '사용량')):
+            val = _pick_kwh_from_row(ln['words'])
+            if val is not None:
+                return {"parsed_ok": True, "elec_kwh": int(val)}
+
+    # 4. 폴백: 가장 아래쪽 5자리 이상 숫자 행
+    for ln in reversed(lines):
+        val = _pick_kwh_from_row(ln['words'])
+        if val is not None:
+            return {"parsed_ok": True, "elec_kwh": int(val)}
+
+    return result
+
     # 2. 헤더 아래쪽 단어들을 행(y) 단위로 묶기
     below_words = [w for w in words if ((w[1] + w[3]) / 2.0) > header_y + 15]
     if not below_words:
         return result
+
+
+def parse_ebi_capture_image(img_path):
+    """
+    에너지 현황보고 [에비뉴엘 계] 캡처 이미지에서 하단 '계' 행의 에비뉴엘 합계(kWh)를 OCR로 추출한다.
+    """
+    result = {"parsed_ok": False, "elec_kwh": None}
+    if not img_path or not os.path.isfile(img_path):
+        return result
+
+    words, img_w, img_h = _ocr_image_words_windows(img_path)
+    if not words:
+        return result
+
+    # 1. '에비뉴엘' 헤더의 x 좌표 탐색 (우측 끝 열인 경우가 많음)
+    ebi_x_cands = []
+    for x0, y0, x1, y1, txt in words:
+        norm = re.sub(r'\s+', '', str(txt or ''))
+        if '에비뉴엘' in norm:
+            ebi_x_cands.append(((x0 + x1) / 2.0, y0))
+    ebi_xc = None
+    if ebi_x_cands:
+        ebi_x_cands.sort(key=lambda t: t[1])
+        ebi_xc = ebi_x_cands[0][0]
+
+    # 2. y 좌표 기준 행 그룹화
+    sorted_w = sorted(words, key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
+    lines = []
+    for w in sorted_w:
+        yc = (w[1] + w[3]) / 2.0
+        if not lines or abs(yc - lines[-1]['y']) > 18:
+            lines.append({'y': yc, 'words': [w]})
+        else:
+            lines[-1]['words'].append(w)
+
+    def _pick_kwh_from_row(rw):
+        nums = []
+        for x0, y0, x1, y1, txt in rw:
+            v = _clean_krw_digits(txt)
+            if v is not None and 10000 <= v <= 50000000:
+                nums.append((((x0 + x1) / 2.0), v))
+        if not nums:
+            return None
+        if ebi_xc is not None:
+            nums.sort(key=lambda t: abs(t[0] - ebi_xc))
+            if abs(nums[0][0] - ebi_xc) <= max(img_w * 0.15, 120):
+                return nums[0][1]
+        nums.sort(key=lambda t: t[0])
+        return nums[-1][1]
+
+    # 3. '계'/'합계'/'총계' 행 우선 탐색 (아래쪽부터)
+    for ln in reversed(lines):
+        row_txt = "".join(re.sub(r'\s+', '', str(w[4] or '')) for w in ln['words'])
+        if '계' in row_txt and not any(k in row_txt for k in ('소계', '공용', '일반', '사용량')):
+            val = _pick_kwh_from_row(ln['words'])
+            if val is not None:
+                return {"parsed_ok": True, "elec_kwh": int(val)}
+
+    # 4. 폴백: 가장 아래쪽 5자리 이상 숫자 행
+    for ln in reversed(lines):
+        val = _pick_kwh_from_row(ln['words'])
+        if val is not None:
+            return {"parsed_ok": True, "elec_kwh": int(val)}
+
+    return result
     below_words.sort(key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
 
     lines = []
@@ -2294,6 +2679,71 @@ def parse_sangsu_receipt_image(img_path):
         result['hasu'] = target_vals.get('hasu')
         result['water_fund'] = target_vals.get('water_fund')
         result['parsed_ok'] = any(v is not None for v in target_vals.values())
+
+    return result
+
+
+def parse_ebi_capture_image(img_path):
+    """
+    에너지 현황보고 [에비뉴엘 계] 캡처 이미지에서 하단 '계' 행의 에비뉴엘 합계(kWh)를 OCR로 추출한다.
+    """
+    result = {"parsed_ok": False, "elec_kwh": None}
+    if not img_path or not os.path.isfile(img_path):
+        return result
+
+    words, img_w, img_h = _ocr_image_words_windows(img_path)
+    if not words:
+        return result
+
+    # 1. '에비뉴엘' 헤더의 x 좌표 탐색 (우측 끝 열인 경우가 많음)
+    ebi_x_cands = []
+    for x0, y0, x1, y1, txt in words:
+        norm = re.sub(r'\s+', '', str(txt or ''))
+        if '에비뉴엘' in norm:
+            ebi_x_cands.append(((x0 + x1) / 2.0, y0))
+    ebi_xc = None
+    if ebi_x_cands:
+        ebi_x_cands.sort(key=lambda t: t[1])
+        ebi_xc = ebi_x_cands[0][0]
+
+    # 2. y 좌표 기준 행 그룹화
+    sorted_w = sorted(words, key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
+    lines = []
+    for w in sorted_w:
+        yc = (w[1] + w[3]) / 2.0
+        if not lines or abs(yc - lines[-1]['y']) > 18:
+            lines.append({'y': yc, 'words': [w]})
+        else:
+            lines[-1]['words'].append(w)
+
+    def _pick_kwh_from_row(rw):
+        nums = []
+        for x0, y0, x1, y1, txt in rw:
+            v = _clean_krw_digits(txt)
+            if v is not None and 10000 <= v <= 50000000:
+                nums.append((((x0 + x1) / 2.0), v))
+        if not nums:
+            return None
+        if ebi_xc is not None:
+            nums.sort(key=lambda t: abs(t[0] - ebi_xc))
+            if abs(nums[0][0] - ebi_xc) <= max(img_w * 0.15, 120):
+                return nums[0][1]
+        nums.sort(key=lambda t: t[0])
+        return nums[-1][1]
+
+    # 3. '계'/'합계'/'총계' 행 우선 탐색 (아래쪽부터)
+    for ln in reversed(lines):
+        row_txt = "".join(re.sub(r'\s+', '', str(w[4] or '')) for w in ln['words'])
+        if '계' in row_txt and not any(k in row_txt for k in ('소계', '공용', '일반', '사용량')):
+            val = _pick_kwh_from_row(ln['words'])
+            if val is not None:
+                return {"parsed_ok": True, "elec_kwh": int(val)}
+
+    # 4. 폴백: 가장 아래쪽 5자리 이상 숫자 행
+    for ln in reversed(lines):
+        val = _pick_kwh_from_row(ln['words'])
+        if val is not None:
+            return {"parsed_ok": True, "elec_kwh": int(val)}
 
     return result
 
@@ -3141,6 +3591,83 @@ def _generate_fullscreen_html_snapshots(config, output_dir, target_year, target_
             },
         },
     }
+
+
+def _generate_combined_meter_pdf(html_paths, output_dir, use_year, use_month):
+    """전기·백검침·F&B 가스 전체화면 HTML 3종을 A4 가로 1권 통합 PDF로 출력한다."""
+    import html as html_lib
+    ordered_keys = ["elec", "baek", "fnb"]
+    existing_paths = [html_paths.get(k) for k in ordered_keys if html_paths.get(k) and os.path.isfile(html_paths.get(k))]
+    if not existing_paths:
+        return ""
+
+    style_block = ""
+    bodies = []
+    for p in existing_paths:
+        with open(p, "r", encoding="utf-8") as f:
+            txt = f.read()
+        if not style_block:
+            m_st = re.search(r"<style[^>]*>([\s\S]*?)</style>", txt, re.I)
+            if m_st:
+                style_block = m_st.group(1)
+        m_bd = re.search(r"<body[^>]*>([\s\S]*?)</body>", txt, re.I)
+        if m_bd:
+            bodies.append(f'<div class="pdf-page-section">{m_bd.group(1)}</div>')
+
+    if not bodies:
+        return ""
+
+    combined_html = f"""<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>수광비 검침표 통합 ({use_year}-{use_month:02d})</title>
+<style>
+{style_block}
+@page {{ size: A4 landscape; margin: 8mm; }}
+.pdf-page-section {{ page-break-after: always; }}
+.pdf-page-section:last-child {{ page-break-after: auto; }}
+.no-print {{ display: none !important; }}
+</style>
+</head>
+<body>
+{"".join(bodies)}
+</body>
+</html>"""
+
+    os.makedirs(output_dir, exist_ok=True)
+    pdf_path = os.path.join(output_dir, f"수광비_검침표_통합({use_year}-{use_month:02d}).pdf")
+    tmp_html_path = os.path.join(output_dir, f"_tmp_combined_{use_year}_{use_month:02d}.html")
+    with open(tmp_html_path, "w", encoding="utf-8") as f:
+        f.write(combined_html)
+
+    try:
+        from playwright.sync_api import sync_playwright
+        file_url = "file:///" + os.path.abspath(tmp_html_path).replace("\\", "/")
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.goto(file_url, wait_until="load", timeout=30000)
+                page.pdf(
+                    path=pdf_path,
+                    format="A4",
+                    landscape=True,
+                    print_background=True,
+                    margin={"top": "8mm", "bottom": "8mm", "left": "8mm", "right": "8mm"},
+                )
+            finally:
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+    finally:
+        if os.path.isfile(tmp_html_path):
+            try:
+                os.remove(tmp_html_path)
+            except OSError:
+                pass
+    return pdf_path if os.path.isfile(pdf_path) else ""
 
 
 if __name__ == "__main__":
