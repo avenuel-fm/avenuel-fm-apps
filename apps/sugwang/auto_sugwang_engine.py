@@ -378,7 +378,7 @@ def load_remote_mapping_overrides(base_dir=None):
         return {}
 
 
-def save_remote_mapping_override(store_key, panel_name, base_dir=None):
+def save_remote_mapping_override(store_key, panel_name, dong="", no=None, base_dir=None):
     bdir = base_dir or ENGINE_BASE_DIR
     path = os.path.join(bdir, "remote_mapping_overrides.json")
     data = load_remote_mapping_overrides(bdir)
@@ -386,12 +386,99 @@ def save_remote_mapping_override(store_key, panel_name, base_dir=None):
     if not norm_key:
         return data
     if panel_name:
-        data[norm_key] = str(panel_name).strip()
+        entry = {"panel": str(panel_name).strip(), "dong": str(dong or "").strip()}
+        if no is not None and str(no).strip() != "":
+            try:
+                entry["no"] = int(no)
+            except (ValueError, TypeError):
+                pass
+        data[norm_key] = entry
     else:
         data.pop(norm_key, None)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     return data
+
+
+def _resolve_remote_override(ov_entry, xls_items, avenuel_remote, all_remote, avenuel_no, all_no):
+    """
+    저장된 원격 재연결 정보(panel, dong, no)를 이번 달 .xls 목록과 대조한다.
+    - 같은 NO 위치에 동일한 동·판넬명이 있으면 (val, no, panel, relinked=False)
+    - 위치(NO)가 달라졌거나 이동했으면 동·판넬명 기준으로 자동 재매칭 후 (val, new_no, new_panel, relinked=True)
+    """
+    if not ov_entry:
+        return None, "", "", False
+    if isinstance(ov_entry, str):
+        saved_panel = ov_entry.strip()
+        saved_dong = ""
+        saved_no = None
+    elif isinstance(ov_entry, dict):
+        saved_panel = str(ov_entry.get("panel") or "").strip()
+        saved_dong = str(ov_entry.get("dong") or "").strip()
+        saved_no = ov_entry.get("no")
+        try:
+            saved_no = int(saved_no) if saved_no is not None else None
+        except (ValueError, TypeError):
+            saved_no = None
+    else:
+        return None, "", "", False
+
+    if not saved_panel:
+        return None, "", "", False
+
+    norm_sp = _norm_label(saved_panel)
+    norm_sd = _norm_label(saved_dong)
+
+    if xls_items:
+        # 1. 저장된 NO 위치에 동일한 동·판넬명이 그대로 있는지 확인
+        if saved_no is not None:
+            for it in xls_items:
+                if it.get("no") == saved_no:
+                    same_panel = (_norm_label(it.get("panel")) == norm_sp)
+                    same_dong = (not norm_sd) or (_norm_label(it.get("dong")) == norm_sd)
+                    if same_panel and same_dong:
+                        return it.get("end_val"), it.get("no"), it.get("panel"), False
+                    break
+
+        # 2. 위치(NO)가 달라졌거나 변경된 경우: 동 + 판넬명 정확 일치 우선 재매칭
+        matched = None
+        if norm_sd:
+            for it in xls_items:
+                if _norm_label(it.get("dong")) == norm_sd and _norm_label(it.get("panel")) == norm_sp:
+                    matched = it
+                    break
+        # 3. 판넬명 정확 일치 (에비뉴엘 우선 정렬되어 있음)
+        if matched is None:
+            for it in xls_items:
+                if _norm_label(it.get("panel")) == norm_sp:
+                    matched = it
+                    break
+        # 4. 부분 문자열 포함 매칭 (같은 동 우선)
+        if matched is None:
+            for it in xls_items:
+                ip = _norm_label(it.get("panel"))
+                if ip and (norm_sp in ip or ip in norm_sp):
+                    if not norm_sd or _norm_label(it.get("dong")) == norm_sd:
+                        matched = it
+                        break
+        if matched is None:
+            for it in xls_items:
+                ip = _norm_label(it.get("panel"))
+                if ip and (norm_sp in ip or ip in norm_sp):
+                    matched = it
+                    break
+
+        if matched is not None:
+            relinked = (saved_no is not None and matched.get("no") != saved_no) or (
+                bool(norm_sd) and _norm_label(matched.get("dong")) != norm_sd
+            )
+            return matched.get("end_val"), matched.get("no"), matched.get("panel"), relinked
+
+    # 폴백: dict 조회
+    val = _lookup_remote_val(saved_panel, norm_sp, avenuel_remote, all_remote)
+    n_val = _lookup_remote_val(saved_panel, norm_sp, avenuel_no, all_no)
+    relinked = (saved_no is not None and isinstance(n_val, int) and n_val != saved_no)
+    return val, (n_val if isinstance(n_val, int) else ""), saved_panel, relinked
 
 
 def load_elec_usage_history(base_dir=None):
@@ -734,7 +821,7 @@ def _shift_formula_cols(formula_str, min_col_idx=140, delta=1):
     return pattern.sub(_repl, formula_str)
 
 
-def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote, all_remote, manual_dict, remote_overrides=None):
+def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote, all_remote, manual_dict, remote_overrides=None, xls_items=None, avenuel_no=None, all_no=None):
     """다중 계량기 행(발렌티노1층+실외기, 루이비통맨즈, 디올남성 등)의 하위 계량기 목록과 자동 매칭값을 반환한다."""
     norm_b = _norm_label(raw_b)
     f_upper = str(raw_c_formula or '').upper().replace(' ', '')
@@ -771,14 +858,18 @@ def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote
         src = "none"
         lookups = sp["lookups"]
         ov_key = _norm_label(f"{raw_b}::{sp['col_letter']}")
-        ov_panel = remote_overrides.get(ov_key, "") if not sp["is_manual"] else ""
+        ov_entry = remote_overrides.get(ov_key) if not sp["is_manual"] else None
+        linked_panel = ""
+        relinked = False
         if sp["is_manual"]:
             val = _lookup_manual_val(lookups, manual_dict)
             if val is not None:
                 src = "manual"
         else:
-            if ov_panel and (avenuel_remote or all_remote):
-                val = _lookup_remote_val(ov_panel, _norm_label(ov_panel), avenuel_remote, all_remote)
+            if ov_entry and (xls_items or avenuel_remote or all_remote):
+                val, _, linked_panel, relinked = _resolve_remote_override(
+                    ov_entry, xls_items or [], avenuel_remote, all_remote, avenuel_no or {}, all_no or {}
+                )
                 if val is not None:
                     src = "remote_override"
             elif avenuel_remote or all_remote:
@@ -794,8 +885,9 @@ def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote
             "col": sp["col"],
             "col_letter": sp["col_letter"],
             "label": sp["label"],
-            "lookup": ov_panel or lookups[0],
-            "linked_panel": ov_panel,
+            "lookup": linked_panel or lookups[0],
+            "linked_panel": linked_panel,
+            "relinked": relinked,
             "prev_val": prev_sub if isinstance(prev_sub, (int, float)) else "",
             "curr_val": val if isinstance(val, (int, float)) else "",
             "is_manual": sp["is_manual"],
@@ -821,8 +913,10 @@ def extract_meters_preview(config):
     wb_form = openpyxl.load_workbook(mgmt_path, read_only=True, data_only=False)
 
     avenuel_remote, all_remote, avenuel_no, all_no = ({}, {}, {}, {})
+    xls_items = []
     if _has_file(config.get('remote_meter_path')):
         avenuel_remote, all_remote, avenuel_no, all_no = parse_remote_meter_xls_full(config['remote_meter_path'])
+        xls_items = parse_remote_meter_xls_list(config['remote_meter_path'])
     manual_dict = _load_manual_meter_dict(config.get('manual_meter_path'), use_month)
     remote_overrides = load_remote_mapping_overrides()
     elec_history = load_elec_usage_history()
@@ -873,7 +967,12 @@ def extract_meters_preview(config):
                 continue
 
             is_manual = ('수검침' in type_i) or (norm_b in ('1층구찌', '1층구찌-비상', '다미아니'))
-            sub_meters = _get_multi_meter_info(ws_v, ws_v, r, raw_b, formula_c_map.get(r, ''), avenuel_remote, all_remote, manual_dict)
+            sub_meters = _get_multi_meter_info(
+                ws_v, ws_v, r, raw_b, formula_c_map.get(r, ''),
+                avenuel_remote, all_remote, manual_dict,
+                remote_overrides=remote_overrides, xls_items=xls_items,
+                avenuel_no=avenuel_no, all_no=all_no,
+            )
             is_multi_meter = bool(sub_meters)
 
             prev_d_disp = _floor_display_int(prev_d) if isinstance(prev_d, (int, float)) else (prev_d or "")
@@ -882,6 +981,8 @@ def extract_meters_preview(config):
             match_source = 'none'
             remote_no = ""
             matched_child_label = None
+            linked_panel_resolved = ""
+            relinked_flag = False
             if is_multi_meter:
                 vals_only = [sm['curr_val'] for sm in sub_meters if isinstance(sm['curr_val'], (int, float))]
                 curr_c = sum(vals_only) if vals_only else prev_d_disp
@@ -917,15 +1018,15 @@ def extract_meters_preview(config):
                     if curr_c is not None:
                         match_source = 'manual'
             else:
-                override_panel = remote_overrides.get(norm_b, '')
-                if override_panel and (avenuel_remote or all_remote):
-                    ov_norm = _norm_label(override_panel)
-                    curr_c = _lookup_remote_val(override_panel, ov_norm, avenuel_remote, all_remote)
+                ov_entry = remote_overrides.get(norm_b)
+                if ov_entry and (xls_items or avenuel_remote or all_remote):
+                    curr_c, r_no, linked_panel_resolved, relinked_flag = _resolve_remote_override(
+                        ov_entry, xls_items, avenuel_remote, all_remote, avenuel_no, all_no
+                    )
                     if curr_c is not None:
                         match_source = 'remote_override'
-                    n_val = _lookup_remote_val(override_panel, ov_norm, avenuel_no, all_no)
-                    if isinstance(n_val, int):
-                        remote_no = n_val
+                    if isinstance(r_no, int):
+                        remote_no = r_no
                 else:
                     if (avenuel_remote or all_remote) and raw_b:
                         curr_c = _lookup_remote_val(raw_b, norm_b, avenuel_remote, all_remote)
@@ -970,7 +1071,8 @@ def extract_meters_preview(config):
             rename_to = ELEC_SAVE_RENAME_MAP.get(norm_b, '')
             prev_usage_f = ws_v.cell(r, 6).value
             avg_3m = _compute_avg_3m(elec_history, current_period, norm_b or _norm_label(display_name), prev_usage_f)
-            linked_panel = remote_overrides.get(norm_b, '')
+            ov_raw = remote_overrides.get(norm_b)
+            linked_panel = linked_panel_resolved or (ov_raw.get("panel", "") if isinstance(ov_raw, dict) else str(ov_raw or ""))
 
             elec_list.append({
                 "row": r,
@@ -985,6 +1087,7 @@ def extract_meters_preview(config):
                 "ratio": ratio if ratio is not None else "",
                 "avg_3m": avg_3m,
                 "linked_panel": linked_panel,
+                "relinked": relinked_flag,
                 "is_manual": is_manual,
                 "is_formula": is_formula,
                 "is_multi_meter": is_multi_meter,
@@ -1343,8 +1446,10 @@ def process_automation(config):
     ws_elec_rec['B1'] = use_month
 
     avenuel_remote, all_remote, avenuel_no, all_no = ({}, {}, {}, {})
+    xls_items = []
     if _has_file(config.get('remote_meter_path')):
         avenuel_remote, all_remote, avenuel_no, all_no = parse_remote_meter_xls_full(config['remote_meter_path'])
+        xls_items = parse_remote_meter_xls_list(config['remote_meter_path'])
     else:
         warnings.append("원격검침(.xls) 파일이 없어 원격 검침값 자동 입력을 건너뛰었습니다.")
 
@@ -1428,7 +1533,12 @@ def process_automation(config):
             _safe_set_cell(ws_elec_rec, r, 9, int(iv_str) if iv_str.isdigit() else iv_str)
 
         # 다중 계량기 행 (발렌티노1층+실외기, 루이비통맨즈, 디올남성 등)
-        sub_meters = _get_multi_meter_info(ws_elec_rec, ws_elec_vals, r, store_b, raw_c_val, avenuel_remote, all_remote, manual_dict)
+        sub_meters = _get_multi_meter_info(
+            ws_elec_rec, ws_elec_vals, r, store_b, raw_c_val,
+            avenuel_remote, all_remote, manual_dict,
+            remote_overrides=remote_overrides, xls_items=xls_items,
+            avenuel_no=avenuel_no, all_no=all_no,
+        )
         if sub_meters:
             sub_ovr = elec_sub_overrides.get(r, {})
             for sm in sub_meters:
@@ -1466,9 +1576,11 @@ def process_automation(config):
                 if store_b:
                     new_c_val = _lookup_manual_val([store_b], manual_dict)
             else:
-                ov_panel = remote_overrides.get(norm_b, '')
-                if ov_panel and (avenuel_remote or all_remote):
-                    new_c_val = _lookup_remote_val(ov_panel, _norm_label(ov_panel), avenuel_remote, all_remote)
+                ov_entry = remote_overrides.get(norm_b)
+                if ov_entry and (xls_items or avenuel_remote or all_remote):
+                    new_c_val, _, _, _ = _resolve_remote_override(
+                        ov_entry, xls_items, avenuel_remote, all_remote, avenuel_no, all_no
+                    )
                 elif (avenuel_remote or all_remote) and store_b:
                     new_c_val = _lookup_remote_val(store_b, norm_b, avenuel_remote, all_remote)
                 elif (avenuel_remote or all_remote) and not store_b and r in b_merged_rec:

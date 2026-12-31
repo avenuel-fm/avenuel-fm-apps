@@ -444,11 +444,13 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                 payload = json.loads(post_data.decode("utf-8") or "{}")
                 store_key = (payload.get("store_key") or "").strip()
                 panel_name = (payload.get("panel_name") or "").strip()
+                dong = (payload.get("dong") or "").strip()
+                no_val = payload.get("no")
                 if not store_key:
                     self._send_json(400, {"status": "error", "message": "매장명이 비어 있습니다."})
                     return
-                save_remote_mapping_override(store_key, panel_name, BASE_DIR)
-                self._send_json(200, {"status": "success", "store_key": store_key, "panel_name": panel_name})
+                save_remote_mapping_override(store_key, panel_name, dong=dong, no=no_val, base_dir=BASE_DIR)
+                self._send_json(200, {"status": "success", "store_key": store_key, "panel_name": panel_name, "dong": dong, "no": no_val})
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})
             return
