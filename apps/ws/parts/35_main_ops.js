@@ -121,12 +121,14 @@ function opsAnoHistToggle() { opsAnoHist = !opsAnoHist; render(); }
 async function opsAckAnomaly(key) {
   if (!window.WS_API || !S.token) return;
   const item = (S.ops && Array.isArray(S.ops.anomalies)) ? S.ops.anomalies.find(x => x.key === key) : null;
-  const cat = item ? item.cat : '';
-  const txt = item ? item.txt : '';
+  const radarItem = !item && (S.ops && Array.isArray(S.ops.fireRadar)) ? S.ops.fireRadar.find(x => x.key === key) : null;
+  const cat = item ? item.cat : (radarItem ? '화재 레이더' : '');
+  const txt = item ? item.txt : (radarItem ? (radarItem.floor + ' ' + radarItem.store + ' · ' + (radarItem.reasons || []).join(', ')) : '');
   try {
     const r = await run('anomalyAck', S.token, key, cat, txt);
     if (r && r.ok && S.ops) {
       if (Array.isArray(S.ops.anomalies)) S.ops.anomalies = S.ops.anomalies.filter(x => x.key !== key);
+      if (Array.isArray(S.ops.fireRadar)) S.ops.fireRadar = S.ops.fireRadar.filter(x => x.key !== key);
       if (!Array.isArray(S.ops.anomalyHistory)) S.ops.anomalyHistory = [];
       S.ops.anomalyHistory.unshift({
         day: r.day || S.ops.day || rwToday(),
@@ -140,6 +142,91 @@ async function opsAckAnomaly(key) {
       render();
     }
   } catch (e) { toast('확인 처리 실패'); }
+}
+
+function opsOpenMapRisk(floor, store, reasonsStr) {
+  S.mapFocus = { floor: floor || '', store: store || '', reasons: String(reasonsStr || '').split('|').filter(Boolean) };
+  tile('map');
+}
+
+function openMonthlyReport() {
+  const m = (S.ops && S.ops.monthlyReport) || {};
+  const ym = m.ym || rwToday().slice(0, 7);
+  const kpis = '<div class="rep-kpis">' +
+    '<div class="rep-kpi"><small>소화기 점검률</small><b>' + (m.firePct != null ? m.firePct : 100) + '% (' + (m.fireDone || 0) + '/' + (m.fireTotal || 0) + ')</b></div>' +
+    '<div class="rep-kpi"><small>공사장 순찰 · 미흡</small><b>' + (m.csChecks || 0) + '회 · ' + (m.csBad || 0) + '건</b></div>' +
+    '<div class="rep-kpi"><small>이상징후 확인 조치</small><b>' + (m.anomalyAcked || 0) + '건 완료</b></div>' +
+    '<div class="rep-kpi"><small>TBM · 업무일지 작성</small><b>' + (m.tbmDays || 0) + '일 · ' + (m.logDays || 0) + '일</b></div>' +
+    '<div class="rep-kpi"><small>전열기기 · 리튬</small><b>' + (m.ehTotal || 0) + '대 (리튬 ' + (m.ehLithium || 0) + ')</b></div>' +
+    '<div class="rep-kpi"><small>종이 서류 절감 추정</small><b>약 ' + (m.paperSaved || 0) + '장</b></div>' +
+  '</div>';
+  const rows = '<div class="card" style="margin-bottom:var(--sp-3)">' +
+    '<div class="card-hd"><span>' + h(ym) + ' 시설안전 예방 활동 세부 실적</span></div>' +
+    '<div class="strow"><span class="fname"><b>소방 설비 점검</b><small>당월 완료 ' + (m.fireDone || 0) + '대 / 전체 ' + (m.fireTotal || 0) + '대 (이상 ' + (m.fireBad || 0) + '건)</small></span><span class="optag">' + (m.firePct != null ? m.firePct : 100) + '%</span></div>' +
+    '<div class="strow"><span class="fname"><b>공사장·하자 예방</b><small>공사장 순찰 ' + (m.csChecks || 0) + '회 · 하자 등록 ' + (m.defectCnt || 0) + '건</small></span><span class="optag">관리중</span></div>' +
+    '<div class="strow"><span class="fname"><b>주·야간 작업 및 안전서류</b><small>주간 ' + (m.workDay || 0) + '건 · 야간 ' + (m.workNight || 0) + '건 · TBM ' + (m.tbmDays || 0) + '일</small></span><span class="optag">디지털 보관</span></div>' +
+  '</div>';
+  dialog('<h2 class="ehdh">' + h(ym) + ' 월간 안전·예방 성과 보고서</h2>' + kpis + rows +
+    '<div class="ehda"><button class="btn big" style="flex:1" onclick="closeDialog()">닫기</button><button class="btn big pri" style="flex:2" onclick="printMonthlyReport()">보고용 A4 인쇄 / PDF</button></div>');
+}
+
+function printMonthlyReport() {
+  const m = (S.ops && S.ops.monthlyReport) || {};
+  const ym = m.ym || rwToday().slice(0, 7);
+  const w = window.open('', '_blank', 'width=860,height=1000');
+  if (!w) return toast('팝업 차단을 해제해 주세요');
+  w.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>' + ym + ' 월간 안전·예방 성과 보고서</title>' +
+    '<style>body{font-family:"Malgun Gothic",sans-serif;margin:28px;color:#18202B}h1{margin:0 0 6px;font-size:20px;color:#1E3A5F}p{margin:0 0 16px;color:#5F6B7A;font-size:12px}' +
+    '.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}.box{border:1px solid #D8DDE5;padding:12px}.box small{display:block;color:#5F6B7A;font-size:11px}.box b{display:block;font-size:18px;color:#1E3A5F;margin-top:4px}' +
+    'table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #D8DDE5;padding:9px 10px;text-align:left}th{background:#F1F4F8;color:#1E3A5F}@media print{button{display:none}}</style></head><body>' +
+    '<h1>롯데백화점 에비뉴엘 잠실점 · ' + ym + ' 시설안전 예방 성과 보고서</h1><p>업무지원앱 자동 집계 리포트 · 출력일 ' + rwToday() + '</p>' +
+    '<div class="grid"><div class="box"><small>소화기 점검률</small><b>' + (m.firePct != null ? m.firePct : 100) + '% (' + (m.fireDone || 0) + '/' + (m.fireTotal || 0) + ')</b></div>' +
+    '<div class="box"><small>공사장 순찰 · 미흡</small><b>' + (m.csChecks || 0) + '회 · ' + (m.csBad || 0) + '건</b></div>' +
+    '<div class="box"><small>이상징후 확인 조치</small><b>' + (m.anomalyAcked || 0) + '건</b></div>' +
+    '<div class="box"><small>TBM 전자서명</small><b>' + (m.tbmDays || 0) + '일 (100% 디지털)</b></div>' +
+    '<div class="box"><small>전열기기 · 리튬</small><b>' + (m.ehTotal || 0) + '대 (리튬 ' + (m.ehLithium || 0) + ')</b></div>' +
+    '<div class="box"><small>종이 서류 절감</small><b>약 ' + (m.paperSaved || 0) + '장</b></div></div>' +
+    '<table><thead><tr><th>구분</th><th>당월 실적</th><th>비고</th></tr></thead><tbody>' +
+    '<tr><td>소방 설비 점검</td><td>' + (m.fireDone || 0) + ' / ' + (m.fireTotal || 0) + '대 (' + (m.firePct != null ? m.firePct : 100) + '%)</td><td>이상 발생 ' + (m.fireBad || 0) + '건</td></tr>' +
+    '<tr><td>공사장 점검</td><td>' + (m.csChecks || 0) + '회 순찰</td><td>미흡 지적 ' + (m.csBad || 0) + '건</td></tr>' +
+    '<tr><td>주·야간 작업 / 일지</td><td>주간 ' + (m.workDay || 0) + '건 · 야간 ' + (m.workNight || 0) + '건</td><td>종합업무일지 ' + (m.logDays || 0) + '일</td></tr>' +
+    '<tr><td>하자 점검</td><td>' + (m.defectCnt || 0) + '건 등록</td><td>기한 관리 자동 연동</td></tr>' +
+    '</tbody></table><div style="margin-top:16px"><button onclick="window.print()">인쇄 / PDF 저장</button></div></body></html>');
+  w.document.close();
+}
+
+function closeLiveBoard() {
+  const el = $('liveBoardOverlay');
+  if (el) el.remove();
+}
+
+function openLiveBoard() {
+  closeLiveBoard();
+  const o = S.ops || {}, lb = o.liveBoard || {}, radars = Array.isArray(o.fireRadar) ? o.fireRadar : [];
+  const div = document.createElement('div');
+  div.id = 'liveBoardOverlay';
+  div.className = 'lb-wrap';
+  div.innerHTML = '<div class="lb-hd"><div><h2>에비뉴엘 잠실점 · 실시간 안전관리 현황판</h2><small>업무지원앱 LIVE 집계 · 기준 시각 ' + h(lb.updatedAt || opsNowHm()) + '</small></div>' +
+    '<div style="display:flex;gap:8px"><button type="button" class="btn sm" style="background:#fff;color:var(--navy)" onclick="openMonthlyReport()">월간 성과 PDF</button>' +
+    '<button type="button" class="btn sm" style="background:#fff;color:var(--navy)" onclick="closeLiveBoard()">닫기</button></div></div>' +
+    '<div class="lb-body">' +
+      '<div class="lb-kpis">' +
+        '<div class="lb-kpi"><small>당월 소화기 점검률</small><b>' + (lb.firePct != null ? lb.firePct : 100) + '%</b></div>' +
+        '<div class="lb-kpi"><small>화재 위험 레이더</small><b class="' + (radars.length ? 'err' : '') + '">' + radars.length + '건' + (radars.length ? ' (주의)' : ' (안전)') + '</b></div>' +
+        '<div class="lb-kpi"><small>금일 미확인 이상징후</small><b class="' + ((lb.anoCnt || 0) ? 'err' : '') + '">' + (lb.anoCnt || 0) + '건</b></div>' +
+        '<div class="lb-kpi"><small>월 종이 서류 절감</small><b>약 ' + (lb.paperSaved || 0) + '장</b></div>' +
+      '</div>' +
+      '<div class="card"><div class="card-hd"><span>금일 화재 위험 통합 레이더 현황</span><span class="optag' + (radars.length ? ' hot' : '') + '">' + radars.length + '건</span></div>' +
+        (radars.length ? radars.map(fr => '<div class="strow"><span class="fname"><b><span class="fr-lv' + (fr.level === '상' ? ' hi' : '') + '">위험도 ' + h(fr.level) + '</span>' + h(fr.floor) + ' · ' + h(fr.store) + '</b><small>' + h((fr.reasons || []).join(' · ')) + '</small></span>' +
+          '<button type="button" class="btn sm" onclick="closeLiveBoard();opsOpenMapRisk(\'' + h(fr.floor) + '\',\'' + h(fr.store) + '\',\'' + h((fr.reasons || []).join('|')) + '\')">지도 보기 ›</button></div>').join('')
+          : '<div class="strow"><span class="fname"><small>현재 화재 위험 중첩 매장이 없습니다.</small></span></div>') +
+      '</div>' +
+      '<div class="card"><div class="card-hd"><span>당월 예방 활동 요약</span></div>' +
+        '<div class="strow"><span class="fname"><b>공사장 안전 순찰</b><small>당월 ' + (lb.csChecks || 0) + '회 실시 · 금일 미흡 ' + (lb.csBadToday || 0) + '건</small></span><span class="optag">정상 가동</span></div>' +
+        '<div class="strow"><span class="fname"><b>TBM 안전서명 · 이상징후 확인</b><small>TBM ' + (lb.tbmDays || 0) + '일 작성 · 이상징후 확인 ' + (lb.ackedMonth || 0) + '건</small></span><span class="optag">디지털 보관</span></div>' +
+      '</div>' +
+    '</div>';
+  document.body.appendChild(div);
 }
 
 function opsGo(go) {
@@ -267,6 +354,7 @@ function renderOpsPanel() {
   }
   if (opsActive === 'anomaly') {
     const list = o.anomalies || [];
+    const radars = Array.isArray(o.fireRadar) ? o.fireRadar : [];
     const hist = Array.isArray(o.anomalyHistory) ? o.anomalyHistory : [];
     if (opsAnoHist) {
       const pendingRows = list.map(a => '<div class="strow"><span class="fname"><b><span class="optag' + (a.err ? ' err' : '') + '">' + h(a.cat) + '</span> ' + h(a.txt) + '</b><small>발생일 ' + h(o.day || '') + '</small></span>' +
@@ -279,7 +367,14 @@ function renderOpsPanel() {
         '<button type="button" class="btn sm" onclick="opsAnoHistToggle()">‹ 미확인 목록</button></div>' +
         (pendingRows || histRows ? pendingRows + histRows : '<div class="strow"><span class="fname"><small>기록된 이상징후가 없습니다.</small></span></div>') + '</div>';
     }
-    return '<div class="card"><div class="card-hd"><span>오늘 확인이 필요한 이상 징후 (' + list.length + '건)</span>' +
+    const radarCard = radars.length
+      ? '<div class="card fr-card"><div class="card-hd"><span>화재 위험 통합 레이더 (' + radars.length + '건 중첩 감지)</span><span class="optag hot">우선 확인</span></div>' +
+        radars.map(fr => '<div class="strow"><span class="fname"><b><span class="fr-lv' + (fr.level === '상' ? ' hi' : '') + '">위험도 ' + h(fr.level) + '</span>' + h(fr.floor) + ' · ' + h(fr.store) + '</b>' +
+          '<small>' + h((fr.reasons || []).join(' · ')) + '</small></span>' +
+          '<button type="button" class="btn sm" onclick="opsOpenMapRisk(\'' + h(fr.floor) + '\',\'' + h(fr.store) + '\',\'' + h((fr.reasons || []).join('|')) + '\')">지도 보기 ›</button>' +
+          '<button type="button" class="btn sm pri" onclick="opsAckAnomaly(\'' + h(fr.key) + '\')">확인함</button></div>').join('') + '</div>'
+      : '';
+    return radarCard + '<div class="card"><div class="card-hd"><span>오늘 확인이 필요한 이상 징후 (' + list.length + '건)</span>' +
       '<button type="button" class="btn sm" onclick="opsAnoHistToggle()">이상징후 리스트 보기</button></div>' +
       (list.length ? list.map(a => '<div class="strow"><span class="fname"><b><span class="optag' + (a.err ? ' err' : '') + '">' + h(a.cat) + '</span> ' + h(a.txt) + '</b></span>' +
         '<button type="button" class="btn sm" onclick="opsGo(\'' + a.go + '\')">보기 ›</button>' +
@@ -290,6 +385,7 @@ function renderOpsPanel() {
     const mc = o.monthClose || {};
     const mcRange = mc.openDate ? (h(mc.openDate.slice(5)) + ' ~ ' + h((mc.closeDate || '').slice(5)) + ' 23:59') : '말일 4일 전 ~ 말일 23:59';
     return '<div class="card"><div class="card-hd"><span>' + h(mc.ym || '') + ' 월말 결산 보고서</span><span class="optag">' + mcRange + '</span></div>' +
+      '<div class="strow"><span class="fname"><b>월간 안전·예방 성과 보고서 (PDF)</b><small>점검률 · 위험시정 · 종이절감 경영진 보고용</small></span><button type="button" class="btn sm pri" onclick="openMonthlyReport()">열기 ›</button></div>' +
       '<div class="strow"><span class="fname"><b>수도계량기 검침표 (PDF)</b><small>저장 매장 ' + (mc.water || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'water\')">열기 ›</button></div>' +
       '<div class="strow"><span class="fname"><b>전기계량기 검침 (엑셀)</b><small>저장 매장 ' + (mc.elec || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'elec\')">열기 ›</button></div>' +
       '<div class="strow"><span class="fname"><b>AHU·온습도·공조기 리포트</b><small>이번 달 AHU 기록 ' + (mc.ahu || 0) + '일</small></span><button type="button" class="btn sm" onclick="openRep(\'hvac\')">열기 ›</button></div></div>';
@@ -306,7 +402,7 @@ function renderOpsPanel() {
 function renderMainOps() {
   if (!window.WS_API) return '';
   const o = S.ops;
-  const anoN = o && Array.isArray(o.anomalies) ? o.anomalies.length : 0;
+  const anoN = (o && Array.isArray(o.anomalies) ? o.anomalies.length : 0) + (o && Array.isArray(o.fireRadar) ? o.fireRadar.length : 0);
   const mc = (o && o.monthClose) || {};
   const mcLocked = o ? !mc.isOpen : true;
   const mcBadge = mcLocked ? '<span class="optag lock">' + h((mc.openDate || '마지막주 화').slice(5)) + '</span>' : '<span class="optag">오픈됨</span>';

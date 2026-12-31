@@ -51,6 +51,7 @@ update public.ws_anomaly_ack a
                when a.item_key like 'eh:%' then '기한 임박'
                when a.item_key like 'df:%' then '하자 기한'
                when a.item_key like 'clim:%' then '온습도 이상'
+               when a.item_key like 'fr:%' then '화재 레이더'
                else a.cat
              end,
        txt = case
@@ -104,6 +105,13 @@ declare
   dw_sched jsonb := '[]'::jsonb;
   ho_hist jsonb := '[]'::jsonb;
   ano_hist jsonb := '[]'::jsonb;
+  fire_radar jsonb := '[]'::jsonb;
+  monthly_rep jsonb := '{}'::jsonb;
+  live_board jsonb := '{}'::jsonb;
+  m_fire_tot int := 0; m_fire_done int := 0; m_fire_bad int := 0;
+  m_cs_cnt int := 0; m_cs_bad int := 0; m_tbm_days int := 0; m_log_days int := 0;
+  m_eh_li int := 0; m_ano_ack int := 0; m_dw_day int := 0; m_dw_night int := 0; m_df_cnt int := 0;
+  v_paper int := 0; v_fire_pct int := 0;
 begin
   select count(*)::int into cs_cnt from public.cs_sites where active = true;
   select coalesce(sum(coalesce(n_bad, 0)), 0)::int into cs_bad from public.cs_checks where not deleted and check_day = wd;
@@ -185,6 +193,132 @@ begin
   select coalesce((select jsonb_array_length(mr3.stores) from public.meter_reads mr3 where mr3.kind = 'elec' and mr3.ym = mc_ym), 0) into m_elec;
   select count(*)::int into m_ahu from public.ahu_temp where log_date between mc_start and mc_end;
   select count(*)::int into m_eh from public.eh_devices where active = true;
+
+  -- 1번 화재 위험 통합 레이더 (전열필증 × 위험작업 × 공사장 × 소화기 층별 중첩 감지)
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'key', 'fr:' || fl || ':' || st,
+    'floor', fl,
+    'store', st,
+    'level', case when cnt >= 3 then '상' else '중' end,
+    'score', cnt,
+    'reasons', reasons
+  ) order by cnt desc, fl, st), '[]'::jsonb) into fire_radar
+    from (
+      with fl_eh as (
+        select upper(btrim(coalesce(s.floor, ''))) as fl,
+               string_agg(distinct s.store_name, ', ') as st,
+               bool_or(coalesce(d.lithium, false)) as has_li,
+               bool_or(s.floor = 'POPUP' and s.popup_end is not null and s.popup_end <= wd + 3) as has_pop,
+               coalesce(sum(coalesce(d.watts, 0)), 0) as sum_w
+          from public.eh_stores s
+          left join public.eh_devices d on d.es_id = s.es_id and d.active = true
+         where s.active = true and coalesce(s.floor, '') <> ''
+         group by upper(btrim(coalesce(s.floor, '')))
+      ),
+      fl_rw as (
+        select upper(btrim(coalesce(floor, ''))) as fl, count(*)::int as n, string_agg(distinct nullif(company, ''), ', ') as cos
+          from public.rw_photos
+         where not deleted and photo_day = wd and coalesce(floor, '') <> ''
+         group by upper(btrim(coalesce(floor, '')))
+      ),
+      fl_cs as (
+        select upper(btrim(coalesce(substring(cs.name from '^([Bb]\d+|[1-9]0?[Ff]|POPUP)'), ''))) as fl,
+               sum(coalesce(ck.n_bad, 0))::int as n_bad,
+               string_agg(distinct cs.name, ', ') as sites
+          from public.cs_checks ck
+          join public.cs_sites cs on cs.cs_id = ck.cs_id
+         where not ck.deleted and ck.check_day = wd and coalesce(ck.n_bad, 0) > 0
+         group by 1
+      ),
+      fl_fe as (
+        select upper(btrim(coalesce(fe.floor, ''))) as fl,
+               count(*) filter (where fc.check_id is null or fc.state = '이상있음')::int as n_warn
+          from public.fire_ext fe
+          left join public.fire_checks fc on fc.fe_id = fe.fe_id and fc.ym = mc_ym and not fc.deleted
+         where fe.active = true and coalesce(fe.floor, '') <> ''
+         group by upper(btrim(coalesce(fe.floor, '')))
+      ),
+      all_fl as (
+        select fl from fl_eh
+        union select fl from fl_rw
+        union select fl from fl_cs where fl <> ''
+        union select fl from fl_fe
+      ),
+      eval as (
+        select a.fl,
+               coalesce(nullif(cs.sites, ''), nullif(rw.cos, ''), nullif(eh.st, ''), a.fl || ' 구역') as st,
+               array_remove(array[
+                 case when coalesce(eh.has_li, false) then '리튬배터리 전열기 사용' end,
+                 case when coalesce(eh.has_pop, false) then 'POPUP 전열필증 기한 임박' end,
+                 case when coalesce(eh.sum_w, 0) >= 3000 then '전열기 고부하(' || round(eh.sum_w) || 'W)' end,
+                 case when coalesce(rw.n, 0) > 0 then '당일 위험작업(' || rw.n || '건)' end,
+                 case when coalesce(cs.n_bad, 0) > 0 then '공사장 점검 미흡(' || cs.n_bad || '건)' end,
+                 case when coalesce(fe.n_warn, 0) > 0 then '소화기 미점검·이상(' || fe.n_warn || '대)' end
+               ], null) as r_arr
+          from all_fl a
+          left join fl_eh eh on eh.fl = a.fl
+          left join fl_rw rw on rw.fl = a.fl
+          left join fl_cs cs on cs.fl = a.fl
+          left join fl_fe fe on fe.fl = a.fl
+      )
+      select fl, st, cardinality(r_arr)::int as cnt, to_jsonb(r_arr) as reasons
+        from eval
+       where cardinality(r_arr) >= 2
+         and not exists (select 1 from public.ws_anomaly_ack ak where ak.ack_date = wd and ak.item_key = 'fr:' || fl || ':' || st)
+    ) r;
+
+  -- 4번 월간 안전·예방 성과 요약 & 30번 실시간 안전 현황판 집계
+  select count(*)::int into m_fire_tot from public.fire_ext where active = true;
+  select count(distinct fc.fe_id)::int, count(*) filter (where fc.state = '이상있음')::int
+    into m_fire_done, m_fire_bad
+    from public.fire_checks fc
+   where fc.ym = mc_ym and not fc.deleted;
+  select count(*)::int, coalesce(sum(coalesce(n_bad, 0)), 0)::int into m_cs_cnt, m_cs_bad
+    from public.cs_checks where not deleted and check_day between mc_start and mc_end;
+  select count(distinct work_day)::int into m_tbm_days from public.tbm where not deleted and work_day between mc_start and mc_end;
+  select count(*)::int into m_log_days from public.daily_log where log_date between mc_start and mc_end;
+  select count(*)::int into m_eh_li from public.eh_devices where active = true and coalesce(lithium, false) = true;
+  select count(*)::int into m_ano_ack from public.ws_anomaly_ack where ack_date between mc_start and mc_end;
+  select count(*)::int into m_dw_day from public.dw_day where not deleted and work_day between mc_start and mc_end;
+  select count(*)::int into m_dw_night from public.dw_night where not deleted and work_day between mc_start and mc_end;
+  select count(*)::int into m_df_cnt from public.dw_defect where not deleted and work_day between mc_start and mc_end;
+
+  v_fire_pct := case when m_fire_tot > 0 then least(100, round((m_fire_done::numeric / m_fire_tot) * 100)::int) else 100 end;
+  v_paper := m_fire_done * 2 + m_cs_cnt * 3 + m_tbm_days * 12 + m_log_days * 6 + m_dw_day + m_dw_night + m_df_cnt * 2;
+
+  monthly_rep := jsonb_build_object(
+    'ym', mc_ym,
+    'fireTotal', m_fire_tot,
+    'fireDone', m_fire_done,
+    'fireBad', m_fire_bad,
+    'firePct', v_fire_pct,
+    'csChecks', m_cs_cnt,
+    'csBad', m_cs_bad,
+    'tbmDays', m_tbm_days,
+    'logDays', m_log_days,
+    'ehTotal', m_eh,
+    'ehLithium', m_eh_li,
+    'ehPopup', cnt_pop,
+    'anomalyAcked', m_ano_ack,
+    'workDay', m_dw_day,
+    'workNight', m_dw_night,
+    'defectCnt', m_df_cnt,
+    'paperSaved', v_paper
+  );
+
+  live_board := jsonb_build_object(
+    'updatedAt', to_char(now() at time zone 'Asia/Seoul', 'HH24:MI'),
+    'firePct', v_fire_pct,
+    'fireDone', m_fire_done,
+    'fireTotal', m_fire_tot,
+    'radarCnt', jsonb_array_length(fire_radar),
+    'anoCnt', jsonb_array_length(anomalies),
+    'csBadToday', cs_bad,
+    'ackedMonth', m_ano_ack,
+    'csChecks', m_cs_cnt,
+    'tbmDays', m_tbm_days,
+    'paperSaved', v_paper
+  );
 
   -- 7번 최근 90일 반복 고장 TOP 5
   select coalesce(jsonb_agg(jsonb_build_object('name', name, 'cnt', cnt, 'logs', logs) order by cnt desc, name), '[]'::jsonb) into top5
@@ -300,6 +434,7 @@ begin
              when a.item_key like 'eh:%' then '기한 임박'
              when a.item_key like 'df:%' then '하자 기한'
              when a.item_key like 'clim:%' then '온습도 이상'
+             when a.item_key like 'fr:%' then '화재 레이더'
              else ''
            end,
     'txt', case
@@ -322,6 +457,7 @@ begin
                   from public.dw_defect where hj_id = split_part(a.item_key, ':', 2) limit 1),
                '하자 처리기한 임박 (' || split_part(a.item_key, ':', 2) || ')')
              when a.item_key like 'clim:%' then split_part(a.item_key, ':', 2) || ' ' || split_part(a.item_key, ':', 3) || ' 불쾌지수 이상'
+             when a.item_key like 'fr:%' then split_part(a.item_key, ':', 2) || ' ' || split_part(a.item_key, ':', 3) || ' 화재 위험 중첩 확인'
              else a.item_key
            end,
     'ackedBy', coalesce(a.acked_by, ''),
@@ -345,6 +481,9 @@ begin
     ),
     'anomalies', anomalies,
     'anomalyHistory', ano_hist,
+    'fireRadar', fire_radar,
+    'monthlyReport', monthly_rep,
+    'liveBoard', live_board,
     'monthClose', jsonb_build_object(
       'ym', mc_ym,
       'openDate', to_char(mc_open, 'YYYY-MM-DD'),

@@ -1245,6 +1245,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ops1 = await call('ws_ops_summary', [tk, '']);
   ok((ops1.anomalyHistory || []).some(x => x.key === 'eh:ES1' && x.cat === '기한 임박' && x.txt.includes('팝업매장')), '이상징후 과거 빈 이력도 원본 내용으로 복원됨');
   ok(ops1.monthClose && ops1.monthClose.openDate && ops1.monthClose.closeDate && ((new Date(ops1.monthClose.closeDate) - new Date(ops1.monthClose.openDate)) / 86400000) === 4, '월말 결산: 말일 4일 전 ~ 말일 일정 계산');
+  ok(Array.isArray(ops1.fireRadar) && ops1.monthlyReport && typeof ops1.monthlyReport.paperSaved === 'number' && ops1.liveBoard && typeof ops1.liveBoard.firePct === 'number', '1단계(1·4·30번): fireRadar · monthlyReport · liveBoard 반환 확인');
 
   await db.exec(SQL('44_no_device_reg.sql')); await db.exec(SQL('44_no_device_reg.sql'));
   ok((await as('anon', 'select ws_login_names() r'))[0].r.ok === true, '무메일 접속: anon 으로 ws_login_names 호출 가능');
