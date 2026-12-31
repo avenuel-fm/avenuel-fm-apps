@@ -3789,9 +3789,20 @@ tr.baek-gray.baek-hidden {
     }
   }
 
+  function hasBaekMeterChannel(item, prevField, currField) {
+    const pClean = stripCommas(getBaekPrevVal(item, prevField));
+    const cClean = stripCommas(getBaekCurrVal(item, currField));
+    const pNum = pClean === '' ? 0 : Number(pClean);
+    const cNum = cClean === '' ? 0 : Number(cClean);
+    return (!isNaN(pNum) && pNum > 0) || (!isNaN(cNum) && cNum > 0);
+  }
+
   function isBaekAnomaly(item) {
     if (item.is_gray) return false;
-    return ['h', 'i', 'j'].some(f => String(getBaekCurrVal(item, f) ?? '').trim() === '');
+    const fields = ['h'];
+    if (hasBaekMeterChannel(item, 'd', 'i')) fields.push('i');
+    if (hasBaekMeterChannel(item, 'e', 'j')) fields.push('j');
+    return fields.some(f => String(getBaekCurrVal(item, f) ?? '').trim() === '');
   }
 
   function isFnbAnomaly(item) {
@@ -4100,17 +4111,25 @@ tr.baek-gray.baek-hidden {
     const fmtPrevD = formatCommaInt(prevD);
     const fmtPrevE = formatCommaInt(prevE);
     const uH = getBaekUsageMeta(prevC, valH);
-    const uI = getBaekUsageMeta(prevD, valI);
-    const uJ = getBaekUsageMeta(prevE, valJ);
+    const showHot = hasBaekMeterChannel(item, 'd', 'i');
+    const showRet = hasBaekMeterChannel(item, 'e', 'j');
+    const uI = showHot ? getBaekUsageMeta(prevD, valI) : null;
+    const uJ = showRet ? getBaekUsageMeta(prevE, valJ) : null;
+    const hotCellsHtml = showHot
+      ? `<td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_d_${item.row}" value="${fmtPrevD}" title="클릭하여 전월온수 수정" oninput="onBaekPrevInputChange(${item.row}, 'd', this.value); refreshBaekRowUsageUi(${item.row});"></td>
+         <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input ${uI.isErr ? 'baek-err' : ''}" id="${idPrefix}baek_i_${item.row}" placeholder="미입력" value="${formatCommaInt(valI)}" oninput="onBaekCurrInputChange(${item.row}, 'i', this.value)"><div class="baek-use-sub ${uI.isErr ? 'err' : ''}" id="${idPrefix}baek_use_i_${item.row}">${uI.text}</div></td>`
+      : `<td class="col-prev"></td><td class="col-curr"></td>`;
+    const retCellsHtml = showRet
+      ? `<td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_e_${item.row}" value="${fmtPrevE}" title="클릭하여 전월환수 수정" oninput="onBaekPrevInputChange(${item.row}, 'e', this.value); refreshBaekRowUsageUi(${item.row});"></td>
+         <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input ${uJ.isErr ? 'baek-err' : ''}" id="${idPrefix}baek_j_${item.row}" placeholder="미입력" value="${formatCommaInt(valJ)}" oninput="onBaekCurrInputChange(${item.row}, 'j', this.value)"><div class="baek-use-sub ${uJ.isErr ? 'err' : ''}" id="${idPrefix}baek_use_j_${item.row}">${uJ.text}</div></td>`
+      : `<td class="col-prev"></td><td class="col-curr"></td>`;
     tr.innerHTML = `
       <td>${item.floor || '-'}</td>
       <td style="text-align:left; font-weight:500;">${item.name}</td>
       <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_c_${item.row}" value="${fmtPrevC}" title="클릭하여 전월냉수 수정" oninput="onBaekPrevInputChange(${item.row}, 'c', this.value); refreshBaekRowUsageUi(${item.row});"></td>
       <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input ${uH.isErr ? 'baek-err' : ''}" id="${idPrefix}baek_h_${item.row}" placeholder="미입력" value="${formatCommaInt(valH)}" oninput="onBaekCurrInputChange(${item.row}, 'h', this.value)"><div class="baek-use-sub ${uH.isErr ? 'err' : ''}" id="${idPrefix}baek_use_h_${item.row}">${uH.text}</div></td>
-      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_d_${item.row}" value="${fmtPrevD}" title="클릭하여 전월온수 수정" oninput="onBaekPrevInputChange(${item.row}, 'd', this.value); refreshBaekRowUsageUi(${item.row});"></td>
-      <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input ${uI.isErr ? 'baek-err' : ''}" id="${idPrefix}baek_i_${item.row}" placeholder="미입력" value="${formatCommaInt(valI)}" oninput="onBaekCurrInputChange(${item.row}, 'i', this.value)"><div class="baek-use-sub ${uI.isErr ? 'err' : ''}" id="${idPrefix}baek_use_i_${item.row}">${uI.text}</div></td>
-      <td class="col-prev"><input type="text" inputmode="numeric" class="inline-click-edit" id="${idPrefix}baek_prev_e_${item.row}" value="${fmtPrevE}" title="클릭하여 전월환수 수정" oninput="onBaekPrevInputChange(${item.row}, 'e', this.value); refreshBaekRowUsageUi(${item.row});"></td>
-      <td class="col-curr"><input type="text" inputmode="numeric" class="baek-curr-input ${uJ.isErr ? 'baek-err' : ''}" id="${idPrefix}baek_j_${item.row}" placeholder="미입력" value="${formatCommaInt(valJ)}" oninput="onBaekCurrInputChange(${item.row}, 'j', this.value)"><div class="baek-use-sub ${uJ.isErr ? 'err' : ''}" id="${idPrefix}baek_use_j_${item.row}">${uJ.text}</div></td>
+      ${hotCellsHtml}
+      ${retCellsHtml}
     `;
     return tr;
   }
@@ -4606,6 +4625,10 @@ tr.baek-gray.baek-hidden {
         if (fields.i !== undefined && fields.i !== null) onBaekCurrInputChange(rNum, 'i', String(fields.i));
         if (fields.j !== undefined && fields.j !== null) onBaekCurrInputChange(rNum, 'j', String(fields.j));
       });
+      renderBaekTable();
+      if (document.getElementById('fsModal')?.classList.contains('active')) {
+        renderModalBaek();
+      }
       saveDraftToLocalStorage(false);
       showTopToast(`백 검침표 ${data.matched_count || 0}개소 반영 완료`);
     } catch (e) {
