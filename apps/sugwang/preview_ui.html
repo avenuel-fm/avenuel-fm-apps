@@ -903,11 +903,12 @@ input.fnb-unfilled {
   cursor: text;
 }
 .data-table input.inline-click-edit.i-col-edit {
-  text-align: center;
+  text-align: right !important;
   color: var(--navy);
   font-weight: 600;
-  width: 56px;
-  min-width: 56px;
+  width: auto;
+  min-width: 0 !important;
+  padding: 2px 4px;
 }
 tr.baek-gray {
   background: #E5E7EB;
@@ -1269,7 +1270,6 @@ tr.baek-gray.baek-hidden {
             <table class="data-table elec-table">
               <thead>
                 <tr>
-                  <th class="col-tight">NO</th>
                   <th class="col-tight">층</th>
                   <th class="col-name">구분 (판넬/매장명)</th>
                   <th class="col-tight">구분</th>
@@ -1419,7 +1419,7 @@ tr.baek-gray.baek-hidden {
         <div class="col-panel">
           <table class="data-table elec-table">
             <thead>
-              <tr><th class="col-tight">NO</th><th class="col-tight">층</th><th class="col-name">판넬/매장명</th><th class="col-tight">구분</th><th class="col-prev">전월지침(D)</th><th class="col-curr">금월지침(C)</th><th class="col-ratio">배율</th><th class="col-tight">상태</th><th class="col-tight">사용량</th><th class="col-tight">참고</th></tr>
+              <tr><th class="col-tight">층</th><th class="col-name">판넬/매장명</th><th class="col-tight">구분</th><th class="col-prev">전월지침(D)</th><th class="col-curr">금월지침(C)</th><th class="col-ratio">배율</th><th class="col-tight">상태</th><th class="col-tight">사용량</th><th class="col-tight">참고</th></tr>
             </thead>
             <tbody id="modalElecCol1"></tbody>
           </table>
@@ -1427,7 +1427,7 @@ tr.baek-gray.baek-hidden {
         <div class="col-panel">
           <table class="data-table elec-table">
             <thead>
-              <tr><th class="col-tight">NO</th><th class="col-tight">층</th><th class="col-name">판넬/매장명</th><th class="col-tight">구분</th><th class="col-prev">전월지침(D)</th><th class="col-curr">금월지침(C)</th><th class="col-ratio">배율</th><th class="col-tight">상태</th><th class="col-tight">사용량</th><th class="col-tight">참고</th></tr>
+              <tr><th class="col-tight">층</th><th class="col-name">판넬/매장명</th><th class="col-tight">구분</th><th class="col-prev">전월지침(D)</th><th class="col-curr">금월지침(C)</th><th class="col-ratio">배율</th><th class="col-tight">상태</th><th class="col-tight">사용량</th><th class="col-tight">참고</th></tr>
             </thead>
             <tbody id="modalElecCol2"></tbody>
           </table>
@@ -3760,7 +3760,7 @@ tr.baek-gray.baek-hidden {
         const btnHtml = sm.is_manual
           ? ''
           : `<button type="button" onclick="openRemoteRemapModal(${item.row}, '${sm.col_letter}')" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${btnTitle}">${btnLabel}</button>`;
-        return `<div style="display:flex; align-items:center; justify-content:flex-end; gap:6px; min-height:24px; width:100%;"><span style="display:inline-block; padding:2px 4px; border:1px solid transparent; font-size:12px; color:var(--navy); font-weight:600; white-space:nowrap; text-align:right;">${tok}</span>${btnHtml}</div>`;
+        return `<div style="display:flex; align-items:center; justify-content:flex-end; gap:8px; min-height:24px; width:100%;"><span style="display:inline-block; padding:2px 4px; border:1px solid transparent; font-size:12px; color:var(--navy); font-weight:600; white-space:nowrap; text-align:right;">${tok}</span>${btnHtml}</div>`;
       }).join('');
       iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end; width:100%;">${subRefRows}</div></td>`;
     } else if (isRemote) {
@@ -3772,7 +3772,7 @@ tr.baek-gray.baek-hidden {
         ? `이전 NO 위치가 달라져 동·판넬명(${item.linked_panel || item.name}) 기준으로 자동 재연결됨`
         : '원격검침(.xls) 판넬 다시 연결';
       const iWidthCh = calcVisualChWidth(getElecIVal(item));
-      iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; align-items:center; justify-content:flex-end; gap:6px; width:100%;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" style="width:${iWidthCh}ch; min-width:44px; text-align:right; padding:2px 4px; border:1px solid transparent; font-size:12px; font-weight:600;" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value, this)"><button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${btnTitle}">${btnLabel}</button></div></td>`;
+      iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; align-items:center; justify-content:flex-end; gap:8px; width:100%;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" style="width:${iWidthCh}ch; text-align:right; padding:2px 4px; border:1px solid transparent; font-size:12px; font-weight:600;" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value, this)"><button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${btnTitle}">${btnLabel}</button></div></td>`;
     } else {
       iCellHtml = `<td class="col-tight" style="color:#94A3B8; text-align:right;">-</td>`;
     }
@@ -3794,7 +3794,6 @@ tr.baek-gray.baek-hidden {
     }
 
     tr.innerHTML = `
-      <td class="col-tight" style="color:#64748B;">${noDisplay}</td>
       <td class="col-tight">${item.floor || '-'}</td>
       ${nameTdHtml}
       <td class="col-tight"><span class="chip ${isManual || item.is_multi_meter ? 'navy' : 'tint'}" style="font-size:10px;">${chipText}</span></td>
@@ -4163,7 +4162,7 @@ tr.baek-gray.baek-hidden {
     tbody.innerHTML = '';
     const list = getActiveMeta().elec || [];
     if (!LIVE_META.loaded) {
-      tbody.innerHTML = '<tr><td colspan="10" style="padding:20px; color:var(--text-sub);">왼쪽 1단계에서 <b>임대업체관리비산정자료</b> 및 검침 파일을 업로드하면 실제 지침이 표시됩니다.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" style="padding:20px; color:var(--text-sub);">왼쪽 1단계에서 <b>임대업체관리비산정자료</b> 및 검침 파일을 업로드하면 실제 지침이 표시됩니다.</td></tr>';
       updateElecDiffSummary();
       return;
     }
@@ -4172,7 +4171,7 @@ tr.baek-gray.baek-hidden {
       ? baseList.filter(item => matchElecSummaryFilter(item, ELEC_SUMMARY_FILTER))
       : (FILTER_ANOMALIES_ONLY ? baseList.filter(isElecAnomaly) : baseList);
     if (!rowsToShow.length) {
-      tbody.innerHTML = '<tr><td colspan="10" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
     } else {
       rowsToShow.forEach((item) => {
         tbody.appendChild(createElecTr(item, ''));
@@ -4975,7 +4974,7 @@ tr.baek-gray.baek-hidden {
     col1.innerHTML = ''; col2.innerHTML = '';
     const rawList = getActiveMeta().elec || [];
     if (!LIVE_META.loaded) {
-      col1.innerHTML = '<tr><td colspan="10" style="padding:20px; color:var(--text-sub);">임대업체관리비산정자료 파일을 먼저 업로드해 주세요.</td></tr>';
+      col1.innerHTML = '<tr><td colspan="9" style="padding:20px; color:var(--text-sub);">임대업체관리비산정자료 파일을 먼저 업로드해 주세요.</td></tr>';
       return;
     }
     const baseModalList = SHOW_HIDDEN_ELEC ? rawList : rawList.filter(x => !x.user_hidden);
@@ -4983,7 +4982,7 @@ tr.baek-gray.baek-hidden {
       ? baseModalList.filter(item => matchElecSummaryFilter(item, ELEC_SUMMARY_FILTER))
       : (FILTER_ANOMALIES_ONLY ? baseModalList.filter(isElecAnomaly) : baseModalList);
     if (!list.length) {
-      col1.innerHTML = '<tr><td colspan="10" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
+      col1.innerHTML = '<tr><td colspan="9" style="padding:20px; color:#15803D;">확인이 필요한 이상·미입력 항목이 없습니다.</td></tr>';
       return;
     }
     let mid = Math.ceil(list.length / 2);

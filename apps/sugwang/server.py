@@ -151,6 +151,23 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             self._send_json(200, snap)
             return
 
+        if parsed_url.path.startswith("/mockups/"):
+            fname = os.path.basename(urllib.parse.unquote(parsed_url.path[len("/mockups/"):]))
+            mockup_dir = os.path.abspath(os.path.join(BASE_DIR, "..", "agy-handoff", "시안"))
+            target_path = os.path.join(mockup_dir, fname)
+            if not fname.lower().endswith(".html") or not os.path.isfile(target_path):
+                self._send_json(404, {"status": "error", "message": "시안 파일을 찾을 수 없습니다."})
+                return
+            with open(target_path, "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            self.wfile.flush()
+            return
+
         if parsed_url.path == "/api/download":
             qs = urllib.parse.parse_qs(parsed_url.query)
             raw_name = (qs.get("file") or [""])[0]

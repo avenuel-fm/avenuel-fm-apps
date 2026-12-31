@@ -891,22 +891,28 @@ def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote
         ov_entry = remote_overrides.get(ov_key) if not sp["is_manual"] else None
         linked_panel = ""
         relinked = False
+        sub_remote_no = ""
         if sp["is_manual"]:
             val = _lookup_manual_val(lookups, manual_dict)
             if val is not None:
                 src = "manual"
         else:
             if ov_entry and (xls_items or avenuel_remote or all_remote):
-                val, _, linked_panel, relinked = _resolve_remote_override(
+                val, r_no, linked_panel, relinked = _resolve_remote_override(
                     ov_entry, xls_items or [], avenuel_remote, all_remote, avenuel_no or {}, all_no or {}
                 )
                 if val is not None:
                     src = "remote_override"
+                if isinstance(r_no, int):
+                    sub_remote_no = r_no
             elif avenuel_remote or all_remote:
                 for lk in lookups:
                     val = _lookup_remote_val(lk, _norm_label(lk), avenuel_remote, all_remote)
                     if val is not None:
                         src = "remote"
+                        n_val = _lookup_remote_val(lk, _norm_label(lk), avenuel_no or {}, all_no or {})
+                        if isinstance(n_val, int):
+                            sub_remote_no = n_val
                         break
         if val is not None:
             val = round_half_up_int(val)
@@ -918,6 +924,7 @@ def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote
             "lookup": linked_panel or lookups[0],
             "linked_panel": linked_panel,
             "relinked": relinked,
+            "remote_no": sub_remote_no,
             "prev_val": prev_sub if isinstance(prev_sub, (int, float)) else "",
             "curr_val": val if isinstance(val, (int, float)) else "",
             "is_manual": sp["is_manual"],
@@ -1108,6 +1115,27 @@ def extract_meters_preview(config):
             ov_raw = remote_overrides.get(norm_b)
             linked_panel = linked_panel_resolved or (ov_raw.get("panel", "") if isinstance(ov_raw, dict) else str(ov_raw or ""))
 
+            # 그룹별 기간별 .xls 읽어들이기 시 참고(I열) 숫자를 최신 매칭 NO로 자동 최신화
+            latest_type_i = type_i
+            if is_multi_meter and sub_meters:
+                sep_i = '+' if '+' in type_i else ' '
+                old_toks = [t for t in re.split(r'[+\s]+', type_i.strip()) if t]
+                new_toks = []
+                for idx_sm, sm in enumerate(sub_meters):
+                    if sm.get('is_manual'):
+                        new_toks.append(old_toks[idx_sm] if idx_sm < len(old_toks) else '수검침')
+                    elif isinstance(sm.get('remote_no'), int):
+                        new_toks.append(str(sm['remote_no']))
+                    elif idx_sm < len(old_toks):
+                        new_toks.append(old_toks[idx_sm])
+                    else:
+                        new_toks.append(sm.get('col_letter', ''))
+                if any(isinstance(sm.get('remote_no'), int) for sm in sub_meters):
+                    latest_type_i = sep_i.join(new_toks)
+            elif not is_manual and isinstance(remote_no, int):
+                m_suffix = re.match(r'^\s*\d+\s*([가-힣A-Za-z].*)$', type_i)
+                latest_type_i = f"{remote_no}{m_suffix.group(1).strip()}" if m_suffix else str(remote_no)
+
             elec_list.append({
                 "row": r,
                 "remote_no": remote_no,
@@ -1128,7 +1156,7 @@ def extract_meters_preview(config):
                 "is_multi_meter": is_multi_meter,
                 "sub_meters": sub_meters or [],
                 "match_source": match_source,
-                "type_i": type_i,
+                "type_i": latest_type_i,
                 "ref_j": ref_j,
                 "merge_group_name": "",
                 "merge_group_size": -1,
@@ -1563,11 +1591,6 @@ def process_automation(config):
             if move_val is not None:
                 _safe_set_cell(ws_elec_rec, r, 4, move_val)
 
-        # 사용자가 I열(원격 계량기 번호)을 직접 수정한 경우 반영
-        if not is_excluded and r in elec_i_overrides:
-            iv_str = elec_i_overrides[r]
-            _safe_set_cell(ws_elec_rec, r, 9, int(iv_str) if iv_str.isdigit() else iv_str)
-
         # 다중 계량기 행 (발렌티노1층+실외기, 루이비통맨즈, 디올남성 등)
         sub_meters = _get_multi_meter_info(
             ws_elec_rec, ws_elec_vals, r, store_b, raw_c_val,
@@ -1575,6 +1598,38 @@ def process_automation(config):
             remote_overrides=remote_overrides, xls_items=xls_items,
             avenuel_no=avenuel_no, all_no=all_no,
         )
+
+        # 사용자가 I열(원격 계량기 번호)을 직접 수정한 경우 반영, 미수정 시 최신 .xls NO 자동 반영
+        if not is_excluded and r in elec_i_overrides:
+            iv_str = elec_i_overrides[r]
+            _safe_set_cell(ws_elec_rec, r, 9, int(iv_str) if iv_str.isdigit() else iv_str)
+        elif not is_excluded and (avenuel_no or all_no) and '수검침' not in type_i and norm_b not in ('1층구찌', '1층구찌-비상', '다미아니'):
+            if sub_meters and any(isinstance(sm.get('remote_no'), int) for sm in sub_meters):
+                sep_i = '+' if '+' in type_i else ' '
+                old_toks = [t for t in re.split(r'[+\s]+', type_i.strip()) if t]
+                new_toks = []
+                for idx_sm, sm in enumerate(sub_meters):
+                    if sm.get('is_manual'):
+                        new_toks.append(old_toks[idx_sm] if idx_sm < len(old_toks) else '수검침')
+                    elif isinstance(sm.get('remote_no'), int):
+                        new_toks.append(str(sm['remote_no']))
+                    elif idx_sm < len(old_toks):
+                        new_toks.append(old_toks[idx_sm])
+                _safe_set_cell(ws_elec_rec, r, 9, sep_i.join(new_toks))
+            else:
+                ov_entry_i = remote_overrides.get(norm_b)
+                matched_no_i = None
+                if ov_entry_i and (xls_items or avenuel_no or all_no):
+                    _, r_no_i, _, _ = _resolve_remote_override(ov_entry_i, xls_items, avenuel_remote, all_remote, avenuel_no, all_no)
+                    if isinstance(r_no_i, int):
+                        matched_no_i = r_no_i
+                elif store_b:
+                    n_val_i = _lookup_remote_val(store_b, norm_b, avenuel_no, all_no)
+                    if isinstance(n_val_i, int):
+                        matched_no_i = n_val_i
+                if isinstance(matched_no_i, int):
+                    m_suf = re.match(r'^\s*\d+\s*([가-힣A-Za-z].*)$', type_i)
+                    _safe_set_cell(ws_elec_rec, r, 9, f"{matched_no_i}{m_suf.group(1).strip()}" if m_suf else matched_no_i)
         if sub_meters:
             sub_ovr = elec_sub_overrides.get(r, {})
             for sm in sub_meters:
