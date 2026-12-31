@@ -3587,12 +3587,32 @@ tr.baek-gray.baek-hidden {
     refreshElecRowUi(row);
   }
 
-  function onElecIInputChange(row, rawVal) {
+  function calcVisualChWidth(str) {
+    let ch = 0;
+    for (const c of String(str || '')) {
+      ch += /[^\x00-\x7F]/.test(c) ? 1.85 : 1.0;
+    }
+    return Math.max(4.5, Math.ceil(ch) + 1.2);
+  }
+
+  function autoSizeIInput(el) {
+    if (!el) return;
+    el.style.width = `${calcVisualChWidth(el.value || el.placeholder || '')}ch`;
+  }
+
+  function onElecIInputChange(row, rawVal, el = null) {
     ELEC_I_EDITS[row] = rawVal;
     const mainInp = document.getElementById(`elec_i_${row}`);
     const modalInp = document.getElementById(`m_elec_i_${row}`);
-    if (mainInp && mainInp.value !== String(rawVal)) mainInp.value = rawVal;
-    if (modalInp && modalInp.value !== String(rawVal)) modalInp.value = rawVal;
+    if (mainInp) {
+      if (mainInp.value !== String(rawVal)) mainInp.value = rawVal;
+      autoSizeIInput(mainInp);
+    }
+    if (modalInp) {
+      if (modalInp.value !== String(rawVal)) modalInp.value = rawVal;
+      autoSizeIInput(modalInp);
+    }
+    if (el) autoSizeIInput(el);
   }
 
   // 초기 테이블 렌더링
@@ -3733,10 +3753,10 @@ tr.baek-gray.baek-hidden {
           : `${sm.col_letter}: ${sm.label} 원격검침(.xls) 판넬 다시 연결`;
         const btnHtml = sm.is_manual
           ? ''
-          : `<button type="button" onclick="openRemoteRemapModal(${item.row}, '${sm.col_letter}')" style="height:22px; padding:0 5px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap;" title="${btnTitle}">${btnLabel}</button>`;
-        return `<div style="display:flex; align-items:center; justify-content:flex-end; gap:4px; min-height:24px;"><span style="font-size:11px; color:var(--navy); font-weight:600; white-space:nowrap;">${tok}</span>${btnHtml}</div>`;
+          : `<button type="button" onclick="openRemoteRemapModal(${item.row}, '${sm.col_letter}')" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${btnTitle}">${btnLabel}</button>`;
+        return `<div style="display:flex; align-items:center; justify-content:flex-end; gap:4px; min-height:24px; width:100%;"><span style="font-size:12px; color:var(--navy); font-weight:600; white-space:nowrap; text-align:right;">${tok}</span>${btnHtml}</div>`;
       }).join('');
-      iCellHtml = `<td class="col-tight"><div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end;">${subRefRows}</div></td>`;
+      iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end; width:100%;">${subRefRows}</div></td>`;
     } else if (isRemote) {
       const isRelinked = Boolean(item.relinked);
       const btnLabel = isRelinked ? '재연결됨' : '연결';
@@ -3745,9 +3765,10 @@ tr.baek-gray.baek-hidden {
       const btnTitle = isRelinked
         ? `이전 NO 위치가 달라져 동·판넬명(${item.linked_panel || item.name}) 기준으로 자동 재연결됨`
         : '원격검침(.xls) 판넬 다시 연결';
-      iCellHtml = `<td class="col-tight"><div style="display:inline-flex; align-items:center; gap:3px;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value)"><button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 5px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap;" title="${btnTitle}">${btnLabel}</button></div></td>`;
+      const iWidthCh = calcVisualChWidth(getElecIVal(item));
+      iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; align-items:center; justify-content:flex-end; gap:4px; width:100%;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" style="width:${iWidthCh}ch; min-width:44px; text-align:right; padding:2px 3px;" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value, this)"><button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${btnTitle}">${btnLabel}</button></div></td>`;
     } else {
-      iCellHtml = `<td class="col-tight" style="color:#94A3B8;">-</td>`;
+      iCellHtml = `<td class="col-tight" style="color:#94A3B8; text-align:right;">-</td>`;
     }
 
     const renameHtml = item.rename_to
@@ -3981,7 +4002,9 @@ tr.baek-gray.baek-hidden {
       if (!res.ok || data.status !== 'success') throw new Error(data.message || '연결 저장 실패');
 
       if (subCol) {
-        const sm = (item.sub_meters || []).find(s => s.col_letter === subCol);
+        const subs = item.sub_meters || [];
+        const subIdx = subs.findIndex(s => s.col_letter === subCol);
+        const sm = subIdx >= 0 ? subs[subIdx] : null;
         if (sm) {
           sm.linked_panel = chosen.panel;
           sm.lookup = chosen.panel;
@@ -3990,6 +4013,17 @@ tr.baek-gray.baek-hidden {
             sm.curr_val = chosen.end_val;
             ELEC_SUB_EDITS[item.row] = ELEC_SUB_EDITS[item.row] || {};
             ELEC_SUB_EDITS[item.row][subCol] = String(chosen.end_val);
+          }
+          // 다중 계량기 참고번호(I열)에서도 해당 하위 계량기 번호를 새 NO로 갱신
+          const curRawI = String(getElecIVal(item) || '');
+          const sep = curRawI.includes('+') ? '+' : ' ';
+          const toks = curRawI.split(/[+\s]+/).map(s => s.trim()).filter(Boolean);
+          while (toks.length < subs.length) toks.push(subs[toks.length]?.col_letter || '');
+          if (subIdx >= 0 && chosen.no !== null && chosen.no !== undefined) {
+            toks[subIdx] = String(chosen.no);
+            const newI = toks.join(sep);
+            item.type_i = newI;
+            ELEC_I_EDITS[item.row] = newI;
           }
         }
         closeRemoteRemapModal();
@@ -4005,6 +4039,10 @@ tr.baek-gray.baek-hidden {
       item.remote_no = chosen.no;
       item.linked_panel = chosen.panel;
       item.relinked = false;
+      if (chosen.no !== null && chosen.no !== undefined) {
+        item.type_i = String(chosen.no);
+        ELEC_I_EDITS[item.row] = String(chosen.no);
+      }
       if (chosen.end_val !== null && chosen.end_val !== undefined) {
         item.curr_c = chosen.end_val;
         ELEC_EDITS[item.row] = String(chosen.end_val);
