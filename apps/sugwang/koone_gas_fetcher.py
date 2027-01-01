@@ -70,6 +70,18 @@ def save_koone_account(base_dir, orig_id, store_name, acc_id, acc_pw=""):
     return get_public_koone_accounts(base_dir)
 
 
+def delete_koone_account(base_dir, acc_id):
+    path = os.path.join(base_dir, "koone_accounts.json")
+    accounts = load_koone_accounts(base_dir)
+    target = str(acc_id or "").strip()
+    if not target:
+        raise ValueError("삭제할 아이디가 비어 있습니다.")
+    filtered = [a for a in accounts if str(a.get("id", "")).strip() != target]
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(filtered, f, ensure_ascii=False, indent=2)
+    return get_public_koone_accounts(base_dir)
+
+
 def _norm_text(s):
     return re.sub(r"[\s\-_()（）]+", "", str(s or "")).lower()
 

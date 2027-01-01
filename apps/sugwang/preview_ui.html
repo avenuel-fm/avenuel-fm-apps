@@ -1453,7 +1453,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v2.0.9</small>
+      <small>에비뉴엘 시설팀 · v2.1.0</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
@@ -1666,6 +1666,7 @@ tr.baek-gray.baek-hidden {
       <div style="display:flex; align-items:center; gap:var(--sp-2); flex-wrap:nowrap;">
         <div class="card-title">3. 검침값 확인 및 직접 수정</div>
         <span class="chip tint" id="meterPeriodBadge" style="height:24px;">-</span>
+        <span class="chip tint">단계 3</span>
       </div>
       <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
         <div class="tab-btns" style="margin-bottom:0;">
@@ -1678,7 +1679,6 @@ tr.baek-gray.baek-hidden {
         <button type="button" class="btn-nav" id="btnFilterAnomalies" onclick="toggleAnomalyFilter()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--white);" title="금월<전월·전월동일·미입력 항목만 필터링합니다">이상 항목만 보기</button>
         <button type="button" class="btn-nav" id="btnReloadMeters" onclick="reloadMetersFromUploadedFiles()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--white);" title="1번에 첨부된 엑셀·검침 문서를 다시 읽어 검침값을 갱신합니다">다시 읽어들이기</button>
         <button type="button" class="btn-nav" onclick="openFullscreenModal()" style="color:var(--navy); border-color:var(--navy); height:32px; font-weight:600; background:var(--tint);" title="큰 화면으로 보기">전체화면 확대</button>
-        <span class="chip tint">단계 3</span>
       </div>
     </div>
 
@@ -1787,6 +1787,7 @@ tr.baek-gray.baek-hidden {
               <span style="display:block; color:var(--text-sub); margin-top:2px;">로그인 → 요금조회/납부 → 청구서 인쇄(1쪽 PDF) → 로그아웃 순서로 자동 수집해 표에 반영합니다.</span>
             </div>
             <div style="display:flex; align-items:center; gap:6px;">
+              <button type="button" class="btn-nav" id="btnKooneExeFlow" onclick="openKooneExeFlow()" style="height:32px; background:var(--white); color:var(--navy); border:1px solid var(--navy); font-weight:600;">수집기 (.exe)</button>
               <button type="button" class="btn-nav" id="btnKooneAccounts" onclick="toggleKooneAccountPanel()" style="height:32px; background:var(--white); color:var(--navy); border:1px solid var(--navy);">계정 목록</button>
               <button type="button" class="btn-nav" id="btnKooneFetch" onclick="startKooneAutoFetch()" style="height:32px; background:var(--navy); color:var(--white); border:1px solid var(--navy); font-weight:600;">코원 고지서 자동 수집</button>
             </div>
@@ -8154,6 +8155,71 @@ tr.baek-gray.baek-hidden {
       alert('임시파일 삭제 오류: ' + e.message);
     }
   }
+  function openKooneExeFlow() {
+    const isMobile = (window.matchMedia && window.matchMedia('(pointer:coarse)').matches) || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '');
+    const modal = document.getElementById('kooneExeModal');
+    const titleEl = document.getElementById('kooneExeModalTitle');
+    const bodyEl = document.getElementById('kooneExeModalBody');
+    if (!modal || !titleEl || !bodyEl) return;
+
+    if (isMobile) {
+      titleEl.textContent = '이용 환경 안내';
+      bodyEl.innerHTML = `
+        <div style="border:1px solid var(--error); border-radius:var(--radius); background:var(--tint); padding:10px 12px; color:var(--error); font-weight:600; margin-bottom:10px;">
+          PC에서만 사용 가능합니다.
+        </div>
+        <div style="font-size:12.5px; color:var(--text-sub); margin-bottom:12px;">
+          코원 고지서 자동 수집 단일 실행파일(.exe)은 PC 환경에서만 다운로드 및 실행할 수 있습니다.
+        </div>
+        <div style="text-align:right;">
+          <button type="button" class="btn-nav pri" onclick="closeKooneExeModal()">확인</button>
+        </div>
+      `;
+      modal.classList.add('active');
+      return;
+    }
+
+    if (localStorage.getItem('avenuel_koone_exe_skip') === '1') {
+      showTopToast('PC의 코원_고지서_수집기.exe를 실행해 바탕화면에 생성된 통합 PDF를 아래 일괄 첨부 영역에 드래그해 주세요.', 5000);
+      return;
+    }
+
+    titleEl.textContent = '코원 고지서 자동 수집기 (.exe) 다운로드';
+    bodyEl.innerHTML = `
+      <div style="border:1px solid var(--line); border-radius:var(--radius); background:var(--tint); padding:10px 12px; font-size:12.5px; line-height:1.6; margin-bottom:12px;">
+        <div><strong>파일명:</strong> 코원_고지서_수집기.exe</div>
+        <div><strong>기본 저장 위치:</strong> 바탕화면 (단일 통합 PDF 생성)</div>
+        <div><strong>사용 방법:</strong> 실행 후 자동 수집이 완료되면 바탕화면에 생성된 통합 PDF 1개를 일괄 첨부 영역으로 드래그해 주세요.</div>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; margin-bottom:14px;">
+        <input type="checkbox" id="chkKooneExeSkip" onchange="toggleKooneExeSkip(this.checked)">
+        <span>있음 (재실행 시 묻지 않기)</span>
+      </label>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" class="btn-nav" onclick="closeKooneExeModal()">닫기</button>
+        <a href="${API_BASE}/api/download_koone_exe" download="코원_고지서_수집기.exe" class="btn-nav pri" style="text-decoration:none; display:inline-flex; align-items:center;" onclick="closeKooneExeModal()">단일 실행파일 다운로드 (.exe)</a>
+      </div>
+    `;
+    modal.classList.add('active');
+  }
+
+  function closeKooneExeModal() {
+    document.getElementById('kooneExeModal')?.classList.remove('active');
+  }
+
+  function toggleKooneExeSkip(checked) {
+    if (checked) localStorage.setItem('avenuel_koone_exe_skip', '1');
+    else localStorage.removeItem('avenuel_koone_exe_skip');
+  }
 </script>
+<div class="pdf-preview-modal" id="kooneExeModal" onclick="if(event.target===this) closeKooneExeModal()">
+  <div class="pdf-preview-card" style="max-width:480px; width:92%;">
+    <div class="pdf-preview-head">
+      <span id="kooneExeModalTitle">코원 고지서 자동 수집기</span>
+      <button type="button" class="btn-nav" onclick="closeKooneExeModal()" style="height:26px;">닫기 ✕</button>
+    </div>
+    <div class="pdf-preview-body" id="kooneExeModalBody" style="padding:16px; text-align:left; font-size:13px;"></div>
+  </div>
+</div>
 </body>
 </html>

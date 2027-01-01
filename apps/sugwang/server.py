@@ -328,6 +328,22 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             self.wfile.flush()
             return
 
+        if parsed_url.path == "/api/download_koone_exe":
+            exe_path = os.path.join(BASE_DIR, "코원_고지서_수집기.exe")
+            if not os.path.isfile(exe_path):
+                self._send_json(404, {"status": "error", "message": "코원_고지서_수집기.exe 파일을 찾을 수 없습니다."})
+                return
+            with open(exe_path, "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Disposition", "attachment; filename=\"koone_collector.exe\"; filename*=UTF-8''%EC%BD%94%EC%9B%90_%EA%B3%A0%EC%A7%80%EC%84%9C_%EC%88%98%EC%A7%91%EA%B8%B0.exe")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            self.wfile.flush()
+            return
+
         if parsed_url.path == "/api/download":
             qs = urllib.parse.parse_qs(parsed_url.query)
             raw_name = (qs.get("file") or [""])[0]
