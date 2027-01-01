@@ -125,9 +125,15 @@ window.addEventListener('popstate', () => {
   if (histGuard) { histGuard = false; closeDialog(); return; }   // 메인 팝업용으로 쌓아 둔 한 칸: 팝업만 닫음
   if (!S.token || !S.user) return;
   const open = document.querySelector('#layer > *') || (S.sp && S.sp.big);
-  if (S.view === 'main' || HS.length <= 1) { if (!open) return; }
+  const lbOpen = $('liveBoardOverlay');
+  if (S.view === 'main' || HS.length <= 1) {
+    if (open) { if (S.sp && S.sp.big) spBigClose(); else closeDialog(); return; }
+    if (lbOpen && typeof closeLiveBoard === 'function') { closeLiveBoard(true); return; }
+    return;
+  }
   try { history.pushState({ v: S.view }, ''); } catch (e) {}   // 이미 한 칸 물러났으므로 현재 화면 기록을 되돌려 놓고, 실제 이동은 아래 버튼과 같은 흐름
   if (open) { if (S.sp && S.sp.big) spBigClose(); else closeDialog(); return; }
+  if (lbOpen && typeof closeLiveBoard === 'function') { closeLiveBoard(true); return; }
   back();
 });
 // 메인에는 쌓인 기록이 없어 팝업에서 뒤로가기를 하면 앱이 꺼짐 → 팝업이 떠 있는 동안만 한 칸 쌓음 (결정 528)

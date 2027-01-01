@@ -129,13 +129,24 @@ function renderEqCard() {
     '</div></div>';
 }
 
+async function sugwangCheckServer() {
+  try {
+    const c = new AbortController();
+    const tid = setTimeout(() => c.abort(), 1500);
+    const res = await fetch('http://127.0.0.1:8089/api/status', { cache: 'no-store', signal: c.signal });
+    clearTimeout(tid);
+    return res.ok;
+  } catch (e) { return false; }
+}
 async function openSugwang(ym) {
   swYm = ym || swYm || rwToday().slice(0, 7);
   S.sugwang = null; go('sugwang');
-  try {
-    const r = await run('sugwangExport', S.token, swYm);
-    S.sugwang = (r && r.ok) ? r : { ym: swYm, waterStores: [], elecStores: [], synced: null };
-  } catch (e) { S.sugwang = { ym: swYm, waterStores: [], elecStores: [], synced: null }; }
+  const [r, online] = await Promise.all([
+    run('sugwangExport', S.token, swYm).catch(() => null),
+    sugwangCheckServer()
+  ]);
+  S.sugwang = (r && r.ok) ? r : { ym: swYm, waterStores: [], elecStores: [], synced: null };
+  S.sugwang.online = online;
   if (S.view === 'sugwang') render();
 }
 function sugwangDownloadJson() {
@@ -147,9 +158,9 @@ function sugwangDownloadJson() {
 async function sugwangSendLocal() {
   const d = S.sugwang; if (!d) return;
   try {
-    const res = await fetch('http://127.0.0.1:8089/api/ws_sync', {
+    const res = await fetch('http://127.0.0.1:8089/api/import_ws_baek_json', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ym: d.ym, waterStores: d.waterStores || [], elecStores: d.elecStores || [] })
+      body: JSON.stringify({ source: 'avenuel-ws', ym: d.ym, waterStores: d.waterStores || [], elecStores: d.elecStores || [] })
     });
     if (res.ok) toast('로컬 수광비 프로그램(8089)으로 전송했습니다');
     else toast('수광비 프로그램 응답 오류 (JSON 파일 내려받기를 이용해 주세요)');
@@ -166,14 +177,27 @@ async function sugwangImportResult(inp) {
   inp.value = '';
 }
 function renderSugwang() {
-  if (!S.sugwang) return topbar('업무지원 ›', '수광비 자동입력 데이터 연동') + '<div class="wrap" style="text-align:center;padding:var(--sp-8)"><span class="spin" style="color:var(--blue)"></span></div>';
+  if (!S.sugwang) return topbar('업무지원 ›', '수광비 자동입력') + '<div class="wrap" style="text-align:center;padding:var(--sp-8)"><span class="spin" style="color:var(--blue)"></span></div>';
   const d = S.sugwang, wn = (d.waterStores || []).length, en = (d.elecStores || []).length;
-  return topbar('업무지원 ›', '수광비 자동입력 데이터 연동') + '<div class="wrap list">' +
-    '<div class="card"><div class="card-hd"><span>수광비 프로그램 연동 (' + h(d.ym) + ')</span><input type="month" class="inp" style="width:150px;height:30px" value="' + h(d.ym) + '" onchange="openSugwang(this.value)"></div>' +
-      '<div class="strow"><span class="fname"><b>업무지원 검침 데이터 현황</b><small>수도 계량기 ' + wn + '곳 · 전기 계량기 ' + en + '곳</small></span><span class="optag">연동 준비됨</span></div>' +
-      '<div class="strow"><span class="fname"><b>① 수광비 프로그램으로 보내기</b><small>계량기 검침 데이터를 수광비 표준 JSON으로 내보내거나 로컬(8089) 전송</small></span>' +
-        '<div style="display:flex;gap:6px"><button type="button" class="btn sm" onclick="sugwangDownloadJson()">JSON 내보내기</button><button type="button" class="btn sm pri" onclick="sugwangSendLocal()">로컬 전송</button></div></div>' +
-      '<div class="strow"><span class="fname"><b>② 수광비 정산 결과 가져오기</b><small>' + (d.synced ? '저장된 정산 데이터 있음' : '아직 가져온 정산 결과 없음') + '</small></span>' +
-        '<label class="btn sm" style="display:inline-flex;align-items:center;cursor:pointer">결과 불러오기<input type="file" accept=".json" hidden onchange="sugwangImportResult(this)"></label></div>' +
-    '</div></div>';
+  const bar = '<div class="card" style="margin-bottom:var(--sp-2)"><div class="card-hd" style="flex-wrap:wrap;gap:8px">' +
+    '<span>수광비 자동화 연동 (' + h(d.ym) + ' · 수도 ' + wn + ' · 전기 ' + en + ')</span>' +
+    '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+      '<input type="month" class="inp" style="width:140px;height:32px" value="' + h(d.ym) + '" onchange="openSugwang(this.value)">' +
+      '<button type="button" class="btn sm" onclick="sugwangDownloadJson()">JSON 내보내기</button>' +
+      '<button type="button" class="btn sm pri" onclick="sugwangSendLocal()">로컬 전송</button>' +
+      '<label class="btn sm" style="display:inline-flex;align-items:center;cursor:pointer">결과 불러오기<input type="file" accept=".json" hidden onchange="sugwangImportResult(this)"></label>' +
+      '<a class="btn sm" href="http://127.0.0.1:8089/" target="_blank" rel="noopener">새 창 열기</a>' +
+      '<button type="button" class="btn sm" onclick="openSugwang(swYm)">다시 연결</button>' +
+    '</div></div></div>';
+  if (d.online) {
+    return '<div class="mapview keep-color">' + topbar('업무지원 ›', '수광비 자동입력') +
+      '<div style="padding:var(--sp-2) var(--sp-3);background:var(--white);border-bottom:1px solid var(--line)">' + bar + '</div>' +
+      '<iframe class="mapframe keep-color" src="http://127.0.0.1:8089/" title="수광비 자동화 웹화면" onload="idleWatchFrame(this)"></iframe>' +
+    '</div>';
+  }
+  return topbar('업무지원 ›', '수광비 자동입력') + '<div class="wrap list">' + bar +
+    '<div class="card"><div class="strow"><span class="fname"><b>로컬 수광비 자동화 서버(127.0.0.1:8089)에 연결할 수 없습니다</b>' +
+    '<small>PC에서 <code>수광비_자동화.exe</code>(또는 <code>run_app.bat</code>)를 실행한 뒤 [다시 연결]을 누르면 이 화면에 자동화 웹화면이 바로 열립니다.</small></span>' +
+    '<span class="optag' + (d.synced ? '' : ' lock') + '">' + (d.synced ? '정산 저장됨' : '미실행') + '</span></div></div>' +
+    '</div>';
 }

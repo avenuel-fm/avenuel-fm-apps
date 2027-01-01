@@ -199,16 +199,21 @@ function printMonthlyReport() {
   w.document.close();
 }
 
-function closeLiveBoard() {
+let lbHistGuard = false;
+function closeLiveBoard(fromPop, keepHist) {
   const el = $('liveBoardOverlay');
   if (el) el.remove();
+  if (!keepHist && lbHistGuard) {
+    lbHistGuard = false;
+    if (!fromPop) { try { histSkip(); history.back(); } catch (e) {} }
+  }
 }
 
 let lbFloorOpen = {};
 
 function lbToggleFloor(fl) {
   lbFloorOpen[fl] = lbFloorOpen[fl] === false ? true : false;
-  openLiveBoard();
+  openLiveBoard(true);
 }
 
 function lbToggleAllFloors() {
@@ -216,11 +221,14 @@ function lbToggleAllFloors() {
   const fls = Array.from(new Set(radars.map(r => r.floor || '기타')));
   const anyClosed = fls.some((fl, i) => (i === 0 ? lbFloorOpen[fl] === false : lbFloorOpen[fl] !== true));
   fls.forEach(fl => { lbFloorOpen[fl] = anyClosed; });
-  openLiveBoard();
+  openLiveBoard(true);
 }
 
-function openLiveBoard() {
-  closeLiveBoard();
+function openLiveBoard(isRerender) {
+  closeLiveBoard(false, true);
+  if (!isRerender && !lbHistGuard) {
+    try { lbHistGuard = true; history.pushState({ v: 'liveboard' }, ''); } catch (e) {}
+  }
   const o = S.ops || {}, lb = o.liveBoard || {}, radars = Array.isArray(o.fireRadar) ? o.fireRadar : [];
   const anos = Array.isArray(o.anomalies) ? o.anomalies : [];
   const fc = (S.fire && S.fire.counts) || {};
@@ -298,7 +306,8 @@ function openLiveBoard() {
         '<div class="strow"><span class="fname"><b>공사장 안전 순찰</b><small>당월 ' + (lb.csChecks || 0) + '회 실시 · 금일 미흡 ' + (lb.csBadToday || 0) + '건</small></span><span class="optag">정상 가동</span></div>' +
         '<div class="strow"><span class="fname"><b>TBM 안전서명 · 이상징후 확인</b><small>TBM ' + (lb.tbmDays || 0) + '일 작성 · 이상징후 확인 ' + (lb.ackedMonth || 0) + '건</small></span><span class="optag">디지털 보관</span></div>' +
       '</div>' +
-    '</div>';
+    '</div>' +
+    '<div class="backbar"><button type="button" class="btn big" onclick="closeLiveBoard()">' + ICON.back + '뒤로</button></div>';
   document.body.appendChild(div);
 }
 
@@ -510,10 +519,10 @@ function renderMainOps() {
   const mcBadge = '<span class="optag">' + (mc.cutoffDate ? h(mc.cutoffDate.slice(5)) + ' 기준' : '상시 열람') + '</span>';
 
   const opsBtns = '<div class="ops4">' +
-    '<button type="button" class="opbtn' + (opsActive === 'handover' ? ' on' : '') + '" onclick="opsToggle(\'handover\')"><span><b>교대 인수인계</b><small>주·야간 브리핑</small></span><span class="optag">오늘</span></button>' +
-    '<button type="button" class="opbtn' + (opsActive === 'anomaly' ? ' on' : '') + '" onclick="opsToggle(\'anomaly\')"><span><b>이상징후 유무</b><small>소화기 미완료·위험도</small></span><span class="optag' + (anoN ? ' err' : '') + '">' + anoN + '건</span></button>' +
-    '<button type="button" class="opbtn' + (opsActive === 'month' ? ' on' : '') + '" onclick="opsToggle(\'month\')"><span><b>월말 결산</b><small>상시 열람 · 말일 1일 전</small></span>' + mcBadge + '</button>' +
-    '<button type="button" class="opbtn' + (opsActive === 'repeat' ? ' on' : '') + '" onclick="opsToggle(\'repeat\')"><span><b>반복고장</b><small>90일 TOP 5</small></span><span class="optag">조회</span></button>' +
+    '<button type="button" class="opbtn' + (opsActive === 'handover' ? ' on' : '') + '" onclick="opsToggle(\'handover\')"><span class="opbtn-l"><span class="opbtn-ico">📋</span><span><b>교대 인수인계</b><small>주·야간 브리핑</small></span></span><span class="optag">오늘</span></button>' +
+    '<button type="button" class="opbtn' + (opsActive === 'anomaly' ? ' on' : '') + '" onclick="opsToggle(\'anomaly\')"><span class="opbtn-l"><span class="opbtn-ico">🚨</span><span><b>이상징후 유무</b><small>소화기 미완료·위험도</small></span></span><span class="optag' + (anoN ? ' err' : '') + '">' + anoN + '건</span></button>' +
+    '<button type="button" class="opbtn' + (opsActive === 'month' ? ' on' : '') + '" onclick="opsToggle(\'month\')"><span class="opbtn-l"><span class="opbtn-ico">📊</span><span><b>월말 결산</b><small>상시 열람 · 말일 1일 전</small></span></span>' + mcBadge + '</button>' +
+    '<button type="button" class="opbtn' + (opsActive === 'repeat' ? ' on' : '') + '" onclick="opsToggle(\'repeat\')"><span class="opbtn-l"><span class="opbtn-ico">🔧</span><span><b>반복고장</b><small>90일 TOP 5</small></span></span><span class="optag">조회</span></button>' +
     '</div>';
 
   // 8번 외부업체 작업 현황 캘린더 & 금일 작업 예정 현황

@@ -32,21 +32,21 @@ function renderMain() {
         '<span class="cs-alert-go">' + a.go + '</span></button>').join('') + '</div>'
     : '';
   const csBtn = (menuOff('inspect') || menuOff('inspect.cs')) ? '' :
-    '<div class="cs-quick-row"><button type="button" class="cs-quick" onclick="openCs()"><span class="cs-quick-l">' + ICON.hat + '금일 공사장 점검</span>' +
+    '<div class="cs-quick-row"><button type="button" class="cs-quick" onclick="openCs()"><span class="cs-quick-l"><span class="cs-ico">⛑️</span>금일 공사장 점검</span>' +
     '<span class="cs-quick-r">' + (csBad > 0 ? '<span class="optag hot">미흡 ' + csBad + '</span>' : '') + '<span class="optag">' + (csN != null ? csN + '곳 ›' : '바로가기 ›') + '</span></span></button>' +
     csAlertBox + '</div>';
   const gearSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
   return topbar('잠실점 에비뉴엘 · ' + today, '업무지원') + '<div class="wrap" style="display:flex;flex-direction:column;gap:var(--sp-3)">' +
-    '<div class="verbar"><span class="verbar-r"><button type="button" class="verbar-live" id="btnLiveBoard" onclick="openLiveBoard()">안전 현황판</button><button type="button" class="verbar-gear" id="btnOpenSet" onclick="openSet()" title="환경설정" aria-label="환경설정">' + gearSvg + '</button></span></div>' +
+    '<div class="verbar"><span class="verbar-r">' + (menuOff('liveboard') ? '' : '<button type="button" class="verbar-live" id="btnLiveBoard" onclick="openLiveBoard()">안전 현황판</button>') + '<button type="button" class="verbar-gear" id="btnOpenSet" onclick="openSet()" title="환경설정" aria-label="환경설정">' + gearSvg + '</button></span></div>' +
     bioCard +
     '<div class="grid6">' +
-    t('docs', '서류작업', 'TBM' + (S.docs ? ' · 오늘 서명 ' + S.docs.signs + '명' : ' · 명일 작업 예정'), ICON.docs) +
-    t('inspect', '점검', c ? '소화기 ' + (c.ok + c.bad) + ' / ' + c.total + '대' : '소화기 점검', ICON.inspect) +
-    t('spec', '시방서 검색', '도면협의 지침 찾기', ICON.search) +
-    t('map', '지도', '에비뉴엘 도면', ICON.map) +
-    t('cad', 'CAD', '도면 보기 · 올리기', ICON.cad) +   // CAD (WS_CAD.md): 전 직원 열람·업로드. 환경설정에서 끄기 가능 (결정 210)
-    (menuOff('mat') ? '' : soon('자재현황', '준비중', ICON.box)) +
-    (menuOff('sugwang') ? '' : '<button type="button" class="tile" onclick="toast(\'수광비 자동입력 기능은 추후 연결 예정입니다.\')"><span class="ico">⚡</span><span class="ttx"><b>수광비 자동입력</b><small>연동 예정</small></span></button>') +
+    t('docs', '서류작업', 'TBM' + (S.docs ? ' · 오늘 서명 ' + S.docs.signs + '명' : ' · 명일 작업 예정'), '📄') +
+    t('inspect', '점검', c ? '소화기 ' + (c.ok + c.bad) + ' / ' + c.total + '대' : '소화기 점검', '✅') +
+    t('spec', '시방서 검색', '도면협의 지침 찾기', '🔎') +
+    t('map', '지도', '에비뉴엘 도면', '🗺️') +
+    t('cad', 'CAD', '도면 보기 · 올리기', '📐') +   // CAD (WS_CAD.md): 전 직원 열람·업로드. 환경설정에서 끄기 가능 (결정 210)
+    (menuOff('mat') ? '' : soon('자재현황', '준비중', '📦')) +
+    (menuOff('sugwang') ? '' : '<button type="button" class="tile" onclick="openSugwang()"><span class="ico">⚡</span><span class="ttx"><b>수광비 자동입력</b><small>자동화 웹화면 연동</small></span></button>') +
     '</div>' + csBtn + mainTodo() + (typeof renderMainOps === 'function' ? renderMainOps() : '') +
     '</div>';
 }
