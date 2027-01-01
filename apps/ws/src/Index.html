@@ -1072,6 +1072,16 @@ select.lgin{text-align:center;padding:0}
 .mtl .mtdel-col{width:64px;text-align:center;padding-right:var(--sp-3)}.mtl .mtdel-inline{min-height:30px;padding:0 var(--sp-2);font-size:var(--size-s);border-color:var(--error);color:var(--error);width:auto;text-align:center}
 @media (max-width:640px){.mtl{font-size:12px}.mtl td,.mtl th{padding:8px 3px}.mtl th:first-child,.mtl td:first-child{padding-left:var(--sp-2)}.mtl th:last-child,.mtl td:last-child{padding-right:var(--sp-2)}.mtl tr.mtfl td{padding:6px var(--sp-2)}.mtst-ok,.mtst-no,.mtst-brk{padding:1px 4px;font-size:11px}}
 .mtl .n button{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;width:100%;min-height:34px;cursor:pointer}.mtl .mtno{color:var(--red);font-size:12px}
+/* 화재 위험 통합 층별 아코디언 */
+.fr-acc{border-bottom:1px solid var(--line)}.fr-acc:last-child{border-bottom:0}
+.fr-acc-hd{width:100%;border:0;background:var(--white);padding:10px var(--sp-3);display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);cursor:pointer;font:inherit;text-align:left}
+.fr-acc-hd:hover{background:var(--tint)}
+.fr-acc-l{display:flex;align-items:center;gap:var(--sp-2);min-width:0}
+.fr-acc-arr{font-size:12px;font-weight:700;color:var(--navy);width:12px;flex:none}
+.fr-acc-fl{font-size:var(--size-m);font-weight:700;color:var(--ink)}
+.fr-acc-sub{font-size:var(--size-s);color:var(--text-sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fr-acc-body{border-top:1px solid var(--line);background:var(--white)}
+.fr-acc-body .strow{padding-left:26px}
 </style>
 <!-- QR 도구는 QR 화면에서만 씀 → 첫 화면을 막지 않게 따로 받음 (결정 76) -->
 <script async src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js" onload="if (typeof S !== 'undefined' && S.view === 'qr') drawQrs()"></script>
@@ -1647,7 +1657,7 @@ function renderMap() {
   const riskBar = mf
     ? '<div class="map-riskbar"><span><b>화재 위험 포커스 · ' + h(mf.floor || '') + ' ' + h(mf.store || '') + '</b> (' + h((mf.reasons || []).join(' · ')) + ')</span><button type="button" class="btn sm" onclick="S.mapFocus=null;render()">닫기</button></div>'
     : '';
-  return '<div class="mapview keep-color">' + topbar('업무지원 ›', '지도') + riskBar + '<iframe class="mapframe keep-color" src="../map/index.html?v=0.26.143" title="에비뉴엘 도면" allow="fullscreen" onload="idleWatchFrame(this)"></iframe>' +
+  return '<div class="mapview keep-color">' + topbar('업무지원 ›', '지도') + riskBar + '<iframe class="mapframe keep-color" src="../map/index.html?v=0.26.144" title="에비뉴엘 도면" allow="fullscreen" onload="idleWatchFrame(this)"></iframe>' +
     '<button class="btn mapback" onclick="back()">' + ICON.back + '뒤로</button></div>';   // 뒤로는 왼쪽 아래 작은 버튼 (결정 160)
 }
 /** 지도 전체화면: 지도 칸을 화면 가득 + 되면 기기 전체화면 (아이폰은 기기 전체화면이 없어 화면 가득만) */
@@ -2236,6 +2246,8 @@ let opsHoMonths = {};
 let opsHoWeeks = {};
 let opsCalSel = '';
 let opsAnoHist = false;
+let opsFrOpen = {};
+function opsFrToggle(fl) { opsFrOpen[fl] = !opsFrOpen[fl]; render(); }
 
 async function loadOpsSummary(ym) {
   if (!window.WS_API || !S.token || !S.user) return;
@@ -2596,12 +2608,38 @@ function renderOpsPanel() {
         '<button type="button" class="btn sm" onclick="opsAnoHistToggle()">‹ 미확인 목록</button></div>' +
         (pendingRows || histRows ? pendingRows + histRows : '<div class="strow"><span class="fname"><small>기록된 이상징후가 없습니다.</small></span></div>') + '</div>';
     }
+    const frOrder = ['6F', '5F', '4F', '3F', '2F', '1F', 'B1', 'B2', 'POPUP'];
+    const frGroups = {};
+    radars.forEach(fr => {
+      const fl = String(fr.floor || '기타').trim().toUpperCase() || '기타';
+      (frGroups[fl] = frGroups[fl] || []).push(fr);
+    });
+    const frFloors = Object.keys(frGroups).sort((a, b) => {
+      const ia = frOrder.indexOf(a), ib = frOrder.indexOf(b);
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1;
+      if (ib >= 0) return 1;
+      return a.localeCompare(b, 'ko');
+    });
     const radarCard = radars.length
-      ? '<div class="card fr-card"><div class="card-hd"><span>소화기 1~5일 미완료 · 화재 위험 체크 (' + radars.length + '곳)</span><span class="optag hot">우선 확인</span></div>' +
-        radars.map(fr => '<div class="strow"><span class="fname"><b><span class="fr-lv' + (fr.level === '상' ? ' hi' : '') + '">위험도 ' + h(fr.level) + '</span>' + h(fr.floor) + ' · ' + h(fr.store) + '</b>' +
-          '<small>' + h((fr.reasons || []).join(' · ')) + '</small></span>' +
-          '<button type="button" class="btn sm" onclick="opsOpenMapRisk(\'' + h(fr.floor) + '\',\'' + h(fr.store) + '\',\'' + h((fr.reasons || []).join('|')) + '\')">지도 보기 ›</button>' +
-          '<button type="button" class="btn sm pri" onclick="opsAckAnomaly(\'' + h(fr.key) + '\')">확인함</button></div>').join('') + '</div>'
+      ? '<div class="card fr-card"><div class="card-hd"><span>화재 위험 통합 (' + radars.length + '건)</span><span class="optag hot">우선 확인</span></div>' +
+        frFloors.map(fl => {
+          const items = frGroups[fl];
+          const isOpen = !!opsFrOpen[fl];
+          const hiCnt = items.filter(x => x.level === '상').length;
+          return '<div class="fr-acc' + (isOpen ? ' open' : '') + '">' +
+            '<button type="button" class="fr-acc-hd" onclick="opsFrToggle(\'' + h(fl) + '\')">' +
+              '<span class="fr-acc-l"><span class="fr-acc-arr">' + (isOpen ? '▾' : '▸') + '</span>' +
+              '<span class="fr-acc-fl">' + h(fl) + '</span>' +
+              '<span class="fr-acc-sub">' + (hiCnt ? '위험도 상 ' + hiCnt + '곳 포함' : '소화기 미점검') + '</span></span>' +
+              '<span class="optag' + (hiCnt ? ' err' : '') + '">' + items.length + '건</span></button>' +
+            (isOpen ? '<div class="fr-acc-body">' + items.map(fr =>
+              '<div class="strow"><span class="fname"><b><span class="fr-lv' + (fr.level === '상' ? ' hi' : '') + '">위험도 ' + h(fr.level) + '</span>' + h(fr.store) + '</b>' +
+              '<small>' + h((fr.reasons || []).join(' · ')) + '</small></span>' +
+              '<button type="button" class="btn sm" onclick="opsOpenMapRisk(\'' + h(fr.floor) + '\',\'' + h(fr.store) + '\',\'' + h((fr.reasons || []).join('|')) + '\')">지도 보기 ›</button>' +
+              '<button type="button" class="btn sm pri" onclick="opsAckAnomaly(\'' + h(fr.key) + '\')">확인함</button></div>').join('') + '</div>' : '') +
+            '</div>';
+        }).join('') + '</div>'
       : '';
     return radarCard + '<div class="card"><div class="card-hd"><span>오늘 확인이 필요한 이상 징후 (' + list.length + '건)</span>' +
       '<button type="button" class="btn sm" onclick="opsAnoHistToggle()">이상징후 리스트 보기</button></div>' +
