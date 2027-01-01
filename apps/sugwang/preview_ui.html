@@ -1398,7 +1398,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v2.0.7</small>
+      <small>에비뉴엘 시설팀 · v2.0.8</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
@@ -7550,7 +7550,11 @@ tr.baek-gray.baek-hidden {
     const rowsHtml = isRemTab
       ? ELEC_SOURCE_CACHE.remote_items
           .filter(x => !q || String(x.no).includes(q) || (x.panel || '').toLowerCase().includes(q) || (x.dong || '').toLowerCase().includes(q))
-          .map(x => `<tr id="src_rem_${x.no}" data-panel="${esc(x.panel)}"><td style="text-align:center;">${x.no ?? '-'}</td><td title="${esc(x.dong)}">${esc(x.dong)}</td><td title="${esc(x.panel)}">${esc(x.panel)}</td><td style="text-align:right;font-weight:600;">${Number(x.value || 0).toLocaleString()}</td></tr>`)
+          .map(x => {
+            const v = x.end_val !== undefined ? x.end_val : x.value;
+            const vTxt = (v === null || v === undefined || v === '') ? '-' : Number(v).toLocaleString();
+            return `<tr id="src_rem_${x.no}" data-panel="${esc(x.panel)}"><td style="text-align:center;">${x.no ?? '-'}</td><td title="${esc(x.dong)}">${esc(x.dong)}</td><td title="${esc(x.panel)}">${esc(x.panel)}</td><td style="text-align:right;font-weight:600;">${vTxt}</td></tr>`;
+          })
           .join('')
       : ELEC_SOURCE_CACHE.manual_items
           .filter(x => !q || (x.label || '').toLowerCase().includes(q) || (x.gubun || '').toLowerCase().includes(q))
@@ -7572,7 +7576,7 @@ tr.baek-gray.baek-hidden {
         <thead>
           <tr>
             ${isRemTab
-              ? '<th style="width:48px;">NO<span class="col-resizer"></span></th><th style="width:130px;">동<span class="col-resizer"></span></th><th style="width:165px;">원격 판넬명<span class="col-resizer"></span></th><th style="width:78px;">지침값<span class="col-resizer"></span></th>'
+              ? '<th style="width:48px;">NO<span class="col-resizer"></span></th><th style="width:130px;">동<span class="col-resizer"></span></th><th style="width:165px;">원격 판넬명<span class="col-resizer"></span></th><th style="width:78px;">종료지침<span class="col-resizer"></span></th>'
               : '<th style="width:52px;">층<span class="col-resizer"></span></th><th style="width:185px;">매장명<span class="col-resizer"></span></th><th style="width:60px;">구분<span class="col-resizer"></span></th><th style="width:84px;">지침값<span class="col-resizer"></span></th>'}
           </tr>
         </thead>
