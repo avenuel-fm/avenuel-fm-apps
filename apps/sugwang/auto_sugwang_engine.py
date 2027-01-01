@@ -1407,10 +1407,34 @@ def process_automation(config):
     output_dir = config.get('output_dir') or os.path.join(base_dir, 'output')
     os.makedirs(output_dir, exist_ok=True)
 
-    out_sugwang_path = os.path.join(output_dir, f"01 수광비 분석({target_year}년{target_month:02d}월 청구) - 완.xlsx")
-    out_mgmt_path = os.path.join(output_dir, f"{target_year}.{target_month:02d}월 요청_임대업체관리비산정자료({use_year}년 {use_month:02d}월 사용분)_완.xlsx")
+    custom_names = config.get('custom_output_names') or {}
+
+    def _clean_out_name(raw_name, ext, default_name):
+        s = os.path.basename(str(raw_name or '').strip())
+        s = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', s).strip()
+        if not s:
+            return default_name
+        if not s.lower().endswith(ext.lower()):
+            s = s + ext
+        return s
+
+    out_sugwang_name = _clean_out_name(
+        custom_names.get('sugwang'),
+        '.xlsx',
+        f"01 수광비 분석({target_year}년{target_month:02d}월 청구) - 완.xlsx",
+    )
+    out_mgmt_name = _clean_out_name(
+        custom_names.get('mgmt'),
+        '.xlsx',
+        f"{target_year}.{target_month:02d}월 요청_임대업체관리비산정자료({use_year}년 {use_month:02d}월 사용분)_완.xlsx",
+    )
+    out_sugwang_path = os.path.join(output_dir, out_sugwang_name)
+    out_mgmt_path = os.path.join(output_dir, out_mgmt_name)
     out_elec_path = None
-    pre_elec_out_path = os.path.join(output_dir, f"몰 수도광열비_전기({str(use_year)[-2:]}년 {use_month:02d}월분)_완.xlsx") if _has_file(config.get('elec_bill_path')) else None
+    pre_elec_out_path = os.path.join(
+        output_dir,
+        _clean_out_name(custom_names.get('elec'), '.xlsx', f"몰 수도광열비_전기({str(use_year)[-2:]}년 {use_month:02d}월분)_완.xlsx")
+    ) if _has_file(config.get('elec_bill_path')) else None
     pre_html_paths = [
         os.path.join(output_dir, f"전기검침기록_전체화면({use_year}.{use_month:02d}월).html"),
         os.path.join(output_dir, f"백검침_전체화면({use_year}.{use_month:02d}월).html"),
@@ -1566,9 +1590,10 @@ def process_automation(config):
         orig_elec_name = os.path.basename(config['elec_bill_path'])
         stem, ext = os.path.splitext(orig_elec_name)
         if not stem.endswith('_완'):
-            out_elec_name = f"몰 수도광열비_전기({str(use_year)[-2:]}년 {use_month:02d}월분)_완.xlsx"
+            default_elec_name = f"몰 수도광열비_전기({str(use_year)[-2:]}년 {use_month:02d}월분)_완.xlsx"
         else:
-            out_elec_name = orig_elec_name
+            default_elec_name = orig_elec_name
+        out_elec_name = _clean_out_name(custom_names.get('elec'), '.xlsx', default_elec_name)
         out_elec_path = os.path.join(output_dir, out_elec_name)
         shutil.copy2(config['elec_bill_path'], out_elec_path)
         try:
@@ -2132,7 +2157,8 @@ def process_automation(config):
         if config.get("generate_combined_pdf", True):
             try:
                 pdf_combined_path = _generate_combined_meter_pdf(
-                    html_paths, output_dir, use_year, use_month
+                    html_paths, output_dir, use_year, use_month,
+                    custom_pdf_name=_clean_out_name(custom_names.get('pdf_combined'), '.pdf', f"수광비_검침표_통합({use_year}-{use_month:02d}).pdf") if custom_names.get('pdf_combined') else None
                 )
             except Exception as e:
                 warnings.append(f"검침표 통합 PDF 생성 경고: {e}")
@@ -3467,7 +3493,7 @@ def _generate_fullscreen_html_snapshots(config, output_dir, target_year, target_
     }
 
 
-def _generate_combined_meter_pdf(html_paths, output_dir, use_year, use_month):
+def _generate_combined_meter_pdf(html_paths, output_dir, use_year, use_month, custom_pdf_name=None):
     """전기·백검침·F&B 가스 전체화면 HTML 3종을 A4 가로 1권 통합 PDF로 출력한다."""
     import html as html_lib
     ordered_keys = ["elec", "baek", "fnb"]
@@ -3510,7 +3536,8 @@ def _generate_combined_meter_pdf(html_paths, output_dir, use_year, use_month):
 </html>"""
 
     os.makedirs(output_dir, exist_ok=True)
-    pdf_path = os.path.join(output_dir, f"수광비_검침표_통합({use_year}-{use_month:02d}).pdf")
+    pdf_name = custom_pdf_name or f"수광비_검침표_통합({use_year}-{use_month:02d}).pdf"
+    pdf_path = os.path.join(output_dir, pdf_name)
     tmp_html_path = os.path.join(output_dir, f"_tmp_combined_{use_year}_{use_month:02d}.html")
     with open(tmp_html_path, "w", encoding="utf-8") as f:
         f.write(combined_html)
