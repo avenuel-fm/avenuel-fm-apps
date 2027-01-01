@@ -54,6 +54,10 @@ async function open(b, opt) {
   await set('영업시간', '9.5'); await set('날씨', '흐림'); await set('최저', '8'); await set('최고', '16'); await set('미세먼지', '38');
   await p.selectOption('select.lgin', '보통');
   await set('시수', '102'); await set('전기', '17906');
+  // 전년 데이터가 비어 있으면 직접 입력 가능 → 전년대비 즉시 계산 + 저장 뒤 읽기 전용 숫자로 반영
+  ok(await p.locator('.lgin[data-pk="전기"]').count() === 1 && await p.locator('.lgin[data-pk="시수"]').count() === 1, '전년 빈 칸: 전기·계량기 직접 입력 칸 표시');
+  await p.locator('.lgin[data-pk="전기"]').fill('17906');
+  ok((await p.locator('#lgE1').innerText()) === '0.0%', '전년 전기 직접 입력 → 전년대비 즉시 계산');
   const bars = k => p.locator('[data-bars="' + k + '"] .lgbv .c').allInnerTexts();
   ok((await bars('시수')).join('|') === '102|102|102', '입력하면 일일·월누계·년누계 바로 바뀜 ' + (await bars('시수')).join('|'));
   ok(await p.locator('#lgHours').innerText() === '9.5', '영업시간 월누계 바로 바뀜');

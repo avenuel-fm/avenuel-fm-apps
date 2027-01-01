@@ -254,7 +254,11 @@ alter default privileges in schema public grant all on sequences to anon, authen
   lg = await call('ws_log_save_pdf', [tk, D, J({ pdf: F('log_pdf', 'l1', 'pdf') }), null, lv]);
   ok(lg.ok === false && lg.conflict, '일지 PDF: 옛 ver → 겹침');
   const lv2 = (await call('ws_log_get', [tk, D])).ver;
-  lg = await call('ws_log_save_pdf', [tk, D, J({ pdf: F('log_pdf', 'l1', 'pdf') }), null, lv2]);
+  // 전년 빈 칸 직접 입력 저장: usePrevY의 빈 시수는 채우고 이미 있는 전기(100)는 덮어쓰지 않음
+  lg = await call('ws_log_save', [tk, D, J(Object.assign({}, base, { prev: { 시수: '88.5', 전기: '777' } })), lv2, '{}']);
+  ok(lg.ok && lg.vals.p['시수'] === 88.5 && lg.vals.p['전기'] === 100, '일지: 전년 빈 칸(시수) 직접 입력 저장 · 기존 값(전기 100)은 유지');
+  const lv3 = lg.ver;
+  lg = await call('ws_log_save_pdf', [tk, D, J({ pdf: F('log_pdf', 'l1', 'pdf') }), null, lv3]);
   ok(lg.ok && lg.pdf && /l1\.pdf$/.test(lg.pdf.url) && lg.warn === '', '일지 PDF 저장');
   lg = await call('ws_log_save_pdf', [tk, yest, J({ pdf: F('log_pdf', 'l2', 'pdf'), night: F('log_night', 'n2') }), J(base), '']);
   ok(lg.ok && lg.day === yest && /l2\.pdf$/.test(lg.pdf.url) && /n2\.jpg$/.test(lg.night) && lg.cur['작성자'] === '홍길동', '일지: 과거자료 날(ver 빈칸)을 고쳐 저장 + PDF 한 번에');

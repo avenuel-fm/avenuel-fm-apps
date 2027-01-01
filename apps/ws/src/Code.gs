@@ -1233,11 +1233,18 @@ function logSave(token, day, d, ver) {
   const me = auth_(token);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(day || '')) || day > workDay_(Date.now())) return { ok: false, error: '일자가 맞지 않습니다' };
   d = d || {};
-  const patch = {};
+  const patch = {}, prevPatch = {}, prevKeys = ['전기'].concat(LOG_METERS);
   for (let i = 0; i < LOG_NUMS.length; i++) {
     const k = LOG_NUMS[i], raw = String(d[k] == null ? '' : d[k]).replace(/,/g, '').trim();
     if (raw !== '' && !/^-?\d+(\.\d+)?$/.test(raw)) return { ok: false, error: k + ' 칸에는 숫자만 넣어 주세요' };
     patch[k] = raw;
+  }
+  if (d.prev && typeof d.prev === 'object') {
+    for (let i = 0; i < prevKeys.length; i++) {
+      const k = prevKeys[i], raw = String(d.prev[k] == null ? '' : d.prev[k]).replace(/,/g, '').trim();
+      if (raw !== '' && !/^-?\d+(\.\d+)?$/.test(raw)) return { ok: false, error: '전년 ' + k + ' 칸에는 숫자만 넣어 주세요' };
+      if (raw !== '') prevPatch[k] = raw;
+    }
   }
   const grade = String(d['미세먼지등급'] || '');
   if (LOG_GRADES.indexOf(grade) === -1) return { ok: false, error: '미세먼지 등급을 골라 주세요' };
@@ -1273,6 +1280,16 @@ function logSave(token, day, d, ver) {
     withBook_(ss, function () {
       if (row) updateRow_('일지', row._row, patch);
       else appendRow_('일지', Object.assign({ '일자': day, '작성자': me['이름'] }, patch));
+      if (Object.keys(prevPatch).length) {
+        const up = logPrevYear_(logAddDay_(day, -1));
+        const prow = logRows_(ss).filter(function (r) { return r['일자'] === up; })[0] || null;
+        const fill = {};
+        Object.keys(prevPatch).forEach(function (k) { if (!(prow && prow[k])) fill[k] = prevPatch[k]; });
+        if (Object.keys(fill).length) {
+          if (prow) updateRow_('일지', prow._row, fill);
+          else appendRow_('일지', Object.assign({ '일자': up, '작성자': me['이름'] }, fill));
+        }
+      }
     });
     if (oldNight && (night || d.night === '-')) trashFile_(oldNight);   // 새 그림·시트를 다 쓴 뒤에 옛 그림을 버림
     log_(me['이름'], '종합업무일지 저장', day, night ? '야간 그림 바꿈' : '');

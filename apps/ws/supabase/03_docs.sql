@@ -433,8 +433,12 @@ create or replace function public.ws_log_save_(me public.staff, p_day text, p_d 
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare
   d date := public.ws_date(p_day);
+  use_prev date;
   nums text[] := array['영업시간', '최저', '최고', '최고풍속', '미세먼지', '전기', '시수', '중수', '식당시수', '식당온수', '식당가스', '식당분전반', '식기세척분전반', '매점분전반', '급탕', '환탕', '급탕탱크'];
+  pnums text[] := array['전기', '시수', '중수', '식당시수', '식당온수', '식당가스', '식당분전반', '식기세척분전반', '매점분전반'];
   v jsonb := '{}'::jsonb;   -- 숫자 칸: 이름 → 숫자 또는 null
+  pv jsonb := '{}'::jsonb;  -- 전년 빈 칸 직접 입력값 (use_prev 행의 빈 칸만 채움)
+  has_prev boolean := false;
   k text;
   raw text;
   grade text := coalesce(p_d->>'미세먼지등급', '');
@@ -449,6 +453,14 @@ begin
     if raw <> '' and raw !~ '^-?\d+(\.\d+)?$' then return jsonb_build_object('ok', false, 'error', k || ' 칸에는 숫자만 넣어 주세요'); end if;
     v := v || jsonb_build_object(k, nullif(raw, '')::numeric);
   end loop;
+  if jsonb_typeof(p_d->'prev') = 'object' then
+    foreach k in array pnums loop
+      raw := btrim(replace(coalesce(p_d->'prev'->>k, ''), ',', ''));
+      if raw <> '' and raw !~ '^-?\d+(\.\d+)?$' then return jsonb_build_object('ok', false, 'error', '전년 ' || k || ' 칸에는 숫자만 넣어 주세요'); end if;
+      if raw <> '' then has_prev := true; end if;
+      pv := pv || jsonb_build_object(k, nullif(raw, '')::numeric);
+    end loop;
+  end if;
   if grade not in ('', '좋음', '보통', '나쁨', '매우나쁨') then return jsonb_build_object('ok', false, 'error', '미세먼지 등급을 골라 주세요'); end if;
   foreach k in array array['전기방재', '기계건축'] loop
     works := works || jsonb_build_object(k, (select coalesce(jsonb_agg(c order by i), '[]'::jsonb) from (select public.ws_clean(t, 100) c, i
@@ -488,6 +500,24 @@ begin
     night_file_id = case when night is not null then night when p_d->>'night' = '-' then null else t.night_file_id end,
     author = case when t.deleted then excluded.author else coalesce(t.author, excluded.author) end,
     editor = excluded.editor, updated_at = excluded.updated_at, deleted = false, note = excluded.note;
+  if has_prev then
+    use_prev := ((d - 1) - interval '1 year')::date;
+    perform pg_advisory_xact_lock(hashtext('ws_log_' || use_prev));
+    insert into public.daily_log as t (log_date, electricity, m_city_water, m_grey_water, m_food_water, m_food_hot, m_food_gas, m_food_panel, m_dish_panel, m_shop_panel, author, deleted)
+    values (use_prev, (pv->>'전기')::numeric, (pv->>'시수')::numeric, (pv->>'중수')::numeric, (pv->>'식당시수')::numeric, (pv->>'식당온수')::numeric,
+      (pv->>'식당가스')::numeric, (pv->>'식당분전반')::numeric, (pv->>'식기세척분전반')::numeric, (pv->>'매점분전반')::numeric, me.name, false)
+    on conflict (log_date) do update set
+      electricity = coalesce(t.electricity, excluded.electricity),
+      m_city_water = coalesce(t.m_city_water, excluded.m_city_water),
+      m_grey_water = coalesce(t.m_grey_water, excluded.m_grey_water),
+      m_food_water = coalesce(t.m_food_water, excluded.m_food_water),
+      m_food_hot = coalesce(t.m_food_hot, excluded.m_food_hot),
+      m_food_gas = coalesce(t.m_food_gas, excluded.m_food_gas),
+      m_food_panel = coalesce(t.m_food_panel, excluded.m_food_panel),
+      m_dish_panel = coalesce(t.m_dish_panel, excluded.m_dish_panel),
+      m_shop_panel = coalesce(t.m_shop_panel, excluded.m_shop_panel),
+      deleted = false;
+  end if;
   perform public.ws_log(me.name, '종합업무일지 저장', d::text, case when night is not null then '야간 그림 바꿈' else '' end);
   return public.ws_log_data(d);
 end $$;
