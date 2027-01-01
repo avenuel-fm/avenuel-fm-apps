@@ -84,10 +84,16 @@ declare
   me public.staff := public.ws_auth(p_token);
   wd date := public.ws_work_day();
   kst_today date := (now() at time zone 'Asia/Seoul')::date;
-  mc_ym text := to_char(kst_today, 'YYYY-MM');
-  mc_start date := date_trunc('month', kst_today)::date;
-  mc_end date := (date_trunc('month', kst_today) + interval '1 month - 1 day')::date;
-  mc_open date := mc_end - 4;
+  cur_ym text := to_char(kst_today, 'YYYY-MM');
+  cur_month_end date := (date_trunc('month', kst_today) + interval '1 month - 1 day')::date;
+  cur_month_cutoff date := cur_month_end - 1;
+  -- 월말 결산 수집 기준: 매월 마지막 날 1일 전 (말일 1일 전~말일은 당월 기준, 그 이전은 직전 월 말일 1일 전 기준)
+  mc_start date := case when kst_today >= cur_month_cutoff then date_trunc('month', kst_today)::date
+                        else (date_trunc('month', kst_today) - interval '1 month')::date end;
+  mc_end date := case when kst_today >= cur_month_cutoff then cur_month_end
+                      else (date_trunc('month', kst_today) - interval '1 day')::date end;
+  mc_cutoff date := mc_end - 1;
+  mc_ym text := to_char(mc_start, 'YYYY-MM');
   v_ym text := case when coalesce(p_ym, '') ~ '^\d{4}-(0[1-9]|1[0-2])$' then p_ym else to_char(wd, 'YYYY-MM') end;
   ym_start date := to_date(v_ym || '-01', 'YYYY-MM-DD');
   ym_end date := (date_trunc('month', ym_start) + interval '1 month - 1 day')::date;
@@ -188,106 +194,111 @@ begin
 
   anomalies := a1 || a2 || a3 || a4;
 
-  -- 6번 월말 결산 (매월 말일 4일 전 00:00 ~ 말일 23:59 자동 오픈)
+  -- 6번 월말 결산 (상시 열람 · 매월 마지막 날 1일 전 기준 수집)
   select coalesce((select jsonb_array_length(mr2.stores) from public.meter_reads mr2 where mr2.kind = 'water' and mr2.ym = mc_ym), 0) into m_water;
   select coalesce((select jsonb_array_length(mr3.stores) from public.meter_reads mr3 where mr3.kind = 'elec' and mr3.ym = mc_ym), 0) into m_elec;
-  select count(*)::int into m_ahu from public.ahu_temp where log_date between mc_start and mc_end;
+  select count(*)::int into m_ahu from public.ahu_temp where log_date between mc_start and mc_cutoff;
   select count(*)::int into m_eh from public.eh_devices where active = true;
 
-  -- 1번 화재 위험 통합 레이더 (전열필증 × 위험작업 × 공사장 × 소화기 층별 중첩 감지)
+  -- 1번 화재 위험 체크 (소화기 매월 1~5일 미완료 매장 중심 + 리튬·POPUP·위험작업·공사장 중첩 / 전열기 고부하 삭제)
   select coalesce(jsonb_agg(jsonb_build_object(
     'key', 'fr:' || fl || ':' || st,
     'floor', fl,
     'store', st,
-    'level', case when cnt >= 3 then '상' else '중' end,
+    'level', case when cnt >= 2 or n_bad > 0 then '상' else '중' end,
     'score', cnt,
     'reasons', reasons
-  ) order by cnt desc, fl, st), '[]'::jsonb) into fire_radar
+  ) order by (case when cnt >= 2 or n_bad > 0 then 0 else 1 end), cnt desc, fl, st), '[]'::jsonb) into fire_radar
     from (
-      with fl_eh as (
+      with st_fe as (
+        select upper(btrim(coalesce(fe.floor, ''))) as fl,
+               coalesce(nullif(btrim(fe.store_name), ''), upper(btrim(coalesce(fe.floor, ''))) || ' 공용') as st,
+               count(*) filter (where fc.check_id is null)::int as n_unck,
+               count(*) filter (where fc.state = '이상있음')::int as n_bad
+          from public.fire_ext fe
+          left join public.fire_checks fc on fc.fe_id = fe.fe_id and fc.ym = cur_ym and not fc.deleted
+         where fe.active = true and coalesce(fe.floor, '') <> ''
+         group by 1, 2
+        having count(*) filter (where fc.check_id is null or fc.state = '이상있음') > 0
+      ),
+      st_eh as (
         select upper(btrim(coalesce(s.floor, ''))) as fl,
-               string_agg(distinct s.store_name, ', ') as st,
+               btrim(coalesce(s.store_name, '')) as st,
                bool_or(coalesce(d.lithium, false)) as has_li,
-               bool_or(s.floor = 'POPUP' and s.popup_end is not null and s.popup_end <= wd + 3) as has_pop,
-               coalesce(sum(coalesce(d.watts, 0)), 0) as sum_w
+               bool_or(s.floor = 'POPUP' and s.popup_end is not null and s.popup_end <= wd + 3) as has_pop
           from public.eh_stores s
           left join public.eh_devices d on d.es_id = s.es_id and d.active = true
-         where s.active = true and coalesce(s.floor, '') <> ''
-         group by upper(btrim(coalesce(s.floor, '')))
+         where s.active = true and coalesce(s.floor, '') <> '' and coalesce(btrim(s.store_name), '') <> ''
+         group by 1, 2
       ),
       fl_rw as (
-        select upper(btrim(coalesce(floor, ''))) as fl, count(*)::int as n, string_agg(distinct nullif(company, ''), ', ') as cos
+        select upper(btrim(coalesce(floor, ''))) as fl, count(*)::int as n
           from public.rw_photos
          where not deleted and photo_day = wd and coalesce(floor, '') <> ''
-         group by upper(btrim(coalesce(floor, '')))
+         group by 1
       ),
       fl_cs as (
         select upper(btrim(coalesce(substring(cs.name from '^([Bb]\d+|[1-9]0?[Ff]|POPUP)'), ''))) as fl,
-               sum(coalesce(ck.n_bad, 0))::int as n_bad,
-               string_agg(distinct cs.name, ', ') as sites
+               sum(coalesce(ck.n_bad, 0))::int as n_bad
           from public.cs_checks ck
           join public.cs_sites cs on cs.cs_id = ck.cs_id
          where not ck.deleted and ck.check_day = wd and coalesce(ck.n_bad, 0) > 0
          group by 1
       ),
-      fl_fe as (
-        select upper(btrim(coalesce(fe.floor, ''))) as fl,
-               count(*) filter (where fc.check_id is null or fc.state = '이상있음')::int as n_warn
-          from public.fire_ext fe
-          left join public.fire_checks fc on fc.fe_id = fe.fe_id and fc.ym = mc_ym and not fc.deleted
-         where fe.active = true and coalesce(fe.floor, '') <> ''
-         group by upper(btrim(coalesce(fe.floor, '')))
-      ),
-      all_fl as (
-        select fl from fl_eh
-        union select fl from fl_rw
-        union select fl from fl_cs where fl <> ''
-        union select fl from fl_fe
+      all_st as (
+        select fl, st from st_fe
+        union
+        select fl, st from st_eh where has_li or has_pop
       ),
       eval as (
         select a.fl,
-               coalesce(nullif(cs.sites, ''), nullif(rw.cos, ''), nullif(eh.st, ''), a.fl || ' 구역') as st,
+               a.st,
+               coalesce(fe.n_unck, 0) as n_unck,
+               coalesce(fe.n_bad, 0) as n_bad,
                array_remove(array[
+                 case when coalesce(fe.n_unck, 0) > 0 then '소화기 1~5일 미점검(' || fe.n_unck || '대)' end,
+                 case when coalesce(fe.n_bad, 0) > 0 then '소화기 이상(' || fe.n_bad || '대)' end,
                  case when coalesce(eh.has_li, false) then '리튬배터리 전열기 사용' end,
                  case when coalesce(eh.has_pop, false) then 'POPUP 전열필증 기한 임박' end,
-                 case when coalesce(eh.sum_w, 0) >= 3000 then '전열기 고부하(' || round(eh.sum_w) || 'W)' end,
                  case when coalesce(rw.n, 0) > 0 then '당일 위험작업(' || rw.n || '건)' end,
-                 case when coalesce(cs.n_bad, 0) > 0 then '공사장 점검 미흡(' || cs.n_bad || '건)' end,
-                 case when coalesce(fe.n_warn, 0) > 0 then '소화기 미점검·이상(' || fe.n_warn || '대)' end
+                 case when coalesce(cs.n_bad, 0) > 0 then '공사장 점검 미흡(' || cs.n_bad || '건)' end
                ], null) as r_arr
-          from all_fl a
-          left join fl_eh eh on eh.fl = a.fl
+          from all_st a
+          left join st_fe fe on fe.fl = a.fl and fe.st = a.st
+          left join st_eh eh on eh.fl = a.fl and eh.st = a.st
           left join fl_rw rw on rw.fl = a.fl
           left join fl_cs cs on cs.fl = a.fl
-          left join fl_fe fe on fe.fl = a.fl
       )
-      select fl, st, cardinality(r_arr)::int as cnt, to_jsonb(r_arr) as reasons
+      select fl, st, n_bad, cardinality(r_arr)::int as cnt, to_jsonb(r_arr) as reasons
         from eval
-       where cardinality(r_arr) >= 2
+       where (n_unck > 0 or n_bad > 0 or cardinality(r_arr) >= 2)
          and not exists (select 1 from public.ws_anomaly_ack ak where ak.ack_date = wd and ak.item_key = 'fr:' || fl || ':' || st)
     ) r;
 
-  -- 4번 월간 안전·예방 성과 요약 & 30번 실시간 안전 현황판 집계
+  -- 4번 월간 안전·예방 성과 요약 & 30번 실시간 안전 현황판 집계 (말일 1일 전 기준)
   select count(*)::int into m_fire_tot from public.fire_ext where active = true;
   select count(distinct fc.fe_id)::int, count(*) filter (where fc.state = '이상있음')::int
     into m_fire_done, m_fire_bad
     from public.fire_checks fc
-   where fc.ym = mc_ym and not fc.deleted;
+   where fc.ym = mc_ym and not fc.deleted
+     and (fc.entered_at is null or (fc.entered_at at time zone 'Asia/Seoul')::date <= mc_cutoff);
   select count(*)::int, coalesce(sum(coalesce(n_bad, 0)), 0)::int into m_cs_cnt, m_cs_bad
-    from public.cs_checks where not deleted and check_day between mc_start and mc_end;
-  select count(distinct work_day)::int into m_tbm_days from public.tbm where not deleted and work_day between mc_start and mc_end;
-  select count(*)::int into m_log_days from public.daily_log where log_date between mc_start and mc_end;
+    from public.cs_checks where not deleted and check_day between mc_start and mc_cutoff;
+  select count(distinct work_day)::int into m_tbm_days from public.tbm where not deleted and work_day between mc_start and mc_cutoff;
+  select count(*)::int into m_log_days from public.daily_log where log_date between mc_start and mc_cutoff;
   select count(*)::int into m_eh_li from public.eh_devices where active = true and coalesce(lithium, false) = true;
-  select count(*)::int into m_ano_ack from public.ws_anomaly_ack where ack_date between mc_start and mc_end;
-  select count(*)::int into m_dw_day from public.dw_day where not deleted and work_day between mc_start and mc_end;
-  select count(*)::int into m_dw_night from public.dw_night where not deleted and work_day between mc_start and mc_end;
-  select count(*)::int into m_df_cnt from public.dw_defect where not deleted and work_day between mc_start and mc_end;
+  select count(*)::int into m_ano_ack from public.ws_anomaly_ack where ack_date between mc_start and mc_cutoff;
+  select count(*)::int into m_dw_day from public.dw_day where not deleted and work_day between mc_start and mc_cutoff;
+  select count(*)::int into m_dw_night from public.dw_night where not deleted and work_day between mc_start and mc_cutoff;
+  select count(*)::int into m_df_cnt from public.dw_defect where not deleted and work_day between mc_start and mc_cutoff;
 
   v_fire_pct := case when m_fire_tot > 0 then least(100, round((m_fire_done::numeric / m_fire_tot) * 100)::int) else 100 end;
   v_paper := m_fire_done * 2 + m_cs_cnt * 3 + m_tbm_days * 12 + m_log_days * 6 + m_dw_day + m_dw_night + m_df_cnt * 2;
 
   monthly_rep := jsonb_build_object(
     'ym', mc_ym,
+    'startDate', to_char(mc_start, 'YYYY-MM-DD'),
+    'cutoffDate', to_char(mc_cutoff, 'YYYY-MM-DD'),
     'fireTotal', m_fire_tot,
     'fireDone', m_fire_done,
     'fireBad', m_fire_bad,
@@ -486,9 +497,11 @@ begin
     'liveBoard', live_board,
     'monthClose', jsonb_build_object(
       'ym', mc_ym,
-      'openDate', to_char(mc_open, 'YYYY-MM-DD'),
-      'closeDate', to_char(mc_end, 'YYYY-MM-DD'),
-      'isOpen', (kst_today >= mc_open and kst_today <= mc_end),
+      'startDate', to_char(mc_start, 'YYYY-MM-DD'),
+      'cutoffDate', to_char(mc_cutoff, 'YYYY-MM-DD'),
+      'openDate', to_char(mc_start, 'YYYY-MM-DD'),
+      'closeDate', to_char(mc_cutoff, 'YYYY-MM-DD'),
+      'isOpen', true,
       'water', m_water, 'elec', m_elec, 'ahu', m_ahu, 'eh', m_eh
     ),
     'repeatTop5', top5,

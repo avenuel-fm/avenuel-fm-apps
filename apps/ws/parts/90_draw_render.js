@@ -28,6 +28,8 @@ function render() {
   else if (S.view === 'hyd') html = renderHyd();
   else if (S.view === 'hydfl') html = S.hq ? renderHydFloor() : renderHyd();
   else if (S.view === 'eh') html = renderEh();
+  else if (S.view === 'thtrend') html = renderThTrend();
+  else if (S.view === 'stfolder') html = renderStFolder();
   else if (S.view === 'cs') html = renderCs();
   else if (S.view === 'csck') html = renderCsCk();
   else if (S.view === 'rw') html = renderRw();

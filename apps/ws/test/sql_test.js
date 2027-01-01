@@ -1244,8 +1244,25 @@ alter default privileges in schema public grant all on sequences to anon, authen
   await q("insert into ws_anomaly_ack (ack_date, item_key, cat, txt, acked_by) values ($1, 'eh:ES1', '', '', '김철수') on conflict (ack_date, item_key) do update set cat = '', txt = ''", [D]);
   ops1 = await call('ws_ops_summary', [tk, '']);
   ok((ops1.anomalyHistory || []).some(x => x.key === 'eh:ES1' && x.cat === '기한 임박' && x.txt.includes('팝업매장')), '이상징후 과거 빈 이력도 원본 내용으로 복원됨');
-  ok(ops1.monthClose && ops1.monthClose.openDate && ops1.monthClose.closeDate && ((new Date(ops1.monthClose.closeDate) - new Date(ops1.monthClose.openDate)) / 86400000) === 4, '월말 결산: 말일 4일 전 ~ 말일 일정 계산');
+  ok(ops1.monthClose && ops1.monthClose.isOpen === true && ops1.monthClose.cutoffDate && ops1.monthClose.startDate, '월말 결산: 상시 열람 · 매월 말일 1일 전 기준일 반환');
+  const mcLast = new Date(Date.UTC(Number(ops1.monthClose.ym.slice(0, 4)), Number(ops1.monthClose.ym.slice(5, 7)), 0)).getUTCDate();
+  ok(Number(ops1.monthClose.cutoffDate.slice(8, 10)) === mcLast - 1, '월말 결산: 기준일이 해당 월 마지막 날 1일 전 (' + ops1.monthClose.cutoffDate + ')');
+  await q("insert into fire_ext (fe_id, floor, store_name, no, name, qr_token, active) values ('FE_UNCK1', '1F', '샤넬', '1', '1F-1', 'QR_UNCK_0001', true) on conflict do nothing");
+  await q("insert into eh_stores (es_id, floor, store_name, active) values ('ES_W1', '1F', '고와트매장', true) on conflict do nothing");
+  await q("insert into eh_devices (eh_id, es_id, watts, lithium, active) values ('ED_W1', 'ES_W1', 5000, false, true) on conflict do nothing");
+  ops1 = await call('ws_ops_summary', [tk, '']);
+  ok((ops1.fireRadar || []).some(r => r.floor === '1F' && r.store === '샤넬' && (r.reasons || []).some(x => /소화기 1~5일 미점검/.test(x))), '화재 위험 체크: 소화기 1~5일 미완료 매장 리스트 노출');
+  ok(!(ops1.fireRadar || []).some(r => (r.reasons || []).some(x => /전열기 고부하/.test(x))), '화재 위험 체크: 전열기 고부하 항목 완전 삭제됨');
   ok(Array.isArray(ops1.fireRadar) && ops1.monthlyReport && typeof ops1.monthlyReport.paperSaved === 'number' && ops1.liveBoard && typeof ops1.liveBoard.firePct === 'number', '1단계(1·4·30번): fireRadar · monthlyReport · liveBoard 반환 확인');
+
+  // 47) 2단계(6·8번): 열화상 R·S·T·N 추이 + 매장별 통합 디지털 폴더
+  await db.exec(SQL('18_cad.sql'));
+  await db.exec(SQL('47_phase2_thermal_folder.sql')); await db.exec(SQL('47_phase2_thermal_folder.sql'));
+  const thS = await call('ws_thermal_save', [tk, J({ ym: '2026-12', panel: 'B1F LV-3', floor: 'B1F', r: 40.1, s: 39.8, t: 54.2, n: 38.9, flir: 'LV3.atr' })]);
+  const thL = await call('ws_thermal_list', [tk]);
+  const sfL = await call('ws_store_folder_list', [tk, '']);
+  ok(thS.ok && thL.ok && thL.rows.length === 1 && Number(thL.rows[0].delta) === 15.3 && sfL.ok && Array.isArray(sfL.cs), '2단계(6·8번): 열화상 R·S·T·N ΔT 계산 및 매장 통합 폴더 조회 확인');
+  ok(/permission denied/.test(await asErr('anon', 'select * from ws_thermal_trend')), '2단계: anon 의 ws_thermal_trend 직접 접근 차단');
 
   await db.exec(SQL('44_no_device_reg.sql')); await db.exec(SQL('44_no_device_reg.sql'));
   ok((await as('anon', 'select ws_login_names() r'))[0].r.ok === true, '무메일 접속: anon 으로 ws_login_names 호출 가능');
