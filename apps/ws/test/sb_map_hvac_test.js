@@ -215,9 +215,17 @@ async function open(b, opts) {
     edgeFixApply(); const after = xs();
     edgeFixRevert(); const back = xs();
     closeEdgeFix();
-    return { names, shown, after, back };
+    // 외벽 맞춤 정리 중에도 공조존 비활성화 + 도형 맞춤 정리에서 후방복도 제외 확인
+    openEdgeFix('wall');
+    const wallShown = getComputedStyle(document.querySelector('#hvac-zones-layer .hvac-zone')).display;
+    closeEdgeFix();
+    const prevCustom = getCustomStores(code);
+    saveCustomStores(code, prevCustom.concat([{ id: 'cor_skip', kind: CORRIDOR_KIND, name: '후방복도', base: 'M10000 5000L10100 5000L10100 5080L10000 5080Z', pathData: 'M10000 5000L10100 5000L10100 5080L10000 5080Z' }]));
+    const shapeHasCor = edgeFixPlan(8, 'shape').some(i => i.cor === 'cor_skip');
+    saveCustomStores(code, prevCustom);
+    return { names, shown, wallShown, shapeHasCor, after, back };
   });
-  ok(r16.names.includes('zb') && !r16.names.includes('za') && r16.shown !== 'none' && r16.after === '10000-10100 10100-10300' && r16.back === '10000-10100 10105-10300', '16) 공조존끼리 맞춤 · 되돌리기 ' + JSON.stringify(r16));
+  ok(r16.names.includes('zb') && !r16.names.includes('za') && r16.shown === 'none' && r16.wallShown === 'none' && !r16.shapeHasCor && r16.after === '10000-10100 10100-10300' && r16.back === '10000-10100 10105-10300', '16) 도형·외벽 맞춤 중 공조존 비활성화 · 도형 맞춤 후방복도 제외 · 되돌리기 ' + JSON.stringify(r16));
   // 17) 지하1층(B1) 기능실 자동 이름 B1 형식 · 공조존 드로잉 시 B1 공조기 조회
   const r17 = await f.evaluate(async () => {
     const b1Idx = FLOORS.findIndex(fl => fl.code === 'B1');
