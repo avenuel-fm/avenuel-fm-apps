@@ -1453,7 +1453,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v2.1.1</small>
+      <small>에비뉴엘 시설팀 · v2.1.2</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
@@ -4281,16 +4281,23 @@ tr.baek-gray.baek-hidden {
       iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; flex-direction:column; gap:4px; align-items:flex-end; width:100%;">${subRefRows}</div></td>`;
     } else if (isRemote) {
       const isRelinked = Boolean(item.relinked);
-      const btnLabel = isRelinked ? '재연결됨' : '연결';
-      const btnBg = isRelinked ? 'var(--navy)' : 'var(--white)';
-      const btnFg = isRelinked ? 'var(--white)' : 'var(--navy)';
+      const isRemRemembered = Boolean(item.remote_remembered || item.linked_panel);
+      const btnLabel = isRelinked ? '재연결됨' : (isRemRemembered ? '연결됨' : '연결');
+      const btnBg = (isRelinked || isRemRemembered) ? 'var(--navy)' : 'var(--white)';
+      const btnFg = (isRelinked || isRemRemembered) ? 'var(--white)' : 'var(--navy)';
       const btnTitle = isRelinked
         ? `이전 NO 위치가 달라져 동·판넬명(${item.linked_panel || item.name}) 기준으로 자동 재연결됨`
-        : '원격검침(.xls) 판넬 다시 연결';
+        : (isRemRemembered ? `연결 기억됨: ${item.linked_panel || item.name}` : '원격검침(.xls) 판넬 다시 연결');
       const iWidthCh = calcVisualChWidth(getElecIVal(item));
       iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; align-items:center; justify-content:flex-end; gap:8px; width:100%;"><input type="text" class="inline-click-edit i-col-edit" id="${prefix}elec_i_${item.row}" value="${iVal}" placeholder="-" style="width:calc(${iWidthCh}ch + 12px); text-align:right; padding:2px 4px; border:1px solid transparent; font-size:12px; font-weight:600;" title="클릭하여 I열 참고번호 수정" oninput="onElecIInputChange(${item.row}, this.value, this)"><button type="button" onclick="openRemoteRemapModal(${item.row})" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${btnBg}; color:${btnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${btnTitle}">${btnLabel}</button></div></td>`;
     } else {
-      iCellHtml = `<td class="col-tight" style="color:#94A3B8; text-align:right;">-</td>`;
+      const isManRemembered = Boolean(item.manual_remembered || item.linked_manual_label);
+      const mBtnLabel = isManRemembered ? '연결됨' : '연결';
+      const mBtnBg = isManRemembered ? 'var(--navy)' : 'var(--white)';
+      const mBtnFg = isManRemembered ? 'var(--white)' : 'var(--navy)';
+      const mLbl = String(item.linked_manual_label || '').replace(/</g, '&lt;');
+      const mTitle = isManRemembered ? `수검침 연결 기억됨: ${item.linked_manual_label || ''}` : '나란히 검수 수검침(.xlsx) 매장명과 연결';
+      iCellHtml = `<td class="col-tight" style="text-align:right;"><div style="display:flex; align-items:center; justify-content:flex-end; gap:6px; width:100%;"><span style="font-size:10.5px; color:var(--text-sub); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:74px;" title="${mLbl}">${mLbl || '-'}</span><button type="button" onclick="event.stopPropagation(); openManualRemapModal(${item.row})" style="height:22px; padding:0 6px; border:1px solid var(--navy); border-radius:var(--radius); background:${mBtnBg}; color:${mBtnFg}; font-size:10px; font-weight:600; cursor:pointer; white-space:nowrap; flex-shrink:0;" title="${mTitle}">${mBtnLabel}</button></div></td>`;
     }
 
     const renameHtml = item.rename_to
@@ -4298,7 +4305,7 @@ tr.baek-gray.baek-hidden {
       : '';
     const linkedHtml = item.linked_panel
       ? `<div style="font-size:10px; color:var(--navy); font-weight:500; margin-top:2px;">원격 연결: ${item.linked_panel}</div>`
-      : '';
+      : (item.linked_manual_label ? `<div style="font-size:10px; color:var(--navy); font-weight:500; margin-top:2px;">수검침 연결: ${item.linked_manual_label}</div>` : '');
     const hiddenTagHtml = item.user_hidden
       ? `<span style="margin-left:6px; padding:1px 5px; border:1px solid var(--text-sub); border-radius:var(--radius); font-size:10px; color:var(--text-sub);">숨김됨</span>`
       : '';
@@ -7717,7 +7724,7 @@ tr.baek-gray.baek-hidden {
           .join('')
       : ELEC_SOURCE_CACHE.manual_items
           .filter(x => !q || (x.label || '').toLowerCase().includes(q) || (x.gubun || '').toLowerCase().includes(q))
-          .map(x => `<tr id="src_man_${x.row}" data-label="${esc(x.label)}"><td style="text-align:center;">${esc(x.floor)}</td><td title="${esc(x.label)}">${esc(x.label)}</td><td style="text-align:center;">${esc(x.gubun)}</td><td style="text-align:right;font-weight:600;">${Number(x.value || 0).toLocaleString()}</td></tr>`)
+          .map(x => `<tr id="src_man_${x.row}" data-label="${esc(x.label)}" data-gubun="${esc(x.gubun)}"><td style="text-align:center;">${esc(x.floor)}</td><td title="${esc(x.label)}">${esc(x.label)}</td><td style="text-align:center;">${esc(x.gubun)}</td><td style="text-align:right;font-weight:600;">${Number(x.value || 0).toLocaleString()}</td></tr>`)
           .join('');
 
     left.innerHTML = `
@@ -7782,10 +7789,18 @@ tr.baek-gray.baek-hidden {
         const noStr = String(item.remote_no || getElecIVal(item) || '').replace(/[^0-9]/g, '');
         if (noStr) target = document.getElementById(`src_rem_${noStr}`);
       } else {
-        const nm = String(item.raw_b || item.name || '').replace(/\s+/g, '');
+        const nm = String(item.linked_manual_label || item.raw_b || item.name || '').replace(/\s+/g, '');
+        const gub = String(item.linked_manual_gubun || '').replace(/\s+/g, '');
         document.querySelectorAll('#splitLeftPane tr[data-label]').forEach(tr => {
-          if (!target && (tr.dataset.label || '').replace(/\s+/g, '').includes(nm)) target = tr;
+          const tLbl = (tr.dataset.label || '').replace(/\s+/g, '');
+          const tGub = (tr.dataset.gubun || '').replace(/\s+/g, '');
+          if (!target && tLbl.includes(nm) && (!gub || !tGub || tGub === gub)) target = tr;
         });
+        if (!target) {
+          document.querySelectorAll('#splitLeftPane tr[data-label]').forEach(tr => {
+            if (!target && (tr.dataset.label || '').replace(/\s+/g, '').includes(nm)) target = tr;
+          });
+        }
       }
       if (target) {
         target.classList.add('src-row-active');
@@ -8182,7 +8197,117 @@ tr.baek-gray.baek-hidden {
     if (checked) localStorage.setItem('avenuel_koone_exe_skip', '1');
     else localStorage.removeItem('avenuel_koone_exe_skip');
   }
+  let MANUAL_REMAP_TARGET_ROW = null;
+
+  async function openManualRemapModal(row) {
+    const item = getElecItem(row);
+    if (!item) return;
+    MANUAL_REMAP_TARGET_ROW = row;
+    await ensureElecSourceLoaded();
+    const titleEl = document.getElementById('remapManualTitle');
+    if (titleEl) titleEl.textContent = `수검침 원본 연결 — ${item.name || ''}`;
+    const inp = document.getElementById('remapManualSearch');
+    if (inp) inp.value = '';
+    renderManualRemapList();
+    const modal = document.getElementById('remapManualModal');
+    if (modal) modal.style.display = 'flex';
+  }
+
+  function closeManualRemapModal() {
+    const modal = document.getElementById('remapManualModal');
+    if (modal) modal.style.display = 'none';
+    MANUAL_REMAP_TARGET_ROW = null;
+  }
+
+  function renderManualRemapList() {
+    const tbody = document.getElementById('remapManualListBody');
+    if (!tbody) return;
+    const q = (document.getElementById('remapManualSearch')?.value || '').trim().toLowerCase();
+    const list = ELEC_SOURCE_CACHE.manual_items || [];
+    const filtered = list.filter(m =>
+      !q || (m.label || '').toLowerCase().includes(q) || (m.gubun || '').toLowerCase().includes(q) || (m.floor || '').toLowerCase().includes(q)
+    );
+    const cntEl = document.getElementById('remapManualCount');
+    if (cntEl) cntEl.textContent = `총 ${filtered.length}건`;
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="padding:16px; color:var(--text-sub); text-align:center;">나란히 검수로 불러온 수검침 데이터가 없습니다. (전력량계 수검침 엑셀을 먼저 업로드해 주세요)</td></tr>';
+      tbody._filtered = [];
+      return;
+    }
+    const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    tbody.innerHTML = filtered.map((m, idx) => `
+      <tr>
+        <td style="text-align:center;">${esc(m.floor)}</td>
+        <td style="text-align:left; font-weight:600;">${esc(m.label)}</td>
+        <td style="text-align:center;">${esc(m.gubun)}</td>
+        <td style="text-align:right; font-weight:600;">${Number(m.value || 0).toLocaleString()}</td>
+        <td style="text-align:center;"><button type="button" onclick="applyManualRemap(${idx})" style="height:26px; padding:0 10px; border:1px solid var(--navy); border-radius:var(--radius); background:var(--navy); color:var(--white); font-size:11px; font-weight:600; cursor:pointer;">연결</button></td>
+      </tr>
+    `).join('');
+    tbody._filtered = filtered;
+  }
+
+  async function applyManualRemap(idx) {
+    const tbody = document.getElementById('remapManualListBody');
+    const chosen = (tbody && tbody._filtered) ? tbody._filtered[idx] : null;
+    const item = getElecItem(MANUAL_REMAP_TARGET_ROW);
+    if (!chosen || !item) return;
+    const storeKey = item.raw_b || item.name;
+    try {
+      const res = await fetch(`${API_BASE}/api/save_manual_mapping`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ store_key: storeKey, label: chosen.label, gubun: chosen.gubun || '', floor: chosen.floor || '' })
+      });
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') throw new Error(data.message || '수검침 연결 저장 실패');
+
+      item.linked_manual_label = chosen.label;
+      item.linked_manual_gubun = chosen.gubun || '';
+      item.manual_remembered = true;
+      if (chosen.value !== null && chosen.value !== undefined) {
+        item.curr_c = chosen.value;
+        ELEC_EDITS[item.row] = String(chosen.value);
+      }
+      if (typeof markRowEdited === 'function') markRowEdited('elec', item.row);
+      closeManualRemapModal();
+      renderElecTable();
+      saveDraftToLocalStorage(false);
+      if (SPLIT_INSPECT_MODE && CURRENT_SUB_TAB === 'elec') highlightElecSourceRow(item);
+      showTopToast(`수검침 연결 기억됨: ${item.name} → ${chosen.label}`);
+    } catch (e) {
+      alert('수검침 연결 저장 오류: ' + e.message);
+    }
+  }
 </script>
+<div class="pdf-preview-modal" id="remapManualModal" style="display:none;" onclick="if(event.target===this) closeManualRemapModal()">
+  <div class="pdf-preview-card" style="max-width:720px; width:94%;">
+    <div class="pdf-preview-head">
+      <span id="remapManualTitle">수검침 원본 연결</span>
+      <button type="button" class="btn-nav" onclick="closeManualRemapModal()" style="height:26px;">닫기 ✕</button>
+    </div>
+    <div class="pdf-preview-body" style="padding:14px 16px; text-align:left; font-size:13px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+        <input type="text" id="remapManualSearch" placeholder="수검침 매장명/구분 검색 (예: 로에베, 아뇨나)" oninput="renderManualRemapList()" style="flex:1; height:34px; padding:0 10px; border:1px solid var(--line); border-radius:var(--radius); font-size:13px;">
+        <span id="remapManualCount" style="font-size:12px; color:var(--text-sub); white-space:nowrap;">총 0건</span>
+      </div>
+      <div style="max-height:360px; overflow-y:auto; border:1px solid var(--line); border-radius:var(--radius);">
+        <table class="data-table" style="margin:0;">
+          <thead>
+            <tr>
+              <th style="width:60px;">층</th>
+              <th>수검침 매장명</th>
+              <th style="width:80px;">구분</th>
+              <th style="width:100px;">지침값</th>
+              <th style="width:70px;">선택</th>
+            </tr>
+          </thead>
+          <tbody id="remapManualListBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
 <div class="pdf-preview-modal" id="kooneExeModal" onclick="if(event.target===this) closeKooneExeModal()">
   <div class="pdf-preview-card" style="max-width:480px; width:92%;">
     <div class="pdf-preview-head">

@@ -409,6 +409,58 @@ def save_remote_mapping_override(store_key, panel_name, dong="", no=None, base_d
     return data
 
 
+def load_manual_mapping_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_manual_mapping_override(store_key, label, gubun="", floor="", base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    data = load_manual_mapping_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    if label:
+        data[norm_key] = {
+            "label": str(label).strip(),
+            "gubun": str(gubun or "").strip(),
+            "floor": str(floor or "").strip(),
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def _resolve_manual_override_val(ov_entry, manual_items):
+    if not isinstance(ov_entry, dict) or not manual_items:
+        return None, "", ""
+    t_lbl = _norm_label(ov_entry.get("label", ""))
+    t_gub = _norm_label(ov_entry.get("gubun", ""))
+    if not t_lbl:
+        return None, "", ""
+    for m in manual_items:
+        if _norm_label(m.get("label", "")) == t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    for m in manual_items:
+        if t_lbl in _norm_label(m.get("label", "")) or _norm_label(m.get("label", "")) in t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    return None, ov_entry.get("label", ""), ov_entry.get("gubun", "")
+
+
 def load_elec_mode_overrides(base_dir=None):
     bdir = base_dir or ENGINE_BASE_DIR
     path = os.path.join(bdir, "elec_mode_overrides.json")
@@ -437,6 +489,58 @@ def save_elec_mode_override(store_key, mode, base_dir=None):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     return data
+
+
+def load_manual_mapping_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_manual_mapping_override(store_key, label, gubun="", floor="", base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    data = load_manual_mapping_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    if label:
+        data[norm_key] = {
+            "label": str(label).strip(),
+            "gubun": str(gubun or "").strip(),
+            "floor": str(floor or "").strip(),
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def _resolve_manual_override_val(ov_entry, manual_items):
+    if not isinstance(ov_entry, dict) or not manual_items:
+        return None, "", ""
+    t_lbl = _norm_label(ov_entry.get("label", ""))
+    t_gub = _norm_label(ov_entry.get("gubun", ""))
+    if not t_lbl:
+        return None, "", ""
+    for m in manual_items:
+        if _norm_label(m.get("label", "")) == t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    for m in manual_items:
+        if t_lbl in _norm_label(m.get("label", "")) or _norm_label(m.get("label", "")) in t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    return None, ov_entry.get("label", ""), ov_entry.get("gubun", "")
 
 
 def _resolve_remote_override(ov_entry, xls_items, avenuel_remote, all_remote, avenuel_no, all_no):
@@ -575,6 +679,58 @@ def save_elec_store_state(store_key, state, base_dir=None):
     return data
 
 
+def load_manual_mapping_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_manual_mapping_override(store_key, label, gubun="", floor="", base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    data = load_manual_mapping_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    if label:
+        data[norm_key] = {
+            "label": str(label).strip(),
+            "gubun": str(gubun or "").strip(),
+            "floor": str(floor or "").strip(),
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def _resolve_manual_override_val(ov_entry, manual_items):
+    if not isinstance(ov_entry, dict) or not manual_items:
+        return None, "", ""
+    t_lbl = _norm_label(ov_entry.get("label", ""))
+    t_gub = _norm_label(ov_entry.get("gubun", ""))
+    if not t_lbl:
+        return None, "", ""
+    for m in manual_items:
+        if _norm_label(m.get("label", "")) == t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    for m in manual_items:
+        if t_lbl in _norm_label(m.get("label", "")) or _norm_label(m.get("label", "")) in t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    return None, ov_entry.get("label", ""), ov_entry.get("gubun", "")
+
+
 def load_elec_mode_overrides(base_dir=None):
     bdir = base_dir or ENGINE_BASE_DIR
     path = os.path.join(bdir, "elec_mode_overrides.json")
@@ -603,6 +759,58 @@ def save_elec_mode_override(store_key, mode, base_dir=None):
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     return data
+
+
+def load_manual_mapping_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_manual_mapping_override(store_key, label, gubun="", floor="", base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    data = load_manual_mapping_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    if label:
+        data[norm_key] = {
+            "label": str(label).strip(),
+            "gubun": str(gubun or "").strip(),
+            "floor": str(floor or "").strip(),
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def _resolve_manual_override_val(ov_entry, manual_items):
+    if not isinstance(ov_entry, dict) or not manual_items:
+        return None, "", ""
+    t_lbl = _norm_label(ov_entry.get("label", ""))
+    t_gub = _norm_label(ov_entry.get("gubun", ""))
+    if not t_lbl:
+        return None, "", ""
+    for m in manual_items:
+        if _norm_label(m.get("label", "")) == t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    for m in manual_items:
+        if t_lbl in _norm_label(m.get("label", "")) or _norm_label(m.get("label", "")) in t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    return None, ov_entry.get("label", ""), ov_entry.get("gubun", "")
 
 
 def save_elec_usage_history(period, usage_map, base_dir=None):
@@ -1079,7 +1287,9 @@ def extract_meters_preview(config):
         avenuel_remote, all_remote, avenuel_no, all_no = parse_remote_meter_xls_full(config['remote_meter_path'])
         xls_items = parse_remote_meter_xls_list(config['remote_meter_path'])
     manual_dict = _load_manual_meter_dict(config.get('manual_meter_path'), use_month)
+    manual_items_list = parse_manual_meter_xlsx_list(config.get('manual_meter_path'), use_month) if _has_file(config.get('manual_meter_path')) else []
     remote_overrides = load_remote_mapping_overrides()
+    manual_overrides = load_manual_mapping_overrides()
     elec_store_states = load_elec_store_states()
     elec_mode_overrides = load_elec_mode_overrides()
     elec_history = load_elec_usage_history()
@@ -1185,11 +1395,26 @@ def extract_meters_preview(config):
                     if isinstance(n_val, int):
                         remote_no = n_val
             elif is_manual:
-                if manual_dict and raw_b:
+                man_ov = manual_overrides.get(norm_b)
+                linked_manual_label = ""
+                linked_manual_gubun = ""
+                manual_remembered = False
+                if man_ov:
+                    ov_m_val, ov_m_lbl, ov_m_gub = _resolve_manual_override_val(man_ov, manual_items_list)
+                    linked_manual_label = ov_m_lbl or (man_ov.get("label", "") if isinstance(man_ov, dict) else "")
+                    linked_manual_gubun = ov_m_gub or (man_ov.get("gubun", "") if isinstance(man_ov, dict) else "")
+                    manual_remembered = bool(linked_manual_label)
+                    if ov_m_val is not None:
+                        curr_c = ov_m_val
+                        match_source = 'manual_override'
+                if curr_c is None and manual_dict and raw_b:
                     curr_c = _lookup_manual_val([raw_b], manual_dict)
                     if curr_c is not None:
                         match_source = 'manual'
             else:
+                linked_manual_label = ""
+                linked_manual_gubun = ""
+                manual_remembered = False
                 ov_entry = remote_overrides.get(norm_b)
                 if ov_entry and (xls_items or avenuel_remote or all_remote):
                     curr_c, r_no, linked_panel_resolved, relinked_flag = _resolve_remote_override(
@@ -1280,6 +1505,10 @@ def extract_meters_preview(config):
                 "ratio": ratio if ratio is not None else "",
                 "avg_3m": avg_3m,
                 "linked_panel": linked_panel,
+                "remote_remembered": bool(ov_raw),
+                "linked_manual_label": locals().get("linked_manual_label", ""),
+                "linked_manual_gubun": locals().get("linked_manual_gubun", ""),
+                "manual_remembered": bool(locals().get("manual_remembered", False)),
                 "relinked": relinked_flag,
                 "user_hidden": (store_state == 'hidden'),
                 "mode_override": mode_ov or None,
@@ -1683,6 +1912,8 @@ def process_automation(config):
 
     manual_dict = _load_manual_meter_dict(config.get('manual_meter_path'), use_month)
     remote_overrides = load_remote_mapping_overrides()
+    manual_overrides = load_manual_mapping_overrides()
+    manual_items_list = parse_manual_meter_xlsx_list(config.get('manual_meter_path'), use_month) if _has_file(config.get('manual_meter_path')) else []
     elec_store_states = load_elec_store_states()
     elec_mode_overrides = load_elec_mode_overrides()
     usage_history_curr = {}
@@ -1833,7 +2064,10 @@ def process_automation(config):
         else:
             new_c_val = None
             if eff_is_manual:
-                if store_b:
+                man_ov_p = manual_overrides.get(norm_b)
+                if man_ov_p and manual_items_list:
+                    new_c_val, _, _ = _resolve_manual_override_val(man_ov_p, manual_items_list)
+                if new_c_val is None and store_b:
                     new_c_val = _lookup_manual_val([store_b], manual_dict)
             else:
                 ov_entry = remote_overrides.get(norm_b)

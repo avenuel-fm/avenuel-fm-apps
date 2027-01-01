@@ -24,6 +24,8 @@ from auto_sugwang_engine import (
     parse_manual_meter_xlsx_list,
     load_remote_mapping_overrides,
     save_remote_mapping_override,
+    load_manual_mapping_overrides,
+    save_manual_mapping_override,
     load_elec_store_states,
     save_elec_store_state,
     load_elec_mode_overrides,
@@ -271,6 +273,7 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                     "store_states": load_elec_store_states(BASE_DIR),
                     "mode_overrides": load_elec_mode_overrides(BASE_DIR),
                     "remote_mappings": load_remote_mapping_overrides(BASE_DIR),
+                    "manual_mappings": load_manual_mapping_overrides(BASE_DIR),
                 })
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})
@@ -741,6 +744,23 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                     return
                 save_remote_mapping_override(store_key, panel_name, dong=dong, no=no_val, base_dir=BASE_DIR)
                 self._send_json(200, {"status": "success", "store_key": store_key, "panel_name": panel_name, "dong": dong, "no": no_val})
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/save_manual_mapping":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+                store_key = (payload.get("store_key") or "").strip()
+                label = (payload.get("label") or "").strip()
+                gubun = (payload.get("gubun") or "").strip()
+                floor = (payload.get("floor") or "").strip()
+                if not store_key:
+                    self._send_json(400, {"status": "error", "message": "매장명이 비어 있습니다."})
+                    return
+                save_manual_mapping_override(store_key, label, gubun=gubun, floor=floor, base_dir=BASE_DIR)
+                self._send_json(200, {"status": "success", "store_key": store_key, "label": label, "gubun": gubun, "floor": floor})
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})
             return
