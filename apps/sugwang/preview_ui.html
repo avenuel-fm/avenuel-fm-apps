@@ -115,7 +115,8 @@ body {
 
 /* 메인 컨테이너 */
 .main-wrapper {
-  max-width: 1440px;
+  max-width: 1600px;
+  width: 100%;
   margin: 0 auto;
   padding: var(--sp-6) var(--sp-4) 80px;
 }
@@ -173,14 +174,14 @@ body {
 .step-prog-val { font-size: 13px; color: var(--navy); font-weight: 700; }
 .step-prog-item.warn .step-prog-val { color: var(--error); }
 
-/* 3번 영역 2열 배치 & 나란히 검수(Split View) — 전체화면 모달(.multi-col-grid)과 동일 규격 */
+/* 3번 영역 2열 배치 & 나란히 검수(Split View) — 기본은 항상 2열, 나란히 검수 시 1열 */
 .two-col-tables {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
   align-items: start;
 }
-@media (max-width: 1560px) {
+@media (max-width: 1024px) {
   .two-col-tables {
     grid-template-columns: 1fr;
   }
@@ -194,14 +195,26 @@ body {
 .split-left-pane {
   border: 1px solid var(--navy);
   border-radius: var(--radius);
-  background: var(--tint);
-  padding: var(--sp-2);
+  background: var(--white);
+  padding: 0;
   max-height: 680px;
   overflow: auto;
 }
 .split-right-pane {
+  border: 1px solid var(--navy);
+  border-radius: var(--radius);
+  background: var(--white);
+  padding: 0;
   max-height: 680px;
   overflow: auto;
+}
+.split-right-pane .data-table-wrap {
+  border: none;
+  margin-bottom: 0;
+}
+#splitLeftPane th,
+#splitRightPane.split-right-pane .data-table th {
+  top: 0 !important;
 }
 .row-edited > td:first-child {
   border-left: 3px solid var(--navy) !important;
@@ -1156,7 +1169,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v2.0.3</small>
+      <small>에비뉴엘 시설팀 · v2.0.4</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
@@ -1441,7 +1454,7 @@ tr.baek-gray.baek-hidden {
               <span class="fnb-pdf-name" style="max-width:210px;">수도계량기 검침표 PDF/이미지</span>
             </div>
             <span id="baekCheckBadge" style="font-size:12px; margin-left:auto;"></span>
-            <input type="file" id="baekPdfInput" accept=".pdf,image/*" style="display:none;" onchange="const f=this.files&&this.files[0]; this.value=''; if(f) uploadBaekPdf(f);">
+            <input type="file" id="baekPdfInput" accept=".pdf,image/*,.json" style="display:none;" onchange="const f=this.files&&this.files[0]; this.value=''; if(f) uploadBaekPdf(f);">
           </div>
           <div id="baekTwoColWrap" class="two-col-tables">
             <div class="data-table-wrap">
@@ -5141,6 +5154,67 @@ tr.baek-gray.baek-hidden {
     if (file) uploadBaekPdf(file);
   }
 
+  function applyBaekValuesMap(vals) {
+    const baekList = getActiveMeta().baek || [];
+    Object.entries(vals || {}).forEach(([rowStr, fields]) => {
+      const rNum = parseInt(rowStr, 10);
+      const stItem = baekList.find(x => x.row === rNum);
+      const applyField = (cf, pf) => {
+        if (fields[cf] !== undefined && fields[cf] !== null) {
+          onBaekCurrInputChange(rNum, cf, String(fields[cf]));
+        } else if (fields[`${cf}_usage`] !== undefined && fields[`${cf}_usage`] !== null) {
+          const prevNum = stItem ? (Number(stripCommas(getBaekPrevVal(stItem, pf))) || 0) : 0;
+          const calcCurr = prevNum + Number(fields[`${cf}_usage`]);
+          (BAEK_USAGE_NOTES[rNum] = BAEK_USAGE_NOTES[rNum] || {})[cf] = fields[`${cf}_note`] || '고장·사용량 적용';
+          onBaekCurrInputChange(rNum, cf, String(calcCurr), true);
+        }
+      };
+      applyField('h', 'c');
+      applyField('i', 'd');
+      applyField('j', 'e');
+    });
+    renderBaekTable();
+    if (document.getElementById('fsModal')?.classList.contains('active')) {
+      renderModalBaek();
+    }
+    saveDraftToLocalStorage(false);
+  }
+
+  async function importWsWaterMeterData(payload) {
+    const baekStores = (getActiveMeta().baek || []).map(x => ({
+      row: x.row, floor: x.floor, name: x.name, is_gray: Boolean(x.is_gray)
+    }));
+    if (!baekStores.length) {
+      throw new Error('먼저 1번 영역에서 임대업체관리비산정자료 파일을 첨부해 주세요.');
+    }
+    const stores = Array.isArray(payload) ? payload : (payload?.stores || []);
+    const res = await fetch(`${API_BASE}/api/import_ws_baek_json`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ym: payload?.ym || '', stores, baek_stores: baekStores })
+    });
+    const data = await res.json();
+    if (!res.ok || data.status !== 'success') throw new Error(data.message || '업무지원앱 수도검침 연동 실패');
+    applyBaekValuesMap(data.values || {});
+    showTopToast(`업무지원앱 수도검침 ${data.matched_count || 0}개소 자동 반영 완료`);
+    return data;
+  }
+
+  window.addEventListener('message', async (event) => {
+    const msg = event?.data;
+    if (!msg || msg.type !== 'WS_WATER_METER_DATA') return;
+    try {
+      const res = await importWsWaterMeterData(msg.payload || msg);
+      if (event.source && typeof event.source.postMessage === 'function') {
+        event.source.postMessage({ type: 'WS_WATER_METER_ACK', ok: true, matched_count: res.matched_count || 0 }, '*');
+      }
+    } catch (e) {
+      if (event.source && typeof event.source.postMessage === 'function') {
+        event.source.postMessage({ type: 'WS_WATER_METER_ACK', ok: false, error: e.message }, '*');
+      }
+    }
+  });
+
   async function uploadBaekPdf(file) {
     const baekStores = (getActiveMeta().baek || []).map(x => ({
       row: x.row,
@@ -5153,6 +5227,15 @@ tr.baek-gray.baek-hidden {
       return;
     }
     const fname = file.name || 'baek_meter.pdf';
+    if (fname.toLowerCase().endsWith('.json')) {
+      try {
+        const txt = await file.text();
+        await importWsWaterMeterData(JSON.parse(txt));
+      } catch (e) {
+        alert('업무지원앱 JSON 처리 중 오류: ' + e.message);
+      }
+      return;
+    }
     const period = getCurrentPeriodStr();
     const storesB64 = btoa(unescape(encodeURIComponent(JSON.stringify(baekStores))));
     try {
@@ -5174,31 +5257,7 @@ tr.baek-gray.baek-hidden {
         imgUrls: (data.img_urls || []).map(u => API_BASE + u)
       };
       refreshBaekPdfBoxes();
-
-      const vals = data.values || {};
-      const baekList = getActiveMeta().baek || [];
-      Object.entries(vals).forEach(([rowStr, fields]) => {
-        const rNum = parseInt(rowStr, 10);
-        const stItem = baekList.find(x => x.row === rNum);
-        const applyField = (cf, pf) => {
-          if (fields[cf] !== undefined && fields[cf] !== null) {
-            onBaekCurrInputChange(rNum, cf, String(fields[cf]));
-          } else if (fields[`${cf}_usage`] !== undefined && fields[`${cf}_usage`] !== null) {
-            const prevNum = stItem ? (Number(stripCommas(getBaekPrevVal(stItem, pf))) || 0) : 0;
-            const calcCurr = prevNum + Number(fields[`${cf}_usage`]);
-            (BAEK_USAGE_NOTES[rNum] = BAEK_USAGE_NOTES[rNum] || {})[cf] = fields[`${cf}_note`] || '고장·사용량 적용';
-            onBaekCurrInputChange(rNum, cf, String(calcCurr), true);
-          }
-        };
-        applyField('h', 'c');
-        applyField('i', 'd');
-        applyField('j', 'e');
-      });
-      renderBaekTable();
-      if (document.getElementById('fsModal')?.classList.contains('active')) {
-        renderModalBaek();
-      }
-      saveDraftToLocalStorage(false);
+      applyBaekValuesMap(data.values || {});
       showTopToast(`백 검침표 ${data.matched_count || 0}개소 반영 완료`);
     } catch (e) {
       alert('백 검침표 처리 중 오류: ' + e.message);
@@ -7224,20 +7283,22 @@ tr.baek-gray.baek-hidden {
           .join('');
 
     left.innerHTML = `
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-        <div style="display:flex; gap:4px;">
-          <button type="button" class="btn-nav ${isRemTab ? 'pri' : ''}" style="height:28px; font-size:12px;" onclick="ELEC_SOURCE_CACHE.tab='remote'; renderSplitLeftPane();">원격검침(.xls) ${ELEC_SOURCE_CACHE.remote_items.length}건</button>
-          <button type="button" class="btn-nav ${!isRemTab ? 'pri' : ''}" style="height:28px; font-size:12px;" onclick="ELEC_SOURCE_CACHE.tab='manual'; renderSplitLeftPane();">수검침(.xlsx) ${ELEC_SOURCE_CACHE.manual_items.length}건</button>
+      <div style="padding:8px 10px; background:var(--white); border-bottom:1px solid var(--line);">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+          <div style="display:flex; gap:4px;">
+            <button type="button" class="btn-nav ${isRemTab ? 'pri' : ''}" style="height:28px; font-size:12px;" onclick="ELEC_SOURCE_CACHE.tab='remote'; renderSplitLeftPane();">원격검침(.xls) ${ELEC_SOURCE_CACHE.remote_items.length}건</button>
+            <button type="button" class="btn-nav ${!isRemTab ? 'pri' : ''}" style="height:28px; font-size:12px;" onclick="ELEC_SOURCE_CACHE.tab='manual'; renderSplitLeftPane();">수검침(.xlsx) ${ELEC_SOURCE_CACHE.manual_items.length}건</button>
+          </div>
+          <input type="text" placeholder="판넬/매장명/NO 검색" value="${esc(ELEC_SOURCE_CACHE.query)}" oninput="ELEC_SOURCE_CACHE.query=this.value; renderSplitLeftPane();" style="height:28px; padding:0 8px; border:1px solid var(--line); border-radius:var(--radius); font-size:12px; width:150px;">
         </div>
-        <input type="text" placeholder="판넬/매장명/NO 검색" value="${esc(ELEC_SOURCE_CACHE.query)}" oninput="ELEC_SOURCE_CACHE.query=this.value; renderSplitLeftPane();" style="height:28px; padding:0 8px; border:1px solid var(--line); border-radius:var(--radius); font-size:12px; width:150px;">
+        <div style="font-size:11px; color:var(--text-sub);">파일: ${esc(isRemTab ? ELEC_SOURCE_CACHE.remote_filename : ELEC_SOURCE_CACHE.manual_filename) || '미첨부'} · 오른쪽 매장을 클릭하면 일치 행이 강조됩니다.</div>
       </div>
-      <div style="font-size:11px; color:var(--text-sub); margin-bottom:6px;">파일: ${esc(isRemTab ? ELEC_SOURCE_CACHE.remote_filename : ELEC_SOURCE_CACHE.manual_filename) || '미첨부'} · 오른쪽 매장을 클릭하면 일치 행이 강조됩니다.</div>
       <table style="width:100%; border-collapse:collapse; font-size:12px; background:var(--white);">
         <thead>
-          <tr style="background:var(--tint); position:sticky; top:0;">
+          <tr style="background:var(--tint);">
             ${isRemTab
-              ? '<th style="border:1px solid var(--line);padding:4px 6px;">NO</th><th style="border:1px solid var(--line);padding:4px 6px;">동</th><th style="border:1px solid var(--line);padding:4px 6px;">원격 판넬명</th><th style="border:1px solid var(--line);padding:4px 6px;">지침값</th>'
-              : '<th style="border:1px solid var(--line);padding:4px 6px;">층</th><th style="border:1px solid var(--line);padding:4px 6px;">매장명</th><th style="border:1px solid var(--line);padding:4px 6px;">구분</th><th style="border:1px solid var(--line);padding:4px 6px;">지침값</th>'}
+              ? '<th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">NO</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">동</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">원격 판넬명</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">지침값</th>'
+              : '<th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">층</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">매장명</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">구분</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">지침값</th>'}
           </tr>
         </thead>
         <tbody>${rowsHtml || '<tr><td colspan="4" style="padding:16px;text-align:center;color:var(--text-sub);">표시할 원본 데이터가 없습니다.</td></tr>'}</tbody>

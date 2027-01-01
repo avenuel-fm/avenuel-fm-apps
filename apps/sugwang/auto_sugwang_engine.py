@@ -3037,6 +3037,124 @@ def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
     }
 
 
+def map_ws_water_stores_to_baek(ws_stores, baek_stores):
+    """업무지원앱(apps/ws) 수도계량기 수검침(ws_mt_get) stores JSON을 백 검침 행(row)별 h/i/j 수치로 변환한다."""
+    import difflib
+
+    def _norm_ws_name(s, strip_parens=False):
+        txt = str(s or '')
+        if strip_parens:
+            txt = re.sub(r'\([^)]*\)', '', txt)
+        return re.sub(r'[^0-9A-Za-z가-힣]', '', txt).lower()
+
+    def _norm_ws_floor(s):
+        return re.sub(r'\s+', '', str(s or '')).upper()
+
+    def _to_num(v):
+        if v is None or v == '':
+            return None
+        if isinstance(v, (int, float)):
+            return int(round(v))
+        cleaned = re.sub(r'[^0-9.\-]', '', str(v))
+        if not cleaned or cleaned in ('.', '-', '-.'):
+            return None
+        try:
+            return int(round(float(cleaned)))
+        except ValueError:
+            return None
+
+    active_stores = [st for st in (baek_stores or []) if not st.get('is_gray')]
+    cartier_combined = next(
+        (st for st in active_stores if '까르띠에' in _norm_ws_name(st.get('name')) and '합산' in _norm_ws_name(st.get('name'))),
+        None,
+    )
+    cartier_parts = []
+    matched_values = {}
+
+    for ws_item in (ws_stores or []):
+        if not isinstance(ws_item, dict):
+            continue
+        rf = _norm_ws_floor(ws_item.get('floor'))
+        rn = _norm_ws_name(ws_item.get('name'))
+        rn_clean = _norm_ws_name(ws_item.get('name'), strip_parens=True)
+        if not rn:
+            continue
+
+        row_entry = {}
+        for m in (ws_item.get('meters') or []):
+            t = str(m.get('t') or '').strip()
+            ch = 'h' if '냉' in t else ('i' if '온' in t else ('j' if '환' in t else ''))
+            if not ch:
+                continue
+            v_num = _to_num(m.get('v'))
+            p_num = _to_num(m.get('prev'))
+            u_num = _to_num(m.get('use'))
+            broken = bool(m.get('broken'))
+            if v_num is not None and not broken:
+                row_entry[ch] = v_num
+            elif u_num is not None and u_num >= 0:
+                if p_num is not None:
+                    row_entry[ch] = p_num + u_num
+                else:
+                    row_entry[f"{ch}_usage"] = u_num
+                    row_entry[f"{ch}_note"] = '고장·사용량 적용' if broken else '사용량 적용'
+
+        if not row_entry:
+            continue
+
+        if cartier_combined and (not rf or rf == _norm_ws_floor(cartier_combined.get('floor'))) and rn_clean == '까르띠에':
+            cartier_parts.append(row_entry)
+            continue
+
+        same_floor = [st for st in active_stores if (not rf or not _norm_ws_floor(st.get('floor')) or _norm_ws_floor(st.get('floor')) == rf)]
+        if not same_floor:
+            same_floor = active_stores
+
+        target_st = None
+        for st in same_floor:
+            if _norm_ws_name(st.get('name')) == rn:
+                target_st = st
+                break
+        if target_st is None and rn_clean:
+            cands = [st for st in same_floor if _norm_ws_name(st.get('name'), strip_parens=True) == rn_clean]
+            if len(cands) == 1:
+                target_st = cands[0]
+        if target_st is None:
+            cands = [st for st in same_floor if _norm_ws_name(st.get('name')) and (_norm_ws_name(st.get('name')) in rn or rn in _norm_ws_name(st.get('name')))]
+            if len(cands) == 1:
+                target_st = cands[0]
+        if target_st is None:
+            best_score, best_st = 0.0, None
+            for st in same_floor:
+                sn = _norm_ws_name(st.get('name'))
+                if not sn:
+                    continue
+                sc = difflib.SequenceMatcher(None, rn, sn).ratio()
+                if sc > best_score:
+                    best_score, best_st = sc, st
+            if best_st is not None and best_score >= 0.68:
+                target_st = best_st
+
+        if target_st is not None:
+            matched_values[str(target_st['row'])] = row_entry
+
+    if cartier_combined and cartier_parts:
+        c_entry = {}
+        for ch in ('h', 'i', 'j'):
+            vals = [p[ch] for p in cartier_parts if p.get(ch) is not None]
+            if vals:
+                c_entry[ch] = sum(vals)
+        if c_entry:
+            matched_values[str(cartier_combined['row'])] = c_entry
+
+    return {
+        "status": "success",
+        "matched_count": len(matched_values),
+        "values": matched_values,
+        "message": f"업무지원앱 수도검침 {len(matched_values)}개소 반영 완료",
+    }
+
+
 def _backup_existing_outputs(output_dir, candidate_paths):
     """덮어쓰기 전 기존 결과물 파일이 있으면 output/_backup/타임스탬프 폴더로 백업한다."""
     existing = [p for p in (candidate_paths or []) if p and os.path.isfile(p)]

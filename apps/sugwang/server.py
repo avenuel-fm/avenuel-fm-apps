@@ -16,6 +16,7 @@ from auto_sugwang_engine import (
     extract_elec_bill_info,
     parse_fnb_gas_file,
     parse_baek_meter_file,
+    map_ws_water_stores_to_baek,
     match_fnb_store_from_text,
     parse_sangsu_receipt_image,
     parse_ebi_capture_image,
@@ -503,6 +504,18 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                 config = json.loads(post_data.decode("utf-8"))
                 result = extract_meters_preview(config)
                 self._send_json(200, result)
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
+        if parsed_url.path == "/api/import_ws_baek_json":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+                ws_stores = payload.get("stores") or []
+                baek_stores = payload.get("baek_stores") or []
+                res = map_ws_water_stores_to_baek(ws_stores, baek_stores)
+                self._send_json(200, res)
             except Exception as e:
                 self._send_json(500, {"status": "error", "message": str(e)})
             return
