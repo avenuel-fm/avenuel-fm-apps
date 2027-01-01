@@ -204,9 +204,70 @@ function closeLiveBoard() {
   if (el) el.remove();
 }
 
+let lbFloorOpen = {};
+
+function lbToggleFloor(fl) {
+  lbFloorOpen[fl] = lbFloorOpen[fl] === false ? true : false;
+  openLiveBoard();
+}
+
+function lbToggleAllFloors() {
+  const radars = (S.ops && Array.isArray(S.ops.fireRadar)) ? S.ops.fireRadar : [];
+  const fls = Array.from(new Set(radars.map(r => r.floor || '기타')));
+  const anyClosed = fls.some((fl, i) => (i === 0 ? lbFloorOpen[fl] === false : lbFloorOpen[fl] !== true));
+  fls.forEach(fl => { lbFloorOpen[fl] = anyClosed; });
+  openLiveBoard();
+}
+
 function openLiveBoard() {
   closeLiveBoard();
   const o = S.ops || {}, lb = o.liveBoard || {}, radars = Array.isArray(o.fireRadar) ? o.fireRadar : [];
+  const anos = Array.isArray(o.anomalies) ? o.anomalies : [];
+  const fc = (S.fire && S.fire.counts) || {};
+  const fireTot = lb.fireTotal != null ? lb.fireTotal : (fc.total || 0);
+  const fireDone = lb.fireDone != null ? lb.fireDone : ((fc.ok || 0) + (fc.bad || 0));
+  const firePct = lb.firePct != null ? lb.firePct : (fireTot ? Math.round((fireDone / fireTot) * 100) : 100);
+  const fireRemain = Math.max(0, fireTot - fireDone);
+
+  const flOrder = ['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', '7F', '8F', '9F', '10F', 'POPUP'];
+  const byFl = {};
+  radars.forEach(fr => {
+    const fl = fr.floor || '기타';
+    (byFl[fl] = byFl[fl] || []).push(fr);
+  });
+  const flKeys = Object.keys(byFl).sort((a, b) => {
+    const ia = flOrder.indexOf(a), ib = flOrder.indexOf(b);
+    if (ia !== -1 && ib !== -1) return ia - ib;
+    if (ia !== -1) return -1;
+    if (ib !== -1) return 1;
+    return a.localeCompare(b);
+  });
+  const hiCnt = radars.filter(x => x.level === '상').length;
+  const midCnt = radars.length - hiCnt;
+  const anoCats = {};
+  anos.forEach(a => { const c = a.cat || '기타'; anoCats[c] = (anoCats[c] || 0) + 1; });
+  const anoDesc = Object.keys(anoCats).length
+    ? Object.keys(anoCats).map(k => k + ' ' + anoCats[k] + '건').join(' · ')
+    : '미확인 이상징후 없음';
+
+  const radarAccHtml = flKeys.length
+    ? flKeys.map((fl, idx) => {
+        const list = byFl[fl];
+        const isOpen = idx === 0 ? lbFloorOpen[fl] !== false : lbFloorOpen[fl] === true;
+        const hasHi = list.some(x => x.level === '상');
+        return '<div class="lb-acc">' +
+          '<button type="button" class="lb-acc-hd" onclick="lbToggleFloor(\'' + h(fl) + '\')">' +
+            '<span class="l"><span class="optag' + (hasHi ? ' hot' : '') + '">' + h(fl) + '</span><span>' + h(fl) + ' 구역 (' + list.length + '건)</span></span>' +
+            '<span>' + (isOpen ? '▾ 접기' : '▸ 펼치기') + '</span>' +
+          '</button>' +
+          (isOpen ? '<div class="lb-acc-bd">' + list.map(fr =>
+            '<div class="strow"><span class="fname"><b><span class="fr-lv' + (fr.level === '상' ? ' hi' : '') + '">위험도 ' + h(fr.level) + '</span>' + h(fr.store) + '</b><small>' + h((fr.reasons || []).join(' · ')) + '</small></span>' +
+            '<button type="button" class="btn sm" onclick="closeLiveBoard();opsOpenMapRisk(\'' + h(fr.floor) + '\',\'' + h(fr.store) + '\',\'' + h((fr.reasons || []).join('|')) + '\')">지도 보기 ›</button></div>'
+          ).join('') + '</div>' : '') +
+        '</div>';
+      }).join('')
+    : '<div class="strow"><span class="fname"><small>현재 화재 위험 중첩 매장이 없습니다.</small></span></div>';
+
   const div = document.createElement('div');
   div.id = 'liveBoardOverlay';
   div.className = 'lb-wrap';
@@ -215,15 +276,23 @@ function openLiveBoard() {
     '<button type="button" class="btn sm" style="background:#fff;color:var(--navy)" onclick="closeLiveBoard()">닫기</button></div></div>' +
     '<div class="lb-body">' +
       '<div class="lb-kpis">' +
-        '<div class="lb-kpi"><small>당월 소화기 점검률</small><b>' + (lb.firePct != null ? lb.firePct : 100) + '%</b></div>' +
+        '<div class="lb-kpi"><small>당월 소화기 점검률</small><b>' + firePct + '%</b></div>' +
         '<div class="lb-kpi"><small>화재 위험 레이더</small><b class="' + (radars.length ? 'err' : '') + '">' + radars.length + '건' + (radars.length ? ' (주의)' : ' (안전)') + '</b></div>' +
         '<div class="lb-kpi"><small>금일 미확인 이상징후</small><b class="' + ((lb.anoCnt || 0) ? 'err' : '') + '">' + (lb.anoCnt || 0) + '건</b></div>' +
         '<div class="lb-kpi"><small>월 종이 서류 절감</small><b>약 ' + (lb.paperSaved || 0) + '장</b></div>' +
       '</div>' +
-      '<div class="card"><div class="card-hd"><span>금일 화재 위험 통합 레이더 현황</span><span class="optag' + (radars.length ? ' hot' : '') + '">' + radars.length + '건</span></div>' +
-        (radars.length ? radars.map(fr => '<div class="strow"><span class="fname"><b><span class="fr-lv' + (fr.level === '상' ? ' hi' : '') + '">위험도 ' + h(fr.level) + '</span>' + h(fr.floor) + ' · ' + h(fr.store) + '</b><small>' + h((fr.reasons || []).join(' · ')) + '</small></span>' +
-          '<button type="button" class="btn sm" onclick="closeLiveBoard();opsOpenMapRisk(\'' + h(fr.floor) + '\',\'' + h(fr.store) + '\',\'' + h((fr.reasons || []).join('|')) + '\')">지도 보기 ›</button></div>').join('')
-          : '<div class="strow"><span class="fname"><small>현재 화재 위험 중첩 매장이 없습니다.</small></span></div>') +
+      '<div class="lb-sum">' +
+        '<div class="lb-sum-hd"><b>핵심 안전 지표 3대 요약</b><span class="optag">자동 요약</span></div>' +
+        '<div class="lb-sum-grid">' +
+          '<div class="lb-sum-item"><small>① 당월 소화기 점검률</small><b>' + fireDone + ' / ' + fireTot + '대 완료 (' + firePct + '%)</b><span class="' + (fireRemain ? 'err' : '') + '">' + (fireRemain ? '미점검·이상 ' + fireRemain + '대 확인 필요' : '전 대수 점검 완료') + '</span></div>' +
+          '<div class="lb-sum-item"><small>② 화재 위험 레이더</small><b>' + flKeys.length + '개 층 · 총 ' + radars.length + '건 감지</b><span class="' + (radars.length ? 'err' : '') + '">' + (radars.length ? '위험도 상 ' + hiCnt + '건 · 중 ' + midCnt + '건' : '중첩 위험 매장 없음') + '</span></div>' +
+          '<div class="lb-sum-item"><small>③ 금일 미확인 이상징후</small><b>총 ' + (lb.anoCnt || 0) + '건 ' + ((lb.anoCnt || 0) ? '확인 대기' : '완료') + '</b><span>' + h(anoDesc) + '</span></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card"><div class="card-hd"><span>금일 화재 위험 현황</span><div style="display:flex;align-items:center;gap:6px">' +
+        (flKeys.length ? '<button type="button" class="btn sm" onclick="lbToggleAllFloors()">전체 펼치기/접기</button>' : '') +
+        '<span class="optag' + (radars.length ? ' hot' : '') + '">' + radars.length + '건</span></div></div>' +
+        radarAccHtml +
       '</div>' +
       '<div class="card"><div class="card-hd"><span>당월 예방 활동 요약</span></div>' +
         '<div class="strow"><span class="fname"><b>공사장 안전 순찰</b><small>당월 ' + (lb.csChecks || 0) + '회 실시 · 금일 미흡 ' + (lb.csBadToday || 0) + '건</small></span><span class="optag">정상 가동</span></div>' +
