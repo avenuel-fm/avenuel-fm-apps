@@ -36,8 +36,20 @@ IS_FROZEN = getattr(sys, "frozen", False)
 BASE_DIR = os.path.dirname(os.path.abspath(sys.executable)) if IS_FROZEN else os.path.dirname(os.path.abspath(__file__))
 RESOURCE_DIR = getattr(sys, "_MEIPASS", BASE_DIR) if IS_FROZEN else BASE_DIR
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+def _get_windows_desktop_dir():
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+            buf = ctypes.create_unicode_buffer(260)
+            if ctypes.windll.shell32.SHGetFolderPathW(0, 0x0010, 0, 0, buf) == 0 and buf.value:
+                return buf.value
+        except Exception:
+            pass
+    return os.path.join(os.path.expanduser("~"), "Desktop")
+
+
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
-DESKTOP_DIR = os.path.join(os.path.expanduser("~"), "Desktop")
+DESKTOP_DIR = _get_windows_desktop_dir()
 LAST_OUTPUT_DIR = DESKTOP_DIR if os.path.isdir(DESKTOP_DIR) else OUTPUT_DIR
 HISTORY_DIR = os.path.join(BASE_DIR, "data", "history")
 

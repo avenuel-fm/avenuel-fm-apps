@@ -1453,7 +1453,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v2.1.0</small>
+      <small>에비뉴엘 시설팀 · v2.1.1</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
@@ -6776,36 +6776,7 @@ tr.baek-gray.baek-hidden {
         dlBox.classList.add('show');
         document.getElementById('valBox').classList.add('show');
         if (typeof updateStepProgressBar === 'function') updateStepProgressBar(true);
-
-        // 자동 다운로드 트리거
-        if (suUrl) {
-          const a1 = document.createElement('a');
-          a1.href = suUrl;
-          a1.download = res.out_sugwang_name || '';
-          document.body.appendChild(a1);
-          a1.click();
-          a1.remove();
-        }
-        if (mgUrl) {
-          setTimeout(() => {
-            const a2 = document.createElement('a');
-            a2.href = mgUrl;
-            a2.download = res.out_mgmt_name || '';
-            document.body.appendChild(a2);
-            a2.click();
-            a2.remove();
-          }, 400);
-        }
-        if (elUrl) {
-          setTimeout(() => {
-            const a3 = document.createElement('a');
-            a3.href = elUrl;
-            a3.download = res.out_elec_name || '';
-            document.body.appendChild(a3);
-            a3.click();
-            a3.remove();
-          }, 800);
-        }
+        showTopToast(`파일 생성 완료: ${res.output_dir || '바탕화면 폴더'}`, 5000);
       } else {
         alert("오류 발생: " + res.message);
       }
