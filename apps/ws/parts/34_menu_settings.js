@@ -3,8 +3,9 @@ const MENU = [
   ['docs', '서류작업', [['tbm', 'TBM'], ['nw', '명일 작업 예정'], ['att', '출근현황'], ['ahu', '온습도/공조기/에어커튼 입력'], ['log', '종합업무일지'], ['risk', '위험작업신청서'], ['work', '주간/야간 작업내역']]],
   ['inspect', '점검', [['fire', '소화기/소화전/공기호흡기 점검'], ['eh', '전열필증'], ['thermal', '열화상 리포트 자동 작성'], ['thtrend', '열화상 R·S·T·N 온도 추이'], ['meter', '계량기 검침'], ['cs', '공사장 점검'], ['defect', '매장 하자 점검'], ['stfolder', '매장별 통합 디지털 폴더'], ['nearmiss', '아차사고 제보 · 사례집'], ['eqcard', '핵심 설비 QR 이력카드'], ['storecmp', '매장명 비교·수정']]],
   ['spec', '시방서 검색', null], ['mat', '자재현황', null], ['sugwang', '수광비 자동입력', null], ['liveboard', '안전 현황판', null], ['map', '지도', null], ['cad', 'CAD', null]];
-const menuOff = k => (S.menuOff || []).indexOf(k) !== -1;
-const menuCanOpen = () => false;
+const menuRawOff = k => (S.menuOff || []).indexOf(k) !== -1;
+const menuOff = k => isBoss() ? false : menuRawOff(k);
+const menuCanOpen = () => isBoss();
 /** 하위 메뉴 한 줄: 꺼졌거나 윗 메뉴가 꺼졌으면 아예 숨김. dis = 이 줄만 따로 막을 때(PC 전용 등) */
 function subRow(key, fn, bg, col, ico, name, sm, dis) {
   if (menuOff(key) || menuOff(key.split('.')[0])) return '';
@@ -23,11 +24,11 @@ const menuSeg = (k, label, off) => '<div class="seg setseg menuseg" role="group"
   '<button type="button" class="' + (off ? '' : 'on') + '" aria-pressed="' + !off + '" onclick="setMenu(\'' + k + '\',1)">켜짐</button><button type="button" class="' + (off ? 'on' : '') + '" aria-pressed="' + off + '" onclick="setMenu(\'' + k + '\',0)">꺼짐</button></div>';
 function menuSetHtml() {
   return MENU.map(m => {
-    const k = m[0], subs = m[2], off = menuOff(k);
+    const k = m[0], subs = m[2], off = menuRawOff(k);
     if (!subs) return '<div class="strow"><span class="fname"><b>' + m[1] + '</b>' + (k === 'mat' ? '<small>준비중</small>' : '') + '</span>' + menuSeg(k, m[1], off) + '</div>';
-    const open = !!(S.menuOpen && S.menuOpen[k]), on = subs.filter(x => !menuOff(k + '.' + x[0])).length;
+    const open = !!(S.menuOpen && S.menuOpen[k]), on = subs.filter(x => !menuRawOff(k + '.' + x[0])).length;
     return '<div class="strow"><button type="button" class="menuacc" aria-expanded="' + open + '" onclick="menuAcc(\'' + k + '\')"><span class="chev' + (open ? ' open' : '') + '">' + ICON.chev + '</span><span class="fname"><b>' + m[1] + '</b><small>하위 ' + subs.length + '개 중 ' + on + '개 노출</small></span></button>' + menuSeg(k, m[1], off) + '</div>' +
-      (open ? subs.map(x => '<div class="strow menusub"><span class="fname"><b>' + x[1] + '</b></span>' + menuSeg(k + '.' + x[0], x[1], menuOff(k + '.' + x[0])) + '</div>').join('') : '');
+      (open ? subs.map(x => '<div class="strow menusub"><span class="fname"><b>' + x[1] + '</b></span>' + menuSeg(k + '.' + x[0], x[1], menuRawOff(k + '.' + x[0])) + '</div>').join('') : '');
   }).join('');
 }
 function tile(k) { if (k === 'inspect') go('inspect'); else if (k === 'docs') go('docs'); else if (k === 'spec') { if (window.WS_API) openSpec(); else toast('시방서 검색은 바로가기 앱(Supabase)에서만 열립니다'); } else if (k === 'cad') { if (window.WS_API) go('cad'); else toast('CAD는 바로가기 앱(Supabase)에서만 열립니다'); } else if (k === 'map') { if (window.WS_API) { if (typeof themeDark === 'function' && themeDark()) toggleTheme(); go('map'); } else toast('지도는 바로가기 앱(Supabase)에서만 열립니다'); } }

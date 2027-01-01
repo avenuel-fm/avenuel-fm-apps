@@ -10,10 +10,10 @@ returns text[] language sql stable security definer set search_path = public as 
                         where k in ('docs', 'inspect', 'spec', 'map', 'cad', 'mat', 'sugwang', 'liveboard', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.thtrend', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.stfolder', 'inspect.nearmiss', 'inspect.eqcard', 'inspect.storecmp')), '{}'::text[]);
 $$;
 
--- 꺼진 칸은 소장·관리자·옵저버 포함 모든 인원에게 숨김·차단
+-- 꺼진 칸은 직원은 숨김·차단, 소장은 꺼짐 설정과 관계 없이 항상 열림
 create or replace function public.ws_menu_open_(p_role text)
 returns boolean language sql immutable set search_path = public as $$
-  select false;
+  select p_role = '소장';
 $$;
 
 -- 서버에서도 막기: 지도·시방서 등 자료 함수 맨 앞에서 부름 (상위·하위 메뉴 중 하나라도 꺼지면 차단)
