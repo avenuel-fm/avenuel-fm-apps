@@ -241,6 +241,7 @@ def parse_remote_meter_xls_full(xls_path):
     """
     with open(xls_path, 'r', encoding='utf-8', errors='ignore') as f:
         text = f.read()
+    text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', text)
     fixed_text = re.sub(r'&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)', '&amp;', text)
     root = ET.fromstring(fixed_text)
     ns = {'ss': SS_NS}
@@ -307,6 +308,539 @@ def parse_remote_meter_xls(xls_path):
     return avenuel_data, all_data
 
 
+import sys
+ENGINE_BASE_DIR = (
+    os.path.dirname(os.path.abspath(sys.executable))
+    if getattr(sys, "frozen", False)
+    else os.path.dirname(os.path.abspath(__file__))
+)
+
+
+def parse_remote_meter_xls_list(xls_path):
+    """원격검침 .xls 전체 행 목록 반환 (재연결 검색 모달용)."""
+    if not _has_file(xls_path):
+        return []
+    with open(xls_path, 'r', encoding='utf-8', errors='ignore') as f:
+        text = f.read()
+    text = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', text)
+    fixed_text = re.sub(r'&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)', '&amp;', text)
+    root = ET.fromstring(fixed_text)
+    ns = {'ss': SS_NS}
+    ws = root.find('ss:Worksheet', ns)
+    if ws is None:
+        return []
+    table = ws.find('ss:Table', ns)
+    if table is None:
+        return []
+    items = []
+    for r in table.findall('ss:Row', ns):
+        row_cells = {}
+        col_idx = 1
+        for c in r.findall('ss:Cell', ns):
+            idx_attr = c.attrib.get(f'{{{SS_NS}}}Index')
+            if idx_attr:
+                try:
+                    col_idx = int(idx_attr)
+                except ValueError:
+                    pass
+            d = c.find('ss:Data', ns)
+            row_cells[col_idx] = (d.text or '').strip() if d is not None and d.text is not None else ''
+            col_idx += 1
+        no_str = row_cells.get(1, '').strip()
+        dong = row_cells.get(2, '').strip()
+        panel_name = row_cells.get(5, '').strip()
+        end_val_str = row_cells.get(7, '').strip()
+        if not panel_name or not no_str.isdigit():
+            continue
+        end_val = None
+        if end_val_str and end_val_str != '-':
+            try:
+                end_val = round_half_up_int(float(end_val_str))
+            except ValueError:
+                end_val = None
+        is_avenuel = (dong in AVENUE_DONG_CANDIDATES or '에비뉴엘전용' in dong)
+        items.append({
+            "no": int(no_str),
+            "dong": dong,
+            "panel": panel_name,
+            "end_val": end_val,
+            "is_avenuel": is_avenuel,
+        })
+    items.sort(key=lambda x: (0 if x["is_avenuel"] else 1, x["no"]))
+    return items
+
+
+def load_remote_mapping_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "remote_mapping_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_remote_mapping_override(store_key, panel_name, dong="", no=None, base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "remote_mapping_overrides.json")
+    data = load_remote_mapping_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    if panel_name:
+        entry = {
+            "panel": str(panel_name).strip(),
+            "dong": str(dong or "").strip(),
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+        if no is not None and str(no).strip() != "":
+            try:
+                entry["no"] = int(no)
+            except (ValueError, TypeError):
+                pass
+        data[norm_key] = entry
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def load_manual_mapping_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_manual_mapping_override(store_key, label, gubun="", floor="", base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    data = load_manual_mapping_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    if label:
+        data[norm_key] = {
+            "label": str(label).strip(),
+            "gubun": str(gubun or "").strip(),
+            "floor": str(floor or "").strip(),
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def _resolve_manual_override_val(ov_entry, manual_items):
+    if not isinstance(ov_entry, dict) or not manual_items:
+        return None, "", ""
+    t_lbl = _norm_label(ov_entry.get("label", ""))
+    t_gub = _norm_label(ov_entry.get("gubun", ""))
+    if not t_lbl:
+        return None, "", ""
+    for m in manual_items:
+        if _norm_label(m.get("label", "")) == t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    for m in manual_items:
+        if t_lbl in _norm_label(m.get("label", "")) or _norm_label(m.get("label", "")) in t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    return None, ov_entry.get("label", ""), ov_entry.get("gubun", "")
+
+
+def load_elec_mode_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_mode_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_elec_mode_override(store_key, mode, base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_mode_overrides.json")
+    data = load_elec_mode_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    m = str(mode or "").strip().lower()
+    if m in ("remote", "manual"):
+        data[norm_key] = {"mode": m, "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def load_manual_mapping_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_manual_mapping_override(store_key, label, gubun="", floor="", base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    data = load_manual_mapping_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    if label:
+        data[norm_key] = {
+            "label": str(label).strip(),
+            "gubun": str(gubun or "").strip(),
+            "floor": str(floor or "").strip(),
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def _resolve_manual_override_val(ov_entry, manual_items):
+    if not isinstance(ov_entry, dict) or not manual_items:
+        return None, "", ""
+    t_lbl = _norm_label(ov_entry.get("label", ""))
+    t_gub = _norm_label(ov_entry.get("gubun", ""))
+    if not t_lbl:
+        return None, "", ""
+    for m in manual_items:
+        if _norm_label(m.get("label", "")) == t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    for m in manual_items:
+        if t_lbl in _norm_label(m.get("label", "")) or _norm_label(m.get("label", "")) in t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    return None, ov_entry.get("label", ""), ov_entry.get("gubun", "")
+
+
+def _resolve_remote_override(ov_entry, xls_items, avenuel_remote, all_remote, avenuel_no, all_no):
+    """
+    저장된 원격 재연결 정보(panel, dong, no)를 이번 달 .xls 목록과 대조한다.
+    - 같은 NO 위치에 동일한 동·판넬명이 있으면 (val, no, panel, relinked=False)
+    - 위치(NO)가 달라졌거나 이동했으면 동·판넬명 기준으로 자동 재매칭 후 (val, new_no, new_panel, relinked=True)
+    """
+    if not ov_entry:
+        return None, "", "", False
+    if isinstance(ov_entry, str):
+        saved_panel = ov_entry.strip()
+        saved_dong = ""
+        saved_no = None
+    elif isinstance(ov_entry, dict):
+        saved_panel = str(ov_entry.get("panel") or "").strip()
+        saved_dong = str(ov_entry.get("dong") or "").strip()
+        saved_no = ov_entry.get("no")
+        try:
+            saved_no = int(saved_no) if saved_no is not None else None
+        except (ValueError, TypeError):
+            saved_no = None
+    else:
+        return None, "", "", False
+
+    if not saved_panel:
+        return None, "", "", False
+
+    norm_sp = _norm_label(saved_panel)
+    norm_sd = _norm_label(saved_dong)
+
+    if xls_items:
+        # 1. 저장된 NO 위치에 동일한 동·판넬명이 그대로 있는지 확인
+        if saved_no is not None:
+            for it in xls_items:
+                if it.get("no") == saved_no:
+                    same_panel = (_norm_label(it.get("panel")) == norm_sp)
+                    same_dong = (not norm_sd) or (_norm_label(it.get("dong")) == norm_sd)
+                    if same_panel and same_dong:
+                        return it.get("end_val"), it.get("no"), it.get("panel"), False
+                    break
+
+        # 2. 위치(NO)가 달라졌거나 변경된 경우: 동 + 판넬명 정확 일치 우선 재매칭
+        matched = None
+        if norm_sd:
+            for it in xls_items:
+                if _norm_label(it.get("dong")) == norm_sd and _norm_label(it.get("panel")) == norm_sp:
+                    matched = it
+                    break
+        # 3. 판넬명 정확 일치 (에비뉴엘 우선 정렬되어 있음)
+        if matched is None:
+            for it in xls_items:
+                if _norm_label(it.get("panel")) == norm_sp:
+                    matched = it
+                    break
+        # 4. 부분 문자열 포함 매칭 (같은 동 우선)
+        if matched is None:
+            for it in xls_items:
+                ip = _norm_label(it.get("panel"))
+                if ip and (norm_sp in ip or ip in norm_sp):
+                    if not norm_sd or _norm_label(it.get("dong")) == norm_sd:
+                        matched = it
+                        break
+        if matched is None:
+            for it in xls_items:
+                ip = _norm_label(it.get("panel"))
+                if ip and (norm_sp in ip or ip in norm_sp):
+                    matched = it
+                    break
+
+        if matched is not None:
+            relinked = (saved_no is not None and matched.get("no") != saved_no) or (
+                bool(norm_sd) and _norm_label(matched.get("dong")) != norm_sd
+            )
+            return matched.get("end_val"), matched.get("no"), matched.get("panel"), relinked
+
+    # 폴백: dict 조회
+    val = _lookup_remote_val(saved_panel, norm_sp, avenuel_remote, all_remote)
+    n_val = _lookup_remote_val(saved_panel, norm_sp, avenuel_no, all_no)
+    relinked = (saved_no is not None and isinstance(n_val, int) and n_val != saved_no)
+    return val, (n_val if isinstance(n_val, int) else ""), saved_panel, relinked
+
+
+def load_elec_usage_history(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_usage_history.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def load_elec_store_states(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_store_states.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _unwrap_state_val(v):
+    if isinstance(v, dict):
+        return str(v.get("state") or "").strip().lower()
+    return str(v or "").strip().lower()
+
+
+def _unwrap_mode_val(v):
+    if isinstance(v, dict):
+        return str(v.get("mode") or "").strip().lower()
+    return str(v or "").strip().lower()
+
+
+def save_elec_store_state(store_key, state, base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_store_states.json")
+    data = load_elec_store_states(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    st = str(state or "").strip().lower()
+    if st in ("hidden", "deleted"):
+        data[norm_key] = {"state": st, "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def load_manual_mapping_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_manual_mapping_override(store_key, label, gubun="", floor="", base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    data = load_manual_mapping_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    if label:
+        data[norm_key] = {
+            "label": str(label).strip(),
+            "gubun": str(gubun or "").strip(),
+            "floor": str(floor or "").strip(),
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def _resolve_manual_override_val(ov_entry, manual_items):
+    if not isinstance(ov_entry, dict) or not manual_items:
+        return None, "", ""
+    t_lbl = _norm_label(ov_entry.get("label", ""))
+    t_gub = _norm_label(ov_entry.get("gubun", ""))
+    if not t_lbl:
+        return None, "", ""
+    for m in manual_items:
+        if _norm_label(m.get("label", "")) == t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    for m in manual_items:
+        if t_lbl in _norm_label(m.get("label", "")) or _norm_label(m.get("label", "")) in t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    return None, ov_entry.get("label", ""), ov_entry.get("gubun", "")
+
+
+def load_elec_mode_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_mode_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_elec_mode_override(store_key, mode, base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_mode_overrides.json")
+    data = load_elec_mode_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    m = str(mode or "").strip().lower()
+    if m in ("remote", "manual"):
+        data[norm_key] = {"mode": m, "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def load_manual_mapping_overrides(base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    if not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_manual_mapping_override(store_key, label, gubun="", floor="", base_dir=None):
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "manual_mapping_overrides.json")
+    data = load_manual_mapping_overrides(bdir)
+    norm_key = _norm_label(store_key)
+    if not norm_key:
+        return data
+    if label:
+        data[norm_key] = {
+            "label": str(label).strip(),
+            "gubun": str(gubun or "").strip(),
+            "floor": str(floor or "").strip(),
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
+    else:
+        data.pop(norm_key, None)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    return data
+
+
+def _resolve_manual_override_val(ov_entry, manual_items):
+    if not isinstance(ov_entry, dict) or not manual_items:
+        return None, "", ""
+    t_lbl = _norm_label(ov_entry.get("label", ""))
+    t_gub = _norm_label(ov_entry.get("gubun", ""))
+    if not t_lbl:
+        return None, "", ""
+    for m in manual_items:
+        if _norm_label(m.get("label", "")) == t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    for m in manual_items:
+        if t_lbl in _norm_label(m.get("label", "")) or _norm_label(m.get("label", "")) in t_lbl:
+            if not t_gub or _norm_label(m.get("gubun", "")) == t_gub:
+                return m.get("value"), m.get("label", ""), m.get("gubun", "")
+    return None, ov_entry.get("label", ""), ov_entry.get("gubun", "")
+
+
+def save_elec_usage_history(period, usage_map, base_dir=None):
+    if not period or not usage_map:
+        return
+    bdir = base_dir or ENGINE_BASE_DIR
+    path = os.path.join(bdir, "elec_usage_history.json")
+    data = load_elec_usage_history(bdir)
+    data[period] = usage_map
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def _compute_avg_3m(history, current_period, norm_key, prev_month_usage=None):
+    vals = []
+    if history and norm_key:
+        prior_periods = sorted([p for p in history.keys() if p < current_period], reverse=True)
+        for p in prior_periods:
+            v = (history.get(p) or {}).get(norm_key)
+            if isinstance(v, (int, float)) and v >= 0:
+                vals.append(float(v))
+                if len(vals) >= 3:
+                    break
+    if not vals and isinstance(prev_month_usage, (int, float)) and prev_month_usage > 0:
+        vals.append(float(prev_month_usage))
+    if not vals:
+        return None
+    return round(sum(vals) / len(vals), 1)
+
+
 def _lookup_remote_val(store_b, norm_b, avenuel_data, all_data):
     for data in (avenuel_data, all_data):
         if store_b in data:
@@ -363,12 +897,15 @@ def _load_manual_meter_dict(manual_meter_path, use_month):
         eff_b = raw_b or merged_b
         if eff_b:
             norm_s = re.sub(r'\s+', '', eff_b)
-            if raw_b:
+            c_norm = re.sub(r'\s+', '', c_lbl)
+            if raw_b and '비상' not in c_norm:
+                manual_dict[raw_b] = val
+                manual_dict[norm_s] = val
+            elif raw_b:
                 manual_dict.setdefault(raw_b, val)
                 manual_dict.setdefault(norm_s, val)
             if floor_lbl:
                 fl_norm = re.sub(r'\s+', '', floor_lbl)
-                c_norm = re.sub(r'\s+', '', c_lbl)
                 if '비상' in c_norm:
                     manual_dict[f"{fl_norm}{norm_s}-비상"] = val
                     manual_dict[f"{fl_norm}{norm_s}비상"] = val
@@ -376,6 +913,49 @@ def _load_manual_meter_dict(manual_meter_path, use_month):
                     manual_dict.setdefault(f"{fl_norm}{norm_s}", val)
     wb_manual.close()
     return manual_dict
+
+
+def parse_manual_meter_xlsx_list(manual_meter_path, use_month):
+    """전력량계 수검침(.xlsx) 원본 목록을 추출해 나란히 검수 좌측 표로 반환한다."""
+    items = []
+    if not _has_file(manual_meter_path):
+        return items
+    wb_manual = openpyxl.load_workbook(manual_meter_path, data_only=True)
+    man_sheet = '전력사용량 (25.11.07 수정본)'
+    if man_sheet not in wb_manual.sheetnames:
+        man_sheet = wb_manual.sheetnames[0]
+    ws_man_use = wb_manual[man_sheet]
+    a_merged_man = _build_merged_col_map(ws_man_use, 1)
+    b_merged_man = _build_merged_col_map(ws_man_use, 2)
+    man_curr_col = 4 + use_month
+    target_hdr_norm = f"{use_month}월지침"
+    for c_idx in range(4, ws_man_use.max_column + 1):
+        h_val = re.sub(r'\s+', '', str(ws_man_use.cell(3, c_idx).value or ''))
+        if h_val == target_hdr_norm or h_val.endswith(target_hdr_norm):
+            man_curr_col = c_idx
+            break
+    for r in range(5, ws_man_use.max_row + 1):
+        raw_b = str(ws_man_use.cell(r, 2).value or '').strip()
+        merged_b = b_merged_man.get(r, '')
+        c_lbl = str(ws_man_use.cell(r, 3).value or '').strip()
+        floor_lbl = str(ws_man_use.cell(r, 1).value or a_merged_man.get(r, '') or '').strip()
+        if raw_b == '사용량' or c_lbl == '사용량':
+            continue
+        val = ws_man_use.cell(r, man_curr_col).value
+        if val is None or not isinstance(val, (int, float)):
+            continue
+        eff_b = raw_b or merged_b
+        if not eff_b:
+            continue
+        items.append({
+            "row": r,
+            "floor": floor_lbl,
+            "label": eff_b,
+            "gubun": c_lbl,
+            "value": round_half_up_int(val),
+        })
+    wb_manual.close()
+    return items
 
 
 def _norm_label(s):
@@ -603,12 +1183,14 @@ def _shift_formula_cols(formula_str, min_col_idx=140, delta=1):
     return pattern.sub(_repl, formula_str)
 
 
-def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote, all_remote, manual_dict):
+def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote, all_remote, manual_dict, remote_overrides=None, xls_items=None, avenuel_no=None, all_no=None):
     """다중 계량기 행(발렌티노1층+실외기, 루이비통맨즈, 디올남성 등)의 하위 계량기 목록과 자동 매칭값을 반환한다."""
     norm_b = _norm_label(raw_b)
     f_upper = str(raw_c_formula or '').upper().replace(' ', '')
     if not f_upper.startswith('='):
         return None
+    if remote_overrides is None:
+        remote_overrides = load_remote_mapping_overrides()
 
     if '발렌티노1층+실외기' in norm_b or ('발렌티노' in norm_b and f'=K{r}+L{r}' in f_upper):
         specs = [
@@ -637,16 +1219,32 @@ def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote
         val = None
         src = "none"
         lookups = sp["lookups"]
+        ov_key = _norm_label(f"{raw_b}::{sp['col_letter']}")
+        ov_entry = remote_overrides.get(ov_key) if not sp["is_manual"] else None
+        linked_panel = ""
+        relinked = False
+        sub_remote_no = ""
         if sp["is_manual"]:
             val = _lookup_manual_val(lookups, manual_dict)
             if val is not None:
                 src = "manual"
         else:
-            if avenuel_remote or all_remote:
+            if ov_entry and (xls_items or avenuel_remote or all_remote):
+                val, r_no, linked_panel, relinked = _resolve_remote_override(
+                    ov_entry, xls_items or [], avenuel_remote, all_remote, avenuel_no or {}, all_no or {}
+                )
+                if val is not None:
+                    src = "remote_override"
+                if isinstance(r_no, int):
+                    sub_remote_no = r_no
+            elif avenuel_remote or all_remote:
                 for lk in lookups:
                     val = _lookup_remote_val(lk, _norm_label(lk), avenuel_remote, all_remote)
                     if val is not None:
                         src = "remote"
+                        n_val = _lookup_remote_val(lk, _norm_label(lk), avenuel_no or {}, all_no or {})
+                        if isinstance(n_val, int):
+                            sub_remote_no = n_val
                         break
         if val is not None:
             val = round_half_up_int(val)
@@ -655,7 +1253,10 @@ def _get_multi_meter_info(ws_v, ws_vals, r, raw_b, raw_c_formula, avenuel_remote
             "col": sp["col"],
             "col_letter": sp["col_letter"],
             "label": sp["label"],
-            "lookup": lookups[0],
+            "lookup": linked_panel or lookups[0],
+            "linked_panel": linked_panel,
+            "relinked": relinked,
+            "remote_no": sub_remote_no,
             "prev_val": prev_sub if isinstance(prev_sub, (int, float)) else "",
             "curr_val": val if isinstance(val, (int, float)) else "",
             "is_manual": sp["is_manual"],
@@ -681,9 +1282,18 @@ def extract_meters_preview(config):
     wb_form = openpyxl.load_workbook(mgmt_path, read_only=True, data_only=False)
 
     avenuel_remote, all_remote, avenuel_no, all_no = ({}, {}, {}, {})
+    xls_items = []
     if _has_file(config.get('remote_meter_path')):
         avenuel_remote, all_remote, avenuel_no, all_no = parse_remote_meter_xls_full(config['remote_meter_path'])
+        xls_items = parse_remote_meter_xls_list(config['remote_meter_path'])
     manual_dict = _load_manual_meter_dict(config.get('manual_meter_path'), use_month)
+    manual_items_list = parse_manual_meter_xlsx_list(config.get('manual_meter_path'), use_month) if _has_file(config.get('manual_meter_path')) else []
+    remote_overrides = load_remote_mapping_overrides()
+    manual_overrides = load_manual_mapping_overrides()
+    elec_store_states = load_elec_store_states()
+    elec_mode_overrides = load_elec_mode_overrides()
+    elec_history = load_elec_usage_history()
+    current_period = f"{target_year:04d}-{target_month:02d}"
 
     # 1. 전기검침기록-전기팀 입력@
     elec_list = []
@@ -728,9 +1338,23 @@ def extract_meters_preview(config):
             is_hidden = (r in hidden_elec_rows)
             if _is_excluded_elec_row(r, raw_b, b_merged.get(r, ''), type_i, ref_j, is_formula, is_hidden=is_hidden):
                 continue
+            store_state = _unwrap_state_val(elec_store_states.get(norm_b, ''))
+            if store_state == 'deleted':
+                continue
 
-            is_manual = ('수검침' in type_i) or (norm_b in ('1층구찌', '1층구찌-비상'))
-            sub_meters = _get_multi_meter_info(ws_v, ws_v, r, raw_b, formula_c_map.get(r, ''), avenuel_remote, all_remote, manual_dict)
+            mode_ov = _unwrap_mode_val(elec_mode_overrides.get(norm_b, ''))
+            if mode_ov == 'manual':
+                is_manual = True
+            elif mode_ov == 'remote':
+                is_manual = False
+            else:
+                is_manual = ('수검침' in type_i) or (norm_b in ('1층구찌', '1층구찌-비상', '다미아니'))
+            sub_meters = _get_multi_meter_info(
+                ws_v, ws_v, r, raw_b, formula_c_map.get(r, ''),
+                avenuel_remote, all_remote, manual_dict,
+                remote_overrides=remote_overrides, xls_items=xls_items,
+                avenuel_no=avenuel_no, all_no=all_no,
+            )
             is_multi_meter = bool(sub_meters)
 
             prev_d_disp = _floor_display_int(prev_d) if isinstance(prev_d, (int, float)) else (prev_d or "")
@@ -739,6 +1363,8 @@ def extract_meters_preview(config):
             match_source = 'none'
             remote_no = ""
             matched_child_label = None
+            linked_panel_resolved = ""
+            relinked_flag = False
             if is_multi_meter:
                 vals_only = [sm['curr_val'] for sm in sub_meters if isinstance(sm['curr_val'], (int, float))]
                 curr_c = sum(vals_only) if vals_only else prev_d_disp
@@ -769,32 +1395,57 @@ def extract_meters_preview(config):
                     if isinstance(n_val, int):
                         remote_no = n_val
             elif is_manual:
-                if manual_dict and raw_b:
+                man_ov = manual_overrides.get(norm_b)
+                linked_manual_label = ""
+                linked_manual_gubun = ""
+                manual_remembered = False
+                if man_ov:
+                    ov_m_val, ov_m_lbl, ov_m_gub = _resolve_manual_override_val(man_ov, manual_items_list)
+                    linked_manual_label = ov_m_lbl or (man_ov.get("label", "") if isinstance(man_ov, dict) else "")
+                    linked_manual_gubun = ov_m_gub or (man_ov.get("gubun", "") if isinstance(man_ov, dict) else "")
+                    manual_remembered = bool(linked_manual_label)
+                    if ov_m_val is not None:
+                        curr_c = ov_m_val
+                        match_source = 'manual_override'
+                if curr_c is None and manual_dict and raw_b:
                     curr_c = _lookup_manual_val([raw_b], manual_dict)
                     if curr_c is not None:
                         match_source = 'manual'
             else:
-                if (avenuel_remote or all_remote) and raw_b:
-                    curr_c = _lookup_remote_val(raw_b, norm_b, avenuel_remote, all_remote)
+                linked_manual_label = ""
+                linked_manual_gubun = ""
+                manual_remembered = False
+                ov_entry = remote_overrides.get(norm_b)
+                if ov_entry and (xls_items or avenuel_remote or all_remote):
+                    curr_c, r_no, linked_panel_resolved, relinked_flag = _resolve_remote_override(
+                        ov_entry, xls_items, avenuel_remote, all_remote, avenuel_no, all_no
+                    )
                     if curr_c is not None:
-                        match_source = 'remote'
-                elif (avenuel_remote or all_remote) and not raw_b and r in b_merged:
-                    for ck in _get_merged_child_remote_candidates(b_merged[r]):
-                        curr_c = _lookup_remote_val(ck, _norm_label(ck), avenuel_remote, all_remote)
+                        match_source = 'remote_override'
+                    if isinstance(r_no, int):
+                        remote_no = r_no
+                else:
+                    if (avenuel_remote or all_remote) and raw_b:
+                        curr_c = _lookup_remote_val(raw_b, norm_b, avenuel_remote, all_remote)
                         if curr_c is not None:
                             match_source = 'remote'
-                            matched_child_label = ck
-                            break
-                if (avenuel_no or all_no) and raw_b:
-                    n_val = _lookup_remote_val(raw_b, norm_b, avenuel_no, all_no)
-                    if isinstance(n_val, int):
-                        remote_no = n_val
-                elif (avenuel_no or all_no) and not raw_b and r in b_merged:
-                    for ck in ([matched_child_label] if matched_child_label else _get_merged_child_remote_candidates(b_merged[r])):
-                        n_val = _lookup_remote_val(ck, _norm_label(ck), avenuel_no, all_no)
+                    elif (avenuel_remote or all_remote) and not raw_b and r in b_merged:
+                        for ck in _get_merged_child_remote_candidates(b_merged[r]):
+                            curr_c = _lookup_remote_val(ck, _norm_label(ck), avenuel_remote, all_remote)
+                            if curr_c is not None:
+                                match_source = 'remote'
+                                matched_child_label = ck
+                                break
+                    if (avenuel_no or all_no) and raw_b:
+                        n_val = _lookup_remote_val(raw_b, norm_b, avenuel_no, all_no)
                         if isinstance(n_val, int):
                             remote_no = n_val
-                            break
+                    elif (avenuel_no or all_no) and not raw_b and r in b_merged:
+                        for ck in ([matched_child_label] if matched_child_label else _get_merged_child_remote_candidates(b_merged[r])):
+                            n_val = _lookup_remote_val(ck, _norm_label(ck), avenuel_no, all_no)
+                            if isinstance(n_val, int):
+                                remote_no = n_val
+                                break
 
             # 병합 셀로 인해 B열이 비어있던 서브계량기 행은 상위 매장명(또는 매칭된 -비상명) 표시
             if raw_b:
@@ -815,6 +1466,31 @@ def extract_meters_preview(config):
                 curr_c = round_half_up_int(curr_c)
 
             rename_to = ELEC_SAVE_RENAME_MAP.get(norm_b, '')
+            prev_usage_f = ws_v.cell(r, 6).value
+            avg_3m = _compute_avg_3m(elec_history, current_period, norm_b or _norm_label(display_name), prev_usage_f)
+            ov_raw = remote_overrides.get(norm_b)
+            linked_panel = linked_panel_resolved or (ov_raw.get("panel", "") if isinstance(ov_raw, dict) else str(ov_raw or ""))
+
+            # 그룹별 기간별 .xls 읽어들이기 시 참고(I열) 숫자를 최신 매칭 NO로 자동 최신화
+            latest_type_i = type_i
+            if is_multi_meter and sub_meters:
+                sep_i = '+' if '+' in type_i else ' '
+                old_toks = [t for t in re.split(r'[+\s]+', type_i.strip()) if t]
+                new_toks = []
+                for idx_sm, sm in enumerate(sub_meters):
+                    if sm.get('is_manual'):
+                        new_toks.append(old_toks[idx_sm] if idx_sm < len(old_toks) else '수검침')
+                    elif isinstance(sm.get('remote_no'), int):
+                        new_toks.append(str(sm['remote_no']))
+                    elif idx_sm < len(old_toks):
+                        new_toks.append(old_toks[idx_sm])
+                    else:
+                        new_toks.append(sm.get('col_letter', ''))
+                if any(isinstance(sm.get('remote_no'), int) for sm in sub_meters):
+                    latest_type_i = sep_i.join(new_toks)
+            elif not is_manual and isinstance(remote_no, int):
+                m_suffix = re.match(r'^\s*\d+\s*([가-힣A-Za-z].*)$', type_i)
+                latest_type_i = f"{remote_no}{m_suffix.group(1).strip()}" if m_suffix else str(remote_no)
 
             elec_list.append({
                 "row": r,
@@ -827,12 +1503,21 @@ def extract_meters_preview(config):
                 "prev_d": prev_d_disp,
                 "curr_c": curr_c if isinstance(curr_c, (int, float)) else "",
                 "ratio": ratio if ratio is not None else "",
+                "avg_3m": avg_3m,
+                "linked_panel": linked_panel,
+                "remote_remembered": bool(ov_raw),
+                "linked_manual_label": locals().get("linked_manual_label", ""),
+                "linked_manual_gubun": locals().get("linked_manual_gubun", ""),
+                "manual_remembered": bool(locals().get("manual_remembered", False)),
+                "relinked": relinked_flag,
+                "user_hidden": (store_state == 'hidden'),
+                "mode_override": mode_ov or None,
                 "is_manual": is_manual,
                 "is_formula": is_formula,
                 "is_multi_meter": is_multi_meter,
                 "sub_meters": sub_meters or [],
                 "match_source": match_source,
-                "type_i": type_i,
+                "type_i": latest_type_i,
                 "ref_j": ref_j,
                 "merge_group_name": "",
                 "merge_group_size": -1,
@@ -951,10 +1636,34 @@ def process_automation(config):
     output_dir = config.get('output_dir') or os.path.join(base_dir, 'output')
     os.makedirs(output_dir, exist_ok=True)
 
-    out_sugwang_path = os.path.join(output_dir, f"01 수광비 분석({target_year}년{target_month:02d}월 청구) - 완.xlsx")
-    out_mgmt_path = os.path.join(output_dir, f"{target_year}.{target_month:02d}월 요청_임대업체관리비산정자료({use_year}년 {use_month:02d}월 사용분)_완.xlsx")
+    custom_names = config.get('custom_output_names') or {}
+
+    def _clean_out_name(raw_name, ext, default_name):
+        s = os.path.basename(str(raw_name or '').strip())
+        s = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', s).strip()
+        if not s:
+            return default_name
+        if not s.lower().endswith(ext.lower()):
+            s = s + ext
+        return s
+
+    out_sugwang_name = _clean_out_name(
+        custom_names.get('sugwang'),
+        '.xlsx',
+        f"01 수광비 분석({target_year}년{target_month:02d}월 청구) - 완.xlsx",
+    )
+    out_mgmt_name = _clean_out_name(
+        custom_names.get('mgmt'),
+        '.xlsx',
+        f"{target_year}.{target_month:02d}월 요청_임대업체관리비산정자료({use_year}년 {use_month:02d}월 사용분)_완.xlsx",
+    )
+    out_sugwang_path = os.path.join(output_dir, out_sugwang_name)
+    out_mgmt_path = os.path.join(output_dir, out_mgmt_name)
     out_elec_path = None
-    pre_elec_out_path = os.path.join(output_dir, f"몰 수도광열비_전기({str(use_year)[-2:]}년 {use_month:02d}월분)_완.xlsx") if _has_file(config.get('elec_bill_path')) else None
+    pre_elec_out_path = os.path.join(
+        output_dir,
+        _clean_out_name(custom_names.get('elec'), '.xlsx', f"몰 수도광열비_전기({str(use_year)[-2:]}년 {use_month:02d}월분)_완.xlsx")
+    ) if _has_file(config.get('elec_bill_path')) else None
     pre_html_paths = [
         os.path.join(output_dir, f"전기검침기록_전체화면({use_year}.{use_month:02d}월).html"),
         os.path.join(output_dir, f"백검침_전체화면({use_year}.{use_month:02d}월).html"),
@@ -1079,23 +1788,27 @@ def process_automation(config):
         ws_mrv['P10'] = elec_gonggeup
         ws_mrv['P13'] = elec_kigeum
 
-    # 수도요금 사진 삽입 (기존 이미지 삭제 후 새 이미지 N7, S7 삽입; 에비사용량 탭에는 넣지 않음)
+    # 수도요금 사진 삽입 (기존 상수도·지하수 고지서 이미지는 첨부 여부와 무관하게 무조건 삭제 후 TwoCellAnchor로 셀 100% 채움)
     try:
-        # 새로 넣는 사진 자리(N7 / S7 근처)의 기존 사진만 지우고 다른 이미지는 남긴다.
-        if _has_file(u_in.get('sangsu_photo_path')):
-            _remove_images_in_area(ws_su_water, 5, 9, 13, 17)    # N~Q열, 5~9행
-        if _has_file(u_in.get('jiha_photo_path')):
-            _remove_images_in_area(ws_su_water, 5, 9, 18, 23)    # R~W열, 5~9행
+        from openpyxl.drawing.spreadsheet_drawing import TwoCellAnchor, AnchorMarker
+        _remove_images_in_area(ws_su_water, 5, 13, 13, 17)    # N~Q열, 5~13행 (상수도 고지서 영역)
+        _remove_images_in_area(ws_su_water, 5, 13, 18, 23)    # R~W열, 5~13행 (지하수 고지서 영역)
         if _has_file(u_in.get('sangsu_photo_path')):
             img1 = XLImage(u_in['sangsu_photo_path'])
-            img1.width = 300
-            img1.height = 200
-            ws_su_water.add_image(img1, 'N7')
+            # N7:Q12 병합 영역 전체에 꽉 채움 (0-indexed: col 13..17, row 6..12)
+            img1.anchor = TwoCellAnchor(
+                _from=AnchorMarker(col=13, colOff=0, row=6, rowOff=0),
+                to=AnchorMarker(col=17, colOff=0, row=12, rowOff=0),
+            )
+            ws_su_water.add_image(img1)
         if _has_file(u_in.get('jiha_photo_path')):
             img2 = XLImage(u_in['jiha_photo_path'])
-            img2.width = 300
-            img2.height = 200
-            ws_su_water.add_image(img2, 'S7')
+            # S7:U12 병합 영역 전체에 꽉 채움 (0-indexed: col 18..21, row 6..12)
+            img2.anchor = TwoCellAnchor(
+                _from=AnchorMarker(col=18, colOff=0, row=6, rowOff=0),
+                to=AnchorMarker(col=21, colOff=0, row=12, rowOff=0),
+            )
+            ws_su_water.add_image(img2)
     except Exception as e:
         warnings.append(f"수도요금 사진 삽입 경고: {e}")
 
@@ -1106,9 +1819,10 @@ def process_automation(config):
         orig_elec_name = os.path.basename(config['elec_bill_path'])
         stem, ext = os.path.splitext(orig_elec_name)
         if not stem.endswith('_완'):
-            out_elec_name = f"몰 수도광열비_전기({str(use_year)[-2:]}년 {use_month:02d}월분)_완.xlsx"
+            default_elec_name = f"몰 수도광열비_전기({str(use_year)[-2:]}년 {use_month:02d}월분)_완.xlsx"
         else:
-            out_elec_name = orig_elec_name
+            default_elec_name = orig_elec_name
+        out_elec_name = _clean_out_name(custom_names.get('elec'), '.xlsx', default_elec_name)
         out_elec_path = os.path.join(output_dir, out_elec_name)
         shutil.copy2(config['elec_bill_path'], out_elec_path)
         try:
@@ -1136,11 +1850,15 @@ def process_automation(config):
 
     wb_mgmt = openpyxl.load_workbook(out_mgmt_path, data_only=False)
 
-    # 5-0 (1순위). 백 검침@ 탭: F1/B3/G3 날짜 갱신 + O5:O60 값만 P5:P60으로 이관 + H,I,J -> C,D,E 이관
+    # 5-0 (1순위). 백 검침@ 탭: 상단 사용기간 월(E1/F1/L2)·부과월(B2)·B3/G3 갱신 + O5:O60 값만 P5:P60으로 이관 + H,I,J -> C,D,E 이관
     ws_baek = wb_mgmt['백 검침@']
     prev_use_month = use_month - 1 if use_month > 1 else 12
     prev_use_year = use_year if use_month > 1 else use_year - 1
-    ws_baek['F1'] = f"{target_month}월"
+    use_last_day = calendar.monthrange(use_year, use_month)[1]
+    ws_baek['E1'] = f"{use_year}년"
+    ws_baek['F1'] = f"{use_month}월"
+    ws_baek['B2'] = f"※ '{str(target_year)[-2:]}.{target_month:02d}월에 부과"
+    ws_baek['L2'] = f"{use_year}.{use_month:02d}.01 ~ {use_year}.{use_month:02d}.{use_last_day:02d}"
     ws_baek['B3'] = f"{prev_use_year}년 {prev_use_month:02d}월"
     ws_baek['G3'] = f"{use_year}년 {use_month:02d}월"
 
@@ -1185,12 +1903,20 @@ def process_automation(config):
     ws_elec_rec['B1'] = use_month
 
     avenuel_remote, all_remote, avenuel_no, all_no = ({}, {}, {}, {})
+    xls_items = []
     if _has_file(config.get('remote_meter_path')):
         avenuel_remote, all_remote, avenuel_no, all_no = parse_remote_meter_xls_full(config['remote_meter_path'])
+        xls_items = parse_remote_meter_xls_list(config['remote_meter_path'])
     else:
         warnings.append("원격검침(.xls) 파일이 없어 원격 검침값 자동 입력을 건너뛰었습니다.")
 
     manual_dict = _load_manual_meter_dict(config.get('manual_meter_path'), use_month)
+    remote_overrides = load_remote_mapping_overrides()
+    manual_overrides = load_manual_mapping_overrides()
+    manual_items_list = parse_manual_meter_xlsx_list(config.get('manual_meter_path'), use_month) if _has_file(config.get('manual_meter_path')) else []
+    elec_store_states = load_elec_store_states()
+    elec_mode_overrides = load_elec_mode_overrides()
+    usage_history_curr = {}
     if not _has_file(config.get('manual_meter_path')):
         warnings.append("월말 전력량계 수검침 파일이 없어 수검침 매장 자동 매칭을 건너뛰었습니다.")
 
@@ -1252,7 +1978,7 @@ def process_automation(config):
 
         is_excluded = _is_excluded_elec_row(
             r, store_b, b_merged_rec.get(r, ''), type_i, ref_j, is_c_formula, is_hidden=(r in hidden_rec_rows)
-        )
+        ) or (_unwrap_state_val(elec_store_states.get(norm_b)) in ('deleted', 'hidden'))
 
         # C열 -> D열 이관 (사용자가 웹 화면에서 전월지침 D를 직접 수정한 경우 수정값 우선)
         if not is_excluded and r in elec_prev_overrides:
@@ -1262,13 +1988,48 @@ def process_automation(config):
             if move_val is not None:
                 _safe_set_cell(ws_elec_rec, r, 4, move_val)
 
-        # 사용자가 I열(원격 계량기 번호)을 직접 수정한 경우 반영
+        # 다중 계량기 행 (발렌티노1층+실외기, 루이비통맨즈, 디올남성 등)
+        sub_meters = _get_multi_meter_info(
+            ws_elec_rec, ws_elec_vals, r, store_b, raw_c_val,
+            avenuel_remote, all_remote, manual_dict,
+            remote_overrides=remote_overrides, xls_items=xls_items,
+            avenuel_no=avenuel_no, all_no=all_no,
+        )
+
+        mode_ov = elec_mode_overrides.get(norm_b, '')
+        eff_is_manual = (mode_ov == 'manual') if mode_ov in ('manual', 'remote') else (('수검침' in type_i) or (norm_b in ('1층구찌', '1층구찌-비상', '다미아니')))
+
+        # 사용자가 I열(원격 계량기 번호)을 직접 수정한 경우 반영, 미수정 시 최신 .xls NO 자동 반영
         if not is_excluded and r in elec_i_overrides:
             iv_str = elec_i_overrides[r]
             _safe_set_cell(ws_elec_rec, r, 9, int(iv_str) if iv_str.isdigit() else iv_str)
-
-        # 다중 계량기 행 (발렌티노1층+실외기, 루이비통맨즈, 디올남성 등)
-        sub_meters = _get_multi_meter_info(ws_elec_rec, ws_elec_vals, r, store_b, raw_c_val, avenuel_remote, all_remote, manual_dict)
+        elif not is_excluded and (avenuel_no or all_no) and not eff_is_manual:
+            if sub_meters and any(isinstance(sm.get('remote_no'), int) for sm in sub_meters):
+                sep_i = '+' if '+' in type_i else ' '
+                old_toks = [t for t in re.split(r'[+\s]+', type_i.strip()) if t]
+                new_toks = []
+                for idx_sm, sm in enumerate(sub_meters):
+                    if sm.get('is_manual'):
+                        new_toks.append(old_toks[idx_sm] if idx_sm < len(old_toks) else '수검침')
+                    elif isinstance(sm.get('remote_no'), int):
+                        new_toks.append(str(sm['remote_no']))
+                    elif idx_sm < len(old_toks):
+                        new_toks.append(old_toks[idx_sm])
+                _safe_set_cell(ws_elec_rec, r, 9, sep_i.join(new_toks))
+            else:
+                ov_entry_i = remote_overrides.get(norm_b)
+                matched_no_i = None
+                if ov_entry_i and (xls_items or avenuel_no or all_no):
+                    _, r_no_i, _, _ = _resolve_remote_override(ov_entry_i, xls_items, avenuel_remote, all_remote, avenuel_no, all_no)
+                    if isinstance(r_no_i, int):
+                        matched_no_i = r_no_i
+                elif store_b:
+                    n_val_i = _lookup_remote_val(store_b, norm_b, avenuel_no, all_no)
+                    if isinstance(n_val_i, int):
+                        matched_no_i = n_val_i
+                if isinstance(matched_no_i, int):
+                    m_suf = re.match(r'^\s*\d+\s*([가-힣A-Za-z].*)$', type_i)
+                    _safe_set_cell(ws_elec_rec, r, 9, f"{matched_no_i}{m_suf.group(1).strip()}" if m_suf else matched_no_i)
         if sub_meters:
             sub_ovr = elec_sub_overrides.get(r, {})
             for sm in sub_meters:
@@ -1302,11 +2063,19 @@ def process_automation(config):
             _safe_set_cell(ws_elec_rec, r, 3, round_half_up_int(elec_user_overrides[r]))
         else:
             new_c_val = None
-            if '수검침' in type_i or norm_b in ('1층구찌', '1층구찌-비상'):
-                if store_b:
+            if eff_is_manual:
+                man_ov_p = manual_overrides.get(norm_b)
+                if man_ov_p and manual_items_list:
+                    new_c_val, _, _ = _resolve_manual_override_val(man_ov_p, manual_items_list)
+                if new_c_val is None and store_b:
                     new_c_val = _lookup_manual_val([store_b], manual_dict)
             else:
-                if (avenuel_remote or all_remote) and store_b:
+                ov_entry = remote_overrides.get(norm_b)
+                if ov_entry and (xls_items or avenuel_remote or all_remote):
+                    new_c_val, _, _, _ = _resolve_remote_override(
+                        ov_entry, xls_items, avenuel_remote, all_remote, avenuel_no, all_no
+                    )
+                elif (avenuel_remote or all_remote) and store_b:
                     new_c_val = _lookup_remote_val(store_b, norm_b, avenuel_remote, all_remote)
                 elif (avenuel_remote or all_remote) and not store_b and r in b_merged_rec:
                     for ck in _get_merged_child_remote_candidates(b_merged_rec[r]):
@@ -1317,11 +2086,25 @@ def process_automation(config):
             if new_c_val is not None:
                 _safe_set_cell(ws_elec_rec, r, 3, round_half_up_int(new_c_val))
 
+        # 당월 사용량 히스토리 수집 (3개월 평균 계산용)
+        try:
+            c_final = ws_elec_rec.cell(r, 3).value
+            d_final = ws_elec_rec.cell(r, 4).value
+            e_ratio = ws_elec_rec.cell(r, 5).value
+            if isinstance(c_final, (int, float)) and isinstance(d_final, (int, float)):
+                mult = float(e_ratio) if isinstance(e_ratio, (int, float)) and float(e_ratio) > 0 else 1.0
+                u_calc = (float(c_final) - float(d_final)) * mult
+                if u_calc >= 0 and norm_b:
+                    usage_history_curr[norm_b] = round(u_calc, 1)
+        except Exception:
+            pass
+
         # 저장 시 매장명 일괄 변경 (브리오슈도레주방, 포멜라토, 던힐, 벨그라비아, 11-55, 스페이스눌, 쌩메죵 등)
         if norm_b in ELEC_SAVE_RENAME_MAP:
             _safe_set_cell(ws_elec_rec, r, 2, ELEC_SAVE_RENAME_MAP[norm_b])
 
     # MCP-A6-쇼케이스 ~ PECK순환펌프: 엑셀 B열 병합 및 '더 페어링'으로 변경 저장
+    save_elec_usage_history(f"{target_year:04d}-{target_month:02d}", usage_history_curr)
     if tp_start_r is not None and tp_end_r is not None and tp_end_r > tp_start_r:
         ws_elec_rec.merge_cells(start_row=tp_start_r, start_column=2, end_row=tp_end_r, end_column=2)
         _safe_set_cell(ws_elec_rec, tp_start_r, 2, '더 페어링')
@@ -1403,26 +2186,97 @@ def process_automation(config):
             other_gas_usage_sum += usage
             other_gas_amount_sum += amount
 
-    # 5-4. 단가산출-전店用@ 탭 값 주입
+    # 5-4. 단가산출-전店用@ 탭 값 주입 및 3중 정합성 검산
     ws_unit = wb_mgmt['단가산출-전店用@']
+    ws_unit_prev = wb_mgmt_vals['단가산출-전店用@'] if '단가산출-전店用@' in wb_mgmt_vals.sheetnames else None
+
+    def _prev_unit_num(addr):
+        if ws_unit_prev is None:
+            return None
+        v = ws_unit_prev[addr].value
+        return round(float(v), 2) if isinstance(v, (int, float)) else None
+
+    prev_unit_snapshot = {
+        a: _prev_unit_num(a)
+        for a in ('I20', 'L20', 'O20', 'E37', 'I37', 'E40', 'I40', 'E45', 'I45')
+    }
+
+    # 항목 4: 단가산출-전店用@ 상단 제목을 사용기간 월로 자동 갱신
+    ws_unit['A1'] = f"에비뉴엘 월드타워점 {use_year}년 {use_month}월 임대매장 수도광열비 단가산출내역"
     ws_unit['I5'] = elec_kwh_val
     ws_unit['E5'] = elec_gonggeup
     ws_unit['E13'] = elec_kigeum
 
-    tot_water_ton = ws_su_water['F8'].value or 1
-    ebi_water_ton = (ws_su_water['I15'].value or 0)
-    ratio = ebi_water_ton / tot_water_ton if tot_water_ton else 0
+    def _cell_num(ws_f, ws_v, addr, default=0.0):
+        v = ws_f[addr].value if ws_f is not None else None
+        if isinstance(v, (int, float)):
+            return float(v)
+        if ws_v is not None:
+            vv = ws_v[addr].value
+            if isinstance(vv, (int, float)):
+                return float(vv)
+        return float(default)
 
-    g10 = floor_num(sangsu_bill * ratio)
-    g11 = floor_num(hasu_bill * ratio)
-    g12 = floor_num(water_fund_bill * ratio)
-    b10 = floor_num(ebi_water_ton)
+    # 항목 5: 수도요금!S20:S22 실제 수식 = O20*(MRV!B10/F8), MRV!B10 = 수도요금!I15 + 수도요금!T25(=I25*S23%)
+    tot_water_ton = _cell_num(ws_su_water, ws_su_water_vals, 'F8', 1.0) or 1.0
+    i15_water_ton = _cell_num(ws_su_water, ws_su_water_vals, 'I15', 0.0)
+    i25_water_ton = _cell_num(ws_su_water, ws_su_water_vals, 'I25', 0.0)
+    s23_water_pct = _cell_num(ws_su_water, ws_su_water_vals, 'S23', 0.0)
+    t25_water_ton = i25_water_ton * (s23_water_pct / 100.0)
+    ebi_water_ton = i15_water_ton + t25_water_ton
+    ratio = ebi_water_ton / tot_water_ton if tot_water_ton else 0.0
 
-    ws_unit['I20'] = g10
-    ws_unit['L20'] = g11
-    ws_unit['O20'] = g12
-    ws_unit['E20'] = g10 + g11 + g12
-    ws_unit['G20'] = b10
+    py_g10 = int(round(sangsu_bill * ratio))
+    py_g11 = int(round(hasu_bill * ratio))
+    py_g12 = int(round(water_fund_bill * ratio))
+    py_b10 = int(round(ebi_water_ton))
+
+    # 항목 6: MRV 연료고지서(급탕 B117/G117, 난방 B82/G82, 연료전지 B49/G49) 원본 수식 계산
+    ws_su_gas = wb_su['도시가스요금-연료전지 전기생산량'] if '도시가스요금-연료전지 전기생산량' in wb_su.sheetnames else None
+    ws_su_gas_vals = wb_su_vals['도시가스요금-연료전지 전기생산량'] if '도시가스요금-연료전지 전기생산량' in wb_su_vals.sheetnames else None
+    if ws_su_gas is not None:
+        r30_pct = _cell_num(ws_su_gas, ws_su_gas_vals, 'R30', 0.0) / 100.0
+        r70_pct = _cell_num(ws_su_gas, ws_su_gas_vals, 'R70', 0.0) / 100.0
+        e22 = _cell_num(ws_su_gas, ws_su_gas_vals, 'E22', 0.0)
+        f22 = _cell_num(ws_su_gas, ws_su_gas_vals, 'F22', 0.0)
+        g22 = _cell_num(ws_su_gas, ws_su_gas_vals, 'G22', 0.0)
+        h22 = _cell_num(ws_su_gas, ws_su_gas_vals, 'H22', 0.0)
+        e31 = _cell_num(ws_su_gas, ws_su_gas_vals, 'E31', 0.0)
+        f31 = _cell_num(ws_su_gas, ws_su_gas_vals, 'F31', 0.0)
+        g31 = _cell_num(ws_su_gas, ws_su_gas_vals, 'G31', 0.0)
+        h31 = _cell_num(ws_su_gas, ws_su_gas_vals, 'H31', 0.0)
+        e63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'E63', 0.0)
+        f63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'F63', 0.0)
+        g63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'G63', 0.0)
+        h63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'H63', 0.0)
+        i63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'I63', 0.0)
+        j63 = _cell_num(ws_su_gas, ws_su_gas_vals, 'J63', 0.0)
+        e72 = _cell_num(ws_su_gas, ws_su_gas_vals, 'E72', 0.0)
+        f72 = _cell_num(ws_su_gas, ws_su_gas_vals, 'F72', 0.0)
+        g72 = _cell_num(ws_su_gas, ws_su_gas_vals, 'G72', 0.0)
+        h72 = _cell_num(ws_su_gas, ws_su_gas_vals, 'H72', 0.0)
+
+        s71 = g72 * r70_pct
+        v71 = h72 * r70_pct
+        y71 = e72 * r70_pct
+        ab71 = f72 * r70_pct
+
+        s31 = e31 * r30_pct + s71
+        v31 = f31 * r30_pct + v71
+        y31 = g31 * r30_pct + y71
+        ab31 = h31 * r30_pct + ab71
+
+        v32 = (i63 * r30_pct) / 42.399
+        ab32 = j63 * r30_pct
+
+        py_hot_usage = int(round(g22 + y31 + e63))
+        py_hot_amt = int(round(h22 + ab31 + f63))
+        py_heat_usage = int(round((e22 + s31 + g63) / 42.399))
+        py_heat_amt = int(round(f22 + v31 + h63))
+        py_fc_usage = int(round(v32))
+        py_fc_amt = int(round(ab32))
+    else:
+        py_hot_usage = py_hot_amt = py_heat_usage = py_heat_amt = py_fc_usage = py_fc_amt = 0
 
     # G22: 10월 사용분부터 동절기 계수 42 (10, 11, 12, 1, 2, 3월은 42, 그 외는 40)
     ws_unit['G22'] = 42 if use_month in [10, 11, 12, 1, 2, 3] else 40
@@ -1455,12 +2309,95 @@ def process_automation(config):
         ws_mrv_re['G183'] = other_gas_amount_sum
     wb_su_reload.save(out_sugwang_path)
 
+    # 재발 방지 1단계: PC Excel(COM) 실제 재계산으로 01 수광비 분석 원본 수식 결과 1원 단위 대조
+    excel_com_vals = _recalc_sugwang_via_excel_com(out_sugwang_path)
+    excel_com_verified = bool(excel_com_vals)
+
+    def _pick_verified(py_val, com_key, label):
+        com_v = excel_com_vals.get(com_key)
+        if com_v is not None:
+            com_int = int(round(com_v))
+            if abs(com_int - py_val) > 1:
+                warnings.append(f"[단가산출 자동검산] {label}: 수식계산({py_val:,})과 엑셀재계산({com_int:,}) 차이 감지 → 엑셀 실제값({com_int:,}) 적용")
+                return com_int, com_int, True
+            return com_int, com_int, False
+        return py_val, None, False
+
+    g10, com_g10, diff_g10 = _pick_verified(py_g10, 'S20', '상수도요금(I20)')
+    g11, com_g11, diff_g11 = _pick_verified(py_g11, 'S21', '하수도요금(L20)')
+    g12, com_g12, diff_g12 = _pick_verified(py_g12, 'S22', '물이용부담금(O20)')
+    b10 = int(round(excel_com_vals['B10'])) if excel_com_vals.get('B10') is not None else py_b10
+
+    hot_amt, com_hot_amt, diff_hot_amt = _pick_verified(py_hot_amt, 'G117', '급탕 사용요금(E37)')
+    hot_usage, com_hot_usage, diff_hot_usage = _pick_verified(py_hot_usage, 'B117', '급탕 사용량(I37)')
+    heat_amt, com_heat_amt, diff_heat_amt = _pick_verified(py_heat_amt, 'G82', '보일러2 난방 요금(E40)')
+    heat_usage, com_heat_usage, diff_heat_usage = _pick_verified(py_heat_usage, 'B82', '보일러2 난방 사용량(I40)')
+    fc_amt, com_fc_amt, diff_fc_amt = _pick_verified(py_fc_amt, 'G49', '연료전지 요금(E45)')
+    fc_usage, com_fc_usage, diff_fc_usage = _pick_verified(py_fc_usage, 'B49', '연료전지 사용량(I45)')
+
+    ws_unit['I20'] = g10
+    ws_unit['L20'] = g11
+    ws_unit['O20'] = g12
+    ws_unit['E20'] = g10 + g11 + g12
+    ws_unit['G20'] = b10
+
+    ws_unit['E37'] = hot_amt
+    ws_unit['I37'] = hot_usage
+    ws_unit['E40'] = heat_amt
+    ws_unit['I40'] = heat_usage
+    ws_unit['E45'] = fc_amt
+    ws_unit['I45'] = fc_usage
+
+    # 재발 방지 2~3단계: 전월값 잔존 자동 감지 + 최종 검산표 데이터 생성
+    crosscheck_specs = [
+        ('수도 - 상수도요금', 'I20', py_g10, g10, com_g10, diff_g10, '원'),
+        ('수도 - 하수도요금', 'L20', py_g11, g11, com_g11, diff_g11, '원'),
+        ('수도 - 물이용부담금', 'O20', py_g12, g12, com_g12, diff_g12, '원'),
+        ('연료 - 급탕용/폐열 요금', 'E37', py_hot_amt, hot_amt, com_hot_amt, diff_hot_amt, '원'),
+        ('연료 - 급탕용/폐열 사용량', 'I37', py_hot_usage, hot_usage, com_hot_usage, diff_hot_usage, 'Nm³'),
+        ('연료 - 보일러2(난방) 요금', 'E40', py_heat_amt, heat_amt, com_heat_amt, diff_heat_amt, '원'),
+        ('연료 - 보일러2(난방) 사용량', 'I40', py_heat_usage, heat_usage, com_heat_usage, diff_heat_usage, 'Nm³'),
+        ('연료 - 연료전지 요금', 'E45', py_fc_amt, fc_amt, com_fc_amt, diff_fc_amt, '원'),
+        ('연료 - 연료전지 사용량', 'I45', py_fc_usage, fc_usage, com_fc_usage, diff_fc_usage, 'Nm³'),
+    ]
+    unit_crosscheck = []
+    for label, cell_addr, src_v, written_v, com_v, has_diff, unit_str in crosscheck_specs:
+        prev_v = prev_unit_snapshot.get(cell_addr)
+        same_as_prev = (prev_v is not None and abs(float(written_v) - float(prev_v)) < 0.5 and float(written_v) != 0)
+        if same_as_prev:
+            warnings.append(f"[전월값 잔존 의심] 단가산출!{cell_addr} ({label}): 전월({int(round(prev_v)):,})과 동일합니다. 확인해 주세요.")
+        status = 'warn_diff' if has_diff else ('warn_same_prev' if same_as_prev else 'ok')
+        unit_crosscheck.append({
+            'label': label,
+            'cell': cell_addr,
+            'unit': unit_str,
+            'prev_val': int(round(prev_v)) if prev_v is not None else None,
+            'source_val': com_v if com_v is not None else src_v,
+            'written_val': written_v,
+            'excel_verified': com_v is not None,
+            'status': status,
+        })
+
+    wb_mgmt_vals.close()
     wb_mgmt.save(out_mgmt_path)
 
-    # 6. 검침값 전체화면 상태 HTML 3종 생성 (저장 시 매장명 변경/병합 반영)
-    html_paths = _generate_fullscreen_html_snapshots(
-        config, output_dir, target_year, target_month, use_year, use_month, u_in
-    )
+    # 6. 검침값 분석 통계 및 통합 PDF 생성 (3종 전체화면 HTML은 임시 폴더에만 생성 후 삭제)
+    tmp_html_dir = tempfile.mkdtemp(prefix="sugwang_html_")
+    pdf_combined_path = ""
+    try:
+        html_paths = _generate_fullscreen_html_snapshots(
+            config, tmp_html_dir, target_year, target_month, use_year, use_month, u_in
+        )
+        if config.get("generate_combined_pdf", True):
+            try:
+                pdf_combined_path = _generate_combined_meter_pdf(
+                    html_paths, output_dir, use_year, use_month,
+                    custom_pdf_name=_clean_out_name(custom_names.get('pdf_combined'), '.pdf', f"수광비_검침표_통합({use_year}-{use_month:02d}).pdf") if custom_names.get('pdf_combined') else None
+                )
+            except Exception as e:
+                warnings.append(f"검침표 통합 PDF 생성 경고: {e}")
+    finally:
+        shutil.rmtree(tmp_html_dir, ignore_errors=True)
 
     return {
         "status": "success",
@@ -1471,9 +2408,10 @@ def process_automation(config):
         "out_sugwang_path": out_sugwang_path,
         "out_mgmt_path": out_mgmt_path,
         "out_elec_path": out_elec_path,
-        "html_elec_path": html_paths.get("elec"),
-        "html_baek_path": html_paths.get("baek"),
-        "html_fnb_path": html_paths.get("fnb"),
+        "html_elec_path": "",
+        "html_baek_path": "",
+        "html_fnb_path": "",
+        "pdf_combined_path": pdf_combined_path,
         "backup_dir": backup_dir,
         "backup_count": backup_count,
         "warnings": warnings,
@@ -1489,11 +2427,73 @@ def process_automation(config):
             "sangsu_bill": sangsu_bill,
             "hasu_bill": hasu_bill,
             "water_fund_bill": water_fund_bill,
-            "ebi_water_ton": ebi_water_ton,
+            "ebi_water_ton": round(ebi_water_ton, 2),
             "tot_water_ton": tot_water_ton,
+            "excel_com_verified": excel_com_verified,
+            "unit_crosscheck": unit_crosscheck,
             "analysis": html_paths.get("analysis") or {},
         }
     }
+
+
+def _recalc_sugwang_via_excel_com(xlsx_path):
+    """Windows Excel COM을 백그라운드 실행해 01 수광비 분석의 실제 수식 계산값(수도 S20:S22, MRV B10/연료 6셀)을 읽어온다."""
+    if not xlsx_path or not os.path.isfile(xlsx_path):
+        return {}
+    ps_code = r'''
+param([string]$Path)
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$excel = $null
+$wb = $null
+try {
+  $excel = New-Object -ComObject Excel.Application
+  $excel.Visible = $false
+  $excel.DisplayAlerts = $false
+  $wb = $excel.Workbooks.Open($Path, 0, $true)
+  $excel.CalculateFull()
+  $out = @{}
+  $wsW = $wb.Worksheets.Item("수도요금")
+  foreach ($a in @("S20","S21","S22")) {
+    $v = $wsW.Range($a).Value2
+    if ($v -is [double] -or $v -is [int] -or $v -is [decimal]) { $out[$a] = [double]$v }
+  }
+  $wsM = $wb.Worksheets.Item("MRV")
+  foreach ($a in @("B10","B117","G117","B82","G82","B49","G49")) {
+    $v = $wsM.Range($a).Value2
+    if ($v -is [double] -or $v -is [int] -or $v -is [decimal]) { $out[$a] = [double]$v }
+  }
+  $out | ConvertTo-Json -Compress
+} catch {
+  "{}"
+} finally {
+  if ($wb -ne $null) { try { $wb.Close($false) } catch {} }
+  if ($excel -ne $null) { try { $excel.Quit() } catch {} }
+  if ($wb -ne $null) { try { [System.Runtime.Interopservices.Marshal]::ReleaseComObject($wb) | Out-Null } catch {} }
+  if ($excel -ne $null) { try { [System.Runtime.Interopservices.Marshal]::ReleaseComObject($excel) | Out-Null } catch {} }
+}
+'''
+    tf = None
+    try:
+        tf = tempfile.NamedTemporaryFile(mode='w', suffix='.ps1', encoding='utf-8-sig', delete=False)
+        tf.write(ps_code)
+        tf.close()
+        res = subprocess.run(
+            ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', tf.name, '-Path', os.path.abspath(xlsx_path)],
+            capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=25
+        )
+        raw = (res.stdout or '').strip()
+        if raw.startswith('{') and raw.endswith('}'):
+            parsed = json.loads(raw)
+            return {k: float(v) for k, v in parsed.items() if isinstance(v, (int, float))}
+    except Exception:
+        pass
+    finally:
+        if tf and os.path.exists(tf.name):
+            try:
+                os.remove(tf.name)
+            except OSError:
+                pass
+    return {}
 
 
 def _ocr_image_words_windows(img_path):
@@ -1518,6 +2518,8 @@ def _ocr_image_words_windows(img_path):
 
         ps_script = r'''
 param([string]$ImgPath)
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Storage.StorageFile, Windows.Storage, ContentType=WindowsRuntime]
 $null = [Windows.Graphics.Imaging.BitmapDecoder, Windows.Graphics, ContentType=WindowsRuntime]
@@ -1566,6 +2568,201 @@ foreach ($line in $res.Lines) {
     finally:
         if tmp_scaled and os.path.exists(tmp_scaled):
             os.remove(tmp_scaled)
+
+
+def _clean_krw_digits(text):
+    s = str(text or '').strip()
+    s = s.replace('O', '0').replace('o', '0').replace('원', '')
+    s = re.sub(r'(?<=\d)이(?=\d)', '0', s)
+    s = re.sub(r"[,\.\s′'`’·]+", '', s)
+    if not s or not re.fullmatch(r'-?\d+', s):
+        return None
+    try:
+        return int(s)
+    except ValueError:
+        return None
+
+
+def parse_sangsu_receipt_image(img_path):
+    """
+    상수도 고지서(납부 상세) 이미지에서 하단 표의 '계' 행
+    (상수도요금, 하수도요금, 물이용부담금) 금액을 OCR로 추출.
+    """
+    result = {"parsed_ok": False, "sangsu": None, "hasu": None, "water_fund": None, "receipt_total": None}
+    if not img_path or not os.path.isfile(img_path):
+        return result
+
+    words, img_w, img_h = _ocr_image_words_windows(img_path)
+    if not words:
+        return result
+
+    # 0. 상단 '납부금액(원)' 총액 추출 (검산 기준값)
+    total_cands = []
+    for x0, y0, x1, y1, txt in words:
+        t_strip = str(txt or '').strip()
+        if t_strip.endswith('원') and len(re.sub(r'[^0-9]', '', t_strip)) >= 5:
+            val = _clean_krw_digits(t_strip)
+            if val is not None and val > 0:
+                total_cands.append((y0, val))
+    if total_cands:
+        total_cands.sort(key=lambda item: item[0])
+        result["receipt_total"] = total_cands[0][1]
+
+    # 1. 하단 표 헤더(상수도요금 / 하수도요금 / 물이용부담금) 위치 탐색
+    sangsu_cands = []
+    hasu_cands = []
+    fund_cands = []
+    for x0, y0, x1, y1, txt in words:
+        norm = re.sub(r'\s+', '', txt)
+        xc = (x0 + x1) / 2.0
+        yc = (y0 + y1) / 2.0
+        if '상수도요금' in norm or norm == '상수도':
+            sangsu_cands.append((yc, xc, x0, x1))
+        if '하수도요금' in norm or norm == '하수도':
+            hasu_cands.append((yc, xc, x0, x1))
+        if '물이용부담금' in norm or '물이용분담금' in norm or '부담금' in norm or '분담금' in norm:
+            fund_cands.append((yc, xc, x0, x1))
+
+    header_y = None
+    col_x = {}
+    if sangsu_cands and hasu_cands:
+        best_pair = None
+        for sy, sx, _, _ in sangsu_cands:
+            for hy, hx, _, _ in hasu_cands:
+                if abs(sy - hy) <= 25 and hx > sx + 80:
+                    if best_pair is None or sy > best_pair[0]:
+                        best_pair = (sy, sx, hx)
+        if best_pair:
+            header_y, sx, hx = best_pair
+            col_x['sangsu'] = sx
+            col_x['hasu'] = hx
+            fund_match = [fx for fy, fx, _, _ in fund_cands if abs(fy - header_y) <= 25 and fx > hx + 80]
+            col_x['water_fund'] = fund_match[0] if fund_match else (hx + (hx - sx))
+
+    if header_y is None or 'sangsu' not in col_x:
+        return result
+
+    # 2. 헤더 아래쪽 단어들을 행(y) 단위로 묶기
+    below_words = [w for w in words if ((w[1] + w[3]) / 2.0) > header_y + 15]
+    if not below_words:
+        return result
+    below_words.sort(key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
+
+    lines = []
+    for w in below_words:
+        yc = (w[1] + w[3]) / 2.0
+        if not lines or abs(yc - lines[-1]['y']) > 22:
+            lines.append({'y': yc, 'words': [w]})
+        else:
+            lines[-1]['words'].append(w)
+
+    def _extract_line_cols(line_words):
+        buckets = {'sangsu': [], 'hasu': [], 'water_fund': []}
+        col_gap = abs(col_x['hasu'] - col_x['sangsu'])
+        max_dist = max(140.0, col_gap * 0.45)
+        for x0, y0, x1, y1, txt in sorted(line_words, key=lambda item: item[0]):
+            xc = (x0 + x1) / 2.0
+            if xc < col_x['sangsu'] - max_dist:
+                continue
+            best_k = min(col_x.keys(), key=lambda k: abs(xc - col_x[k]))
+            if abs(xc - col_x[best_k]) <= max_dist:
+                buckets[best_k].append(txt)
+        vals = {}
+        for k, toks in buckets.items():
+            vals[k] = _clean_krw_digits(''.join(toks)) if toks else None
+        return vals
+
+    # 3. '계' / '합계' 라벨이 있는 행 우선 탐색
+    target_vals = None
+    left_limit = col_x['sangsu'] - 100
+    for ln in reversed(lines):
+        left_texts = [re.sub(r'\s+', '', w[4]) for w in ln['words'] if ((w[0] + w[2]) / 2.0) < left_limit]
+        if any(t in ('계', '합계', '소계') for t in left_texts):
+            cand = _extract_line_cols(ln['words'])
+            if sum(1 for v in cand.values() if v is not None) >= 2:
+                target_vals = cand
+                break
+
+    # 4. OCR이 '계' 글자를 누락한 경우: 표 가장 아래쪽 숫자 행 사용
+    if target_vals is None:
+        for ln in reversed(lines):
+            cand = _extract_line_cols(ln['words'])
+            if sum(1 for v in cand.values() if v is not None and v >= 0) >= 2:
+                target_vals = cand
+                break
+
+    if target_vals:
+        result['sangsu'] = target_vals.get('sangsu')
+        result['hasu'] = target_vals.get('hasu')
+        result['water_fund'] = target_vals.get('water_fund')
+        result['parsed_ok'] = any(v is not None for v in target_vals.values())
+
+    return result
+
+def parse_ebi_capture_image(img_path):
+    """
+    에너지 현황보고 [에비뉴엘 계] 캡처 이미지에서 하단 '계' 행의 에비뉴엘 합계(kWh)를 OCR로 추출한다.
+    """
+    result = {"parsed_ok": False, "elec_kwh": None}
+    if not img_path or not os.path.isfile(img_path):
+        return result
+
+    words, img_w, img_h = _ocr_image_words_windows(img_path)
+    if not words:
+        return result
+
+    # 1. '에비뉴엘' 헤더의 x 좌표 탐색 (우측 끝 열인 경우가 많음)
+    ebi_x_cands = []
+    for x0, y0, x1, y1, txt in words:
+        norm = re.sub(r'\s+', '', str(txt or ''))
+        if '에비뉴엘' in norm:
+            ebi_x_cands.append(((x0 + x1) / 2.0, y0))
+    ebi_xc = None
+    if ebi_x_cands:
+        ebi_x_cands.sort(key=lambda t: t[1])
+        ebi_xc = ebi_x_cands[0][0]
+
+    # 2. y 좌표 기준 행 그룹화
+    sorted_w = sorted(words, key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
+    lines = []
+    for w in sorted_w:
+        yc = (w[1] + w[3]) / 2.0
+        if not lines or abs(yc - lines[-1]['y']) > 18:
+            lines.append({'y': yc, 'words': [w]})
+        else:
+            lines[-1]['words'].append(w)
+
+    def _pick_kwh_from_row(rw):
+        nums = []
+        for x0, y0, x1, y1, txt in rw:
+            v = _clean_krw_digits(txt)
+            if v is not None and 10000 <= v <= 50000000:
+                nums.append((((x0 + x1) / 2.0), v))
+        if not nums:
+            return None
+        if ebi_xc is not None:
+            nums.sort(key=lambda t: abs(t[0] - ebi_xc))
+            if abs(nums[0][0] - ebi_xc) <= max(img_w * 0.15, 120):
+                return nums[0][1]
+        nums.sort(key=lambda t: t[0])
+        return nums[-1][1]
+
+    # 3. '계'/'합계'/'총계' 행 우선 탐색 (아래쪽부터)
+    for ln in reversed(lines):
+        row_txt = "".join(re.sub(r'\s+', '', str(w[4] or '')) for w in ln['words'])
+        if '계' in row_txt and not any(k in row_txt for k in ('소계', '공용', '일반', '사용량')):
+            val = _pick_kwh_from_row(ln['words'])
+            if val is not None:
+                return {"parsed_ok": True, "elec_kwh": int(val)}
+
+    # 4. 폴백: 가장 아래쪽 5자리 이상 숫자 행
+    for ln in reversed(lines):
+        val = _pick_kwh_from_row(ln['words'])
+        if val is not None:
+            return {"parsed_ok": True, "elec_kwh": int(val)}
+
+    return result
+
 
 
 def _extract_gas_fields_from_words(words, page_w, page_h, is_staff=False):
@@ -1754,10 +2951,13 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
     def _norm_hdr(t):
         s = re.sub(r'\s+', '', str(t or ''))
         alias = {
+            '충': '층',
             '전월냉수': '전냉',
             '금월냉수': '금냉',
             '전월온수': '전온',
+            '전월은수': '전온',
             '금월온수': '금온',
+            '금월은수': '금온',
             '전월환수': '전환',
             '금월환수': '금환',
             '매장서명': '서명',
@@ -1774,10 +2974,10 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
             hdr_candidates.append((tok, cx, cy, w[0], w[2]))
 
     header_y = None
+    col_x0 = {}
     col_centers = {}
     if hdr_candidates:
-        # 가장 많은 헤더 토큰이 모인 y좌표 선택
-        y_tol_hdr = max(page_h * 0.02, 10.0)
+        y_tol_hdr = max(page_h * 0.02, 12.0)
         best_group = []
         for hc in hdr_candidates:
             grp = [x for x in hdr_candidates if abs(x[2] - hc[2]) <= y_tol_hdr]
@@ -1786,36 +2986,57 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
         if len(best_group) >= 3:
             header_y = sum(x[2] for x in best_group) / len(best_group)
             usage_items = sorted([x for x in best_group if x[0] == '사용량'], key=lambda x: x[1])
-            for tok, cx, _, _, _ in best_group:
+            for tok, cx, _, x0, _ in best_group:
                 if tok != '사용량':
                     col_centers[tok] = cx
+                    col_x0[tok] = x0
             for u_idx, u_item in enumerate(usage_items[:3], start=1):
                 col_centers[f'사용{u_idx}'] = u_item[1]
+                col_x0[f'사용{u_idx}'] = u_item[3]
 
-    # 열 경계 계산 (12개 열: 사용량 열을 포함해 금냉/금온/금환 숫자가 사용량 열과 섞이지 않도록 분리)
+    # 열 경계 계산 (숫자 열은 오른쪽 정렬이므로 헤더 왼쪽 경계 x0 기준으로 분리해 인접 열 혼입 방지)
     default_ratios = {
-        '층': 0.055, '매장명': 0.145,
-        '전냉': 0.255, '금냉': 0.325, '사용1': 0.395,
-        '전온': 0.465, '금온': 0.535, '사용2': 0.605,
-        '전환': 0.675, '금환': 0.745, '사용3': 0.815,
-        '서명': 0.915,
+        '층': 0.045, '매장명': 0.080,
+        '전냉': 0.233, '금냉': 0.307, '사용1': 0.386,
+        '전온': 0.456, '금온': 0.530, '사용2': 0.610,
+        '전환': 0.680, '금환': 0.754, '사용3': 0.833,
+        '서명': 0.906,
     }
     ordered_keys = ['층', '매장명', '전냉', '금냉', '사용1', '전온', '금온', '사용2', '전환', '금환', '사용3', '서명']
-    centers = {k: col_centers.get(k, default_ratios[k] * page_w) for k in ordered_keys}
+    starts = {}
+    for k in ordered_keys:
+        if k in col_x0:
+            starts[k] = col_x0[k]
+        elif k in col_centers:
+            starts[k] = col_centers[k] - page_w * 0.02
+        else:
+            starts[k] = default_ratios[k] * page_w
+
     bounds = {}
+    pad = page_w * 0.008
     for idx, k in enumerate(ordered_keys):
-        left = 0.0 if idx == 0 else (centers[ordered_keys[idx - 1]] + centers[k]) / 2.0
-        right = page_w if idx == len(ordered_keys) - 1 else (centers[k] + centers[ordered_keys[idx + 1]]) / 2.0
+        if idx == 0:
+            left = 0.0
+        elif k == '매장명':
+            left = starts['매장명'] - pad * 1.5
+        else:
+            left = starts[k] - pad
+        if idx == len(ordered_keys) - 1:
+            right = page_w
+        elif ordered_keys[idx + 1] == '매장명':
+            right = starts['매장명'] - pad * 1.5
+        else:
+            right = starts[ordered_keys[idx + 1]] - pad
         bounds[k] = (left, right)
 
-    min_y = (header_y + max(page_h * 0.015, 8.0)) if header_y is not None else page_h * 0.14
+    min_y = (header_y + max(page_h * 0.015, 10.0)) if header_y is not None else page_h * 0.14
     body_words = [w for w in words if ((w[1] + w[3]) / 2.0) >= min_y]
     if not body_words:
         return []
 
     # y 좌표 기준 행 클러스터링
     body_words.sort(key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
-    y_tol_row = max(page_h * 0.013, 7.0)
+    y_tol_row = max(page_h * 0.013, 8.0)
     rows = []
     cur_row = []
     cur_y = None
@@ -1833,7 +3054,7 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
 
     extracted = []
     for rw in rows:
-        buckets = {k: [] for k in ('층', '매장명', '금냉', '금온', '금환')}
+        buckets = {k: [] for k in ('층', '매장명', '전냉', '금냉', '사용1', '전온', '금온', '사용2', '전환', '금환', '사용3')}
         for w in sorted(rw, key=lambda x: x[0]):
             cx = (w[0] + w[2]) / 2.0
             for k in buckets:
@@ -1850,7 +3071,10 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
             if not tokens:
                 return None
             def _to_num(s):
-                cleaned = re.sub(r'[^0-9.\-]', '', str(s or ''))
+                txt = str(s or '').strip()
+                if any(ch in txt for ch in ('고장', '미설치', '없음')):
+                    return None
+                cleaned = re.sub(r'[^0-9.\-]', '', txt)
                 if not cleaned or cleaned in ('.', '-', '-.'):
                     return None
                 try:
@@ -1867,21 +3091,48 @@ def _extract_baek_rows_from_words(words, page_w, page_h):
                     return int(round(v2))
             return None
 
-        h_val = _parse_cell_int(buckets['금냉'])
-        i_val = _parse_cell_int(buckets['금온'])
-        j_val = _parse_cell_int(buckets['금환'])
+        def _parse_meter_channel(prev_toks, curr_toks, usage_toks):
+            curr_v = _parse_cell_int(curr_toks)
+            usage_only = None
+            note = None
+            if curr_v is None:
+                p_v = _parse_cell_int(prev_toks)
+                u_v = _parse_cell_int(usage_toks)
+                if u_v is not None and u_v >= 0:
+                    if p_v is not None:
+                        curr_v = p_v + u_v
+                    else:
+                        usage_only = u_v
+                        curr_joined = "".join(curr_toks)
+                        if any(k in curr_joined for k in ('고장', '교체')):
+                            note = '고장·사용량 적용'
+                        else:
+                            note = '사용량 적용'
+            return curr_v, usage_only, note
+
+        h_val, h_usage, h_note = _parse_meter_channel(buckets['전냉'], buckets['금냉'], buckets['사용1'])
+        i_val, i_usage, i_note = _parse_meter_channel(buckets['전온'], buckets['금온'], buckets['사용2'])
+        j_val, j_usage, j_note = _parse_meter_channel(buckets['전환'], buckets['금환'], buckets['사용3'])
+
         extracted.append({
             "floor": floor_txt,
             "name": name_txt,
             "h": h_val,
             "i": i_val,
             "j": j_val,
+            "h_usage": h_usage,
+            "i_usage": i_usage,
+            "j_usage": j_usage,
+            "h_note": h_note,
+            "i_note": i_note,
+            "j_note": j_note,
         })
     return extracted
 
 
 def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
     """수도계량기 검침표(다중 페이지 PDF 또는 이미지)를 PNG로 변환하고 활성 매장의 금냉·금온·금환 값을 추출한다."""
+    import difflib
     os.makedirs(img_out_dir, exist_ok=True)
     ext = os.path.splitext(file_path)[1].lower()
     page_img_urls = []
@@ -1899,13 +3150,12 @@ def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
             page_rect = page.rect
             img_name = f"baek_p{p_idx + 1}.png"
             img_path = os.path.join(img_out_dir, img_name)
-            pix = page.get_pixmap(matrix=fitz.Matrix(2.0, 2.0), alpha=False)
+            pix = page.get_pixmap(matrix=fitz.Matrix(3.0, 3.0), alpha=False)
             pix.save(img_path)
             page_img_urls.append(f"{url_prefix}/{img_name}?t={ts_tag}")
 
             words = page.get_text("words") or []
             rows_p = _extract_baek_rows_from_words(words, page_rect.width, page_rect.height) if words else []
-            # 텍스트 레이어에서 숫자 추출이 없거나 행이 부족하면 Windows OCR 보조 시도
             has_any_num = any((r['h'] is not None or r['i'] is not None or r['j'] is not None) for r in rows_p)
             if not rows_p or not has_any_num:
                 ocr_words, ow, oh = _ocr_image_words_windows(img_path)
@@ -1926,20 +3176,43 @@ def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
         if ocr_words:
             all_rows.extend(_extract_baek_rows_from_words(ocr_words, ow, oh))
 
-    def _norm_b_name(s, strip_parens=False):
+    def _fix_ocr_store_name(s):
         txt = str(s or '')
+        repls = [
+            ('」S', 'JS'), ('」s', 'JS'), ('｣S', 'JS'),
+            ('를렉스', '롤렉스'), ('를랙스', '롤렉스'),
+            ('물가리', '불가리'),
+            ('까르따에', '까르띠에'), ('까르떠에', '까르띠에'), ('까르피에', '까르띠에'),
+            ('해남전일관', '해남천일관'),
+            ('기이로', '키이로'), ('카이로', '키이로'),
+            ('장고', '창고'),
+            ('(위', '(우)'),
+        ]
+        for a, b in repls:
+            txt = txt.replace(a, b)
+        return txt
+
+    def _norm_b_name(s, strip_parens=False):
+        txt = _fix_ocr_store_name(s)
         if strip_parens:
             txt = re.sub(r'\([^)]*\)', '', txt)
         return re.sub(r'[^0-9A-Za-z가-힣]', '', txt).lower()
 
     def _norm_b_floor(s):
-        return re.sub(r'\s+', '', str(s or '')).upper()
+        f = re.sub(r'\s+', '', str(s or '')).upper()
+        f = f.replace('BIF', 'B1F').replace('BLF', 'B1F')
+        if f in ('IF', 'LF', '1층'):
+            f = '1F'
+        return f
 
     active_stores = [st for st in (baek_stores or []) if not st.get('is_gray')]
-    name_counts = {}
-    for st in active_stores:
-        nn = _norm_b_name(st.get('name'))
-        name_counts[nn] = name_counts.get(nn, 0) + 1
+
+    # 까르띠에(좌) + 까르띠에(우) -> 까르띠에(좌우 합산) 자동 합산 지원
+    cartier_combined = next(
+        (st for st in active_stores if '까르띠에' in _norm_b_name(st.get('name')) and '합산' in _norm_b_name(st.get('name'))),
+        None,
+    )
+    cartier_parts = []
 
     matched_values = {}
     for row_item in all_rows:
@@ -1948,51 +3221,72 @@ def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
         rn_clean = _norm_b_name(row_item.get('name'), strip_parens=True)
         if not rn:
             continue
-        if row_item['h'] is None and row_item['i'] is None and row_item['j'] is None:
+        if (
+            row_item['h'] is None and row_item['i'] is None and row_item['j'] is None
+            and row_item.get('h_usage') is None and row_item.get('i_usage') is None and row_item.get('j_usage') is None
+        ):
+            continue
+
+        if cartier_combined and rf == _norm_b_floor(cartier_combined.get('floor')) and rn_clean == '까르띠에':
+            cartier_parts.append(row_item)
+            continue
+
+        # 층이 인식된 경우 반드시 같은 층의 매장만 후보로 제한 (B1F vs 3F 등 교차 덮어쓰기 원천 차단)
+        same_floor_stores = [st for st in active_stores if (not rf or not _norm_b_floor(st.get('floor')) or _norm_b_floor(st.get('floor')) == rf)]
+        if not same_floor_stores:
             continue
 
         target_st = None
-        # 1순위: 층 + 매장명 정확 일치
-        for st in active_stores:
-            sf = _norm_b_floor(st.get('floor'))
-            sn = _norm_b_name(st.get('name'))
-            if sn == rn and (not rf or not sf or rf == sf):
+        # 1순위: 같은 층 + 매장명 정확 일치
+        for st in same_floor_stores:
+            if _norm_b_name(st.get('name')) == rn:
                 target_st = st
                 break
-        # 2순위: 괄호 제거 후 층 + 매장명 일치
+        # 2순위: 같은 층 + 괄호 제거 후 매장명 일치
         if target_st is None and rn_clean:
-            for st in active_stores:
-                sf = _norm_b_floor(st.get('floor'))
-                sn_clean = _norm_b_name(st.get('name'), strip_parens=True)
-                if sn_clean and sn_clean == rn_clean and (not rf or not sf or rf == sf):
-                    target_st = st
-                    break
-        # 3순위: 전체 매장 중 매장명이 유일할 때 층 무관 매칭
-        if target_st is None and name_counts.get(rn, 0) == 1:
-            for st in active_stores:
-                if _norm_b_name(st.get('name')) == rn:
-                    target_st = st
-                    break
-        # 4순위: 부분 문자열 포함 매칭 (동명 다층 매장의 경우 층 일치 필수)
+            cands = [st for st in same_floor_stores if _norm_b_name(st.get('name'), strip_parens=True) == rn_clean]
+            if len(cands) == 1:
+                target_st = cands[0]
+        # 3순위: 같은 층 + 부분 문자열 포함 매칭
         if target_st is None:
-            for st in active_stores:
-                sf = _norm_b_floor(st.get('floor'))
+            cands = [st for st in same_floor_stores if _norm_b_name(st.get('name')) and (_norm_b_name(st.get('name')) in rn or rn in _norm_b_name(st.get('name')))]
+            if len(cands) == 1:
+                target_st = cands[0]
+        # 4순위: 같은 층 + 유사도 매칭 (OCR 미세 오타 대응)
+        if target_st is None:
+            best_score = 0.0
+            best_st = None
+            for st in same_floor_stores:
                 sn = _norm_b_name(st.get('name'))
-                if sn and (sn in rn or rn in sn) and (not rf or not sf or rf == sf):
-                    target_st = st
-                    break
+                if not sn:
+                    continue
+                score = difflib.SequenceMatcher(None, rn, sn).ratio()
+                if score > best_score:
+                    best_score = score
+                    best_st = st
+            if best_st is not None and best_score >= 0.68:
+                target_st = best_st
 
         if target_st is not None:
             r_key = str(target_st['row'])
             entry = {}
-            if row_item['h'] is not None:
-                entry['h'] = row_item['h']
-            if row_item['i'] is not None:
-                entry['i'] = row_item['i']
-            if row_item['j'] is not None:
-                entry['j'] = row_item['j']
+            for k in ('h', 'i', 'j', 'h_usage', 'i_usage', 'j_usage', 'h_note', 'i_note', 'j_note'):
+                if row_item.get(k) is not None:
+                    entry[k] = row_item[k]
             if entry:
                 matched_values[r_key] = entry
+
+    if cartier_combined and cartier_parts:
+        r_key = str(cartier_combined['row'])
+        h_sum = sum(p['h'] for p in cartier_parts if p.get('h') is not None)
+        i_vals = [p['i'] for p in cartier_parts if p.get('i') is not None]
+        j_vals = [p['j'] for p in cartier_parts if p.get('j') is not None]
+        entry = {'h': h_sum}
+        if i_vals:
+            entry['i'] = sum(i_vals)
+        if j_vals:
+            entry['j'] = sum(j_vals)
+        matched_values[r_key] = entry
 
     return {
         "status": "success",
@@ -2000,6 +3294,124 @@ def parse_baek_meter_file(file_path, img_out_dir, url_prefix, baek_stores):
         "matched_count": len(matched_values),
         "values": matched_values,
         "message": f"{len(matched_values)}개소 검침값 추출 완료" if matched_values else "추출된 금냉·금온·금환 수치가 없습니다",
+    }
+
+
+def map_ws_water_stores_to_baek(ws_stores, baek_stores):
+    """업무지원앱(apps/ws) 수도계량기 수검침(ws_mt_get) stores JSON을 백 검침 행(row)별 h/i/j 수치로 변환한다."""
+    import difflib
+
+    def _norm_ws_name(s, strip_parens=False):
+        txt = str(s or '')
+        if strip_parens:
+            txt = re.sub(r'\([^)]*\)', '', txt)
+        return re.sub(r'[^0-9A-Za-z가-힣]', '', txt).lower()
+
+    def _norm_ws_floor(s):
+        return re.sub(r'\s+', '', str(s or '')).upper()
+
+    def _to_num(v):
+        if v is None or v == '':
+            return None
+        if isinstance(v, (int, float)):
+            return int(round(v))
+        cleaned = re.sub(r'[^0-9.\-]', '', str(v))
+        if not cleaned or cleaned in ('.', '-', '-.'):
+            return None
+        try:
+            return int(round(float(cleaned)))
+        except ValueError:
+            return None
+
+    active_stores = [st for st in (baek_stores or []) if not st.get('is_gray')]
+    cartier_combined = next(
+        (st for st in active_stores if '까르띠에' in _norm_ws_name(st.get('name')) and '합산' in _norm_ws_name(st.get('name'))),
+        None,
+    )
+    cartier_parts = []
+    matched_values = {}
+
+    for ws_item in (ws_stores or []):
+        if not isinstance(ws_item, dict):
+            continue
+        rf = _norm_ws_floor(ws_item.get('floor'))
+        rn = _norm_ws_name(ws_item.get('name'))
+        rn_clean = _norm_ws_name(ws_item.get('name'), strip_parens=True)
+        if not rn:
+            continue
+
+        row_entry = {}
+        for m in (ws_item.get('meters') or []):
+            t = str(m.get('t') or '').strip()
+            ch = 'h' if '냉' in t else ('i' if '온' in t else ('j' if '환' in t else ''))
+            if not ch:
+                continue
+            v_num = _to_num(m.get('v'))
+            p_num = _to_num(m.get('prev'))
+            u_num = _to_num(m.get('use'))
+            broken = bool(m.get('broken'))
+            if v_num is not None and not broken:
+                row_entry[ch] = v_num
+            elif u_num is not None and u_num >= 0:
+                if p_num is not None:
+                    row_entry[ch] = p_num + u_num
+                else:
+                    row_entry[f"{ch}_usage"] = u_num
+                    row_entry[f"{ch}_note"] = '고장·사용량 적용' if broken else '사용량 적용'
+
+        if not row_entry:
+            continue
+
+        if cartier_combined and (not rf or rf == _norm_ws_floor(cartier_combined.get('floor'))) and rn_clean == '까르띠에':
+            cartier_parts.append(row_entry)
+            continue
+
+        same_floor = [st for st in active_stores if (not rf or not _norm_ws_floor(st.get('floor')) or _norm_ws_floor(st.get('floor')) == rf)]
+        if not same_floor:
+            same_floor = active_stores
+
+        target_st = None
+        for st in same_floor:
+            if _norm_ws_name(st.get('name')) == rn:
+                target_st = st
+                break
+        if target_st is None and rn_clean:
+            cands = [st for st in same_floor if _norm_ws_name(st.get('name'), strip_parens=True) == rn_clean]
+            if len(cands) == 1:
+                target_st = cands[0]
+        if target_st is None:
+            cands = [st for st in same_floor if _norm_ws_name(st.get('name')) and (_norm_ws_name(st.get('name')) in rn or rn in _norm_ws_name(st.get('name')))]
+            if len(cands) == 1:
+                target_st = cands[0]
+        if target_st is None:
+            best_score, best_st = 0.0, None
+            for st in same_floor:
+                sn = _norm_ws_name(st.get('name'))
+                if not sn:
+                    continue
+                sc = difflib.SequenceMatcher(None, rn, sn).ratio()
+                if sc > best_score:
+                    best_score, best_st = sc, st
+            if best_st is not None and best_score >= 0.68:
+                target_st = best_st
+
+        if target_st is not None:
+            matched_values[str(target_st['row'])] = row_entry
+
+    if cartier_combined and cartier_parts:
+        c_entry = {}
+        for ch in ('h', 'i', 'j'):
+            vals = [p[ch] for p in cartier_parts if p.get(ch) is not None]
+            if vals:
+                c_entry[ch] = sum(vals)
+        if c_entry:
+            matched_values[str(cartier_combined['row'])] = c_entry
+
+    return {
+        "status": "success",
+        "matched_count": len(matched_values),
+        "values": matched_values,
+        "message": f"업무지원앱 수도검침 {len(matched_values)}개소 반영 완료",
     }
 
 
@@ -2313,6 +3725,87 @@ def _generate_fullscreen_html_snapshots(config, output_dir, target_year, target_
             },
         },
     }
+
+
+def _generate_combined_meter_pdf(html_paths, output_dir, use_year, use_month, custom_pdf_name=None):
+    """전기·백검침·F&B 가스 전체화면 HTML 3종을 A4 가로 1권 통합 PDF로 출력한다."""
+    import html as html_lib
+    ordered_keys = ["elec", "baek", "fnb"]
+    existing_paths = [html_paths.get(k) for k in ordered_keys if html_paths.get(k) and os.path.isfile(html_paths.get(k))]
+    if not existing_paths:
+        return ""
+
+    style_block = ""
+    bodies = []
+    for p in existing_paths:
+        with open(p, "r", encoding="utf-8") as f:
+            txt = f.read()
+        if not style_block:
+            m_st = re.search(r"<style[^>]*>([\s\S]*?)</style>", txt, re.I)
+            if m_st:
+                style_block = m_st.group(1)
+        m_bd = re.search(r"<body[^>]*>([\s\S]*?)</body>", txt, re.I)
+        if m_bd:
+            bodies.append(f'<div class="pdf-page-section">{m_bd.group(1)}</div>')
+
+    if not bodies:
+        return ""
+
+    combined_html = f"""<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>수광비 검침표 통합 ({use_year}-{use_month:02d})</title>
+<style>
+{style_block}
+@page {{ size: A4 landscape; margin: 8mm; }}
+.pdf-page-section {{ page-break-after: always; }}
+.pdf-page-section:last-child {{ page-break-after: auto; }}
+.no-print {{ display: none !important; }}
+</style>
+</head>
+<body>
+{"".join(bodies)}
+</body>
+</html>"""
+
+    os.makedirs(output_dir, exist_ok=True)
+    pdf_name = custom_pdf_name or f"수광비_검침표_통합({use_year}-{use_month:02d}).pdf"
+    pdf_path = os.path.join(output_dir, pdf_name)
+    tmp_html_path = os.path.join(output_dir, f"_tmp_combined_{use_year}_{use_month:02d}.html")
+    with open(tmp_html_path, "w", encoding="utf-8") as f:
+        f.write(combined_html)
+
+    try:
+        from playwright.sync_api import sync_playwright
+        file_url = "file:///" + os.path.abspath(tmp_html_path).replace("\\", "/")
+        with sync_playwright() as pw:
+            try:
+                browser = pw.chromium.launch(channel="msedge", headless=True)
+            except Exception:
+                browser = pw.chromium.launch(headless=True)
+            try:
+                page = browser.new_page()
+                page.goto(file_url, wait_until="load", timeout=30000)
+                page.pdf(
+                    path=pdf_path,
+                    format="A4",
+                    landscape=True,
+                    print_background=True,
+                    margin={"top": "8mm", "bottom": "8mm", "left": "8mm", "right": "8mm"},
+                )
+            finally:
+                try:
+                    browser.close()
+                except Exception:
+                    pass
+    finally:
+        if os.path.isfile(tmp_html_path):
+            try:
+                os.remove(tmp_html_path)
+            except OSError:
+                pass
+    return pdf_path if os.path.isfile(pdf_path) else ""
 
 
 if __name__ == "__main__":

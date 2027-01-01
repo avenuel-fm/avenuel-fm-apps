@@ -1,0 +1,13 @@
+[
+  { "store_name": "직원식당", "code": "a18256024", "match_keyword": "직원식당", "id": "m18472700", "pw": "PASSWORD_HERE", "is_staff": true },
+  { "store_name": "아그라", "code": "a18169097", "match_keyword": "아그라", "id": "m18169097", "pw": "PASSWORD_HERE", "is_staff": false },
+  { "store_name": "해남천일관", "code": "", "match_keyword": "해남천일관", "id": "hncig1924", "pw": "PASSWORD_HERE", "is_staff": false },
+  { "store_name": "스시이세이", "code": "a25297477", "match_keyword": "스시이세이", "id": "isei2022", "pw": "PASSWORD_HERE", "is_staff": false },
+  { "store_name": "목탄장", "code": "A25995913", "match_keyword": "목탄장", "id": "tmghd0410", "pw": "PASSWORD_HERE", "is_staff": false },
+  { "store_name": "한우리", "code": "a22888900", "match_keyword": "한우리", "id": "max22855757", "pw": "PASSWORD_HERE", "is_staff": false },
+  { "store_name": "JS가든", "code": "", "match_keyword": "JS가든", "id": "jsgarden22", "pw": "PASSWORD_HERE", "is_staff": false },
+  { "store_name": "라콘차", "code": "", "match_keyword": "라콘차", "id": "laconcha1", "pw": "PASSWORD_HERE", "is_staff": false },
+  { "store_name": "더페어링", "code": "", "match_keyword": "더페어링", "id": "thepairing1", "pw": "PASSWORD_HERE", "is_staff": false },
+  { "store_name": "히츠노야", "code": "", "match_keyword": "히츠노야", "id": "jtbkorea78", "pw": "PASSWORD_HERE", "is_staff": false },
+  { "store_name": "키이로", "code": "", "match_keyword": "키이로", "id": "jtbkorea77", "pw": "PASSWORD_HERE", "is_staff": false }
+]

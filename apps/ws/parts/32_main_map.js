@@ -46,7 +46,9 @@ function renderMain() {
     t('map', '지도', '에비뉴엘 도면', '🗺️') +
     t('cad', 'CAD', '도면 보기 · 올리기', '📐') +   // CAD (WS_CAD.md): 전 직원 열람·업로드. 환경설정에서 끄기 가능 (결정 210)
     (menuOff('mat') ? '' : soon('자재현황', '준비중', '📦')) +
-    (menuOff('sugwang') ? '' : '<button type="button" class="tile" onclick="openSugwang()"><span class="ico">⚡</span><span class="ttx"><b>수광비 자동입력</b><small>자동화 웹화면 연동</small></span></button>') +
+    (menuOff('sugwang') ? '' : ((typeof isPcIdleTarget === 'function' ? isPcIdleTarget() : window.innerWidth >= 769)
+      ? '<button type="button" class="tile" onclick="openSugwang()"><span class="ico">⚡</span><span class="ttx"><b>수광비 자동입력</b><small>자동화 웹화면 연동</small></span></button>'
+      : '<button type="button" class="tile soon" style="opacity:.6;cursor:pointer" onclick="toast(\'수광비 자동입력은 PC에서 실행해 주세요.\')"><span class="ico">⚡</span><span class="ttx"><b>수광비 자동입력</b><small>PC 전용</small></span></button>')) +
     '</div>' + csBtn + mainTodo() + (typeof renderMainOps === 'function' ? renderMainOps() : '') +
     '</div>';
 }

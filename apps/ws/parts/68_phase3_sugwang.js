@@ -139,6 +139,10 @@ async function sugwangCheckServer() {
   } catch (e) { return false; }
 }
 async function openSugwang(ym) {
+  if (typeof isPcIdleTarget === 'function' && !isPcIdleTarget()) {
+    toast('수광비 자동입력은 PC에서 실행해 주세요.');
+    return;
+  }
   swYm = ym || swYm || rwToday().slice(0, 7);
   S.sugwang = null; go('sugwang');
   const [r, online] = await Promise.all([
@@ -189,15 +193,31 @@ function renderSugwang() {
       '<a class="btn sm" href="http://127.0.0.1:8089/" target="_blank" rel="noopener">새 창 열기</a>' +
       '<button type="button" class="btn sm" onclick="openSugwang(swYm)">다시 연결</button>' +
     '</div></div></div>';
+  const backFoot = '<div style="margin-top:var(--sp-3);padding-top:var(--sp-2);border-top:1px solid var(--line);display:flex;justify-content:flex-start"><button type="button" class="btn sm" onclick="back()">' + ICON.back + '뒤로</button></div>';
   if (d.online) {
     return '<div class="mapview keep-color">' + topbar('업무지원 ›', '수광비 자동입력') +
       '<div style="padding:var(--sp-2) var(--sp-3);background:var(--white);border-bottom:1px solid var(--line)">' + bar + '</div>' +
       '<iframe class="mapframe keep-color" src="http://127.0.0.1:8089/" title="수광비 자동화 웹화면" onload="idleWatchFrame(this)"></iframe>' +
+      '<div style="padding:var(--sp-2) var(--sp-3);background:var(--white);border-top:1px solid var(--line);display:flex;justify-content:flex-start"><button type="button" class="btn sm" onclick="back()">' + ICON.back + '뒤로</button></div>' +
     '</div>';
   }
   return topbar('업무지원 ›', '수광비 자동입력') + '<div class="wrap list">' + bar +
-    '<div class="card"><div class="strow"><span class="fname"><b>로컬 수광비 자동화 서버(127.0.0.1:8089)에 연결할 수 없습니다</b>' +
-    '<small>PC에서 <code>수광비_자동화.exe</code>(또는 <code>run_app.bat</code>)를 실행한 뒤 [다시 연결]을 누르면 이 화면에 자동화 웹화면이 바로 열립니다.</small></span>' +
-    '<span class="optag' + (d.synced ? '' : ' lock') + '">' + (d.synced ? '정산 저장됨' : '미실행') + '</span></div></div>' +
+    '<div class="card"><div class="strow" style="align-items:flex-start;gap:10px">' +
+      '<span class="fname"><b>로컬 수광비 자동화 서버(127.0.0.1:8089)에 연결할 수 없습니다</b>' +
+      '<small>PC에 <code>수광비_자동화.exe</code>가 없거나 아직 실행되지 않았습니다. 아래 순서대로 설치·실행해 주세요.</small></span>' +
+      '<span class="optag' + (d.synced ? '' : ' lock') + '">' + (d.synced ? '정산 저장됨' : '미실행') + '</span>' +
+    '</div>' +
+    '<div style="padding:0 var(--sp-3) var(--sp-3);display:flex;flex-direction:column;gap:8px">' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+        '<a class="btn sm pri" href="https://github.com/avenuel-fm/avenuel-fm-apps/tree/agy/sugwang/apps/sugwang" target="_blank" rel="noopener">실행파일 / 설치 안내 보기</a>' +
+        '<button type="button" class="btn sm" onclick="openSugwang(swYm)">다시 연결</button>' +
+      '</div>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;font-size:12px">' +
+        '<div style="padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--tint)"><b>1단계 · 파일 준비</b><div style="color:var(--text-sub);margin-top:2px">공유 폴더 또는 배포본의 <code>수광비_자동화.exe</code>를 PC 원하는 위치(바탕화면 등)에 저장합니다.</div></div>' +
+        '<div style="padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--tint)"><b>2단계 · 프로그램 실행</b><div style="color:var(--text-sub);margin-top:2px"><code>수광비_자동화.exe</code>를 더블클릭해 실행합니다. (Windows 보호 경고가 뜨면 <b>추가 정보 → 실행</b> 클릭)</div></div>' +
+        '<div style="padding:8px 10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--tint)"><b>3단계 · 화면 연동</b><div style="color:var(--text-sub);margin-top:2px">실행 후 이 화면에서 <b>[다시 연결]</b> 버튼을 누르면 자동화 웹화면이 바로 열립니다.</div></div>' +
+      '</div>' +
+    '</div></div>' +
+    backFoot +
     '</div>';
 }
