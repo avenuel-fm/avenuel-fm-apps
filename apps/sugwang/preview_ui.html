@@ -177,7 +177,7 @@ body {
 /* 3번 영역 2열 배치 & 나란히 검수(Split View) — 기본은 항상 2열, 나란히 검수 시 1열 */
 .two-col-tables {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 10px;
   align-items: start;
 }
@@ -612,6 +612,56 @@ button.step4-btn.ready .step-prog-val {
 .data-table input:focus {
   border-color: var(--navy);
   outline: none;
+}
+
+/* v2.0.5: 2열 전기검침기록 표 가로스크롤 방지 (sticky 헤더 보호를 위해 overflow-x:auto 미사용) */
+html, body {
+  overflow-x: clip;
+}
+#cardStep3 .two-col-tables .elec-table {
+  table-layout: fixed;
+  width: 100%;
+  font-size: 11.5px;
+}
+#cardStep3 .two-col-tables .elec-table th {
+  white-space: normal;
+  word-break: keep-all;
+  padding: 6px 3px;
+  line-height: 1.25;
+}
+#cardStep3 .two-col-tables .elec-table td {
+  padding: 5px 3px;
+  overflow-wrap: anywhere;
+}
+#cardStep3 .two-col-tables .elec-table th:nth-child(1),
+#cardStep3 .two-col-tables .elec-table td:nth-child(1) { width: 6%; }
+#cardStep3 .two-col-tables .elec-table th:nth-child(2),
+#cardStep3 .two-col-tables .elec-table td:nth-child(2) { width: 20%; }
+#cardStep3 .two-col-tables .elec-table th:nth-child(3),
+#cardStep3 .two-col-tables .elec-table td:nth-child(3) { width: 8%; }
+#cardStep3 .two-col-tables .elec-table th:nth-child(4),
+#cardStep3 .two-col-tables .elec-table td:nth-child(4) { width: 11%; }
+#cardStep3 .two-col-tables .elec-table th:nth-child(5),
+#cardStep3 .two-col-tables .elec-table td:nth-child(5) { width: 14%; }
+#cardStep3 .two-col-tables .elec-table th:nth-child(6),
+#cardStep3 .two-col-tables .elec-table td:nth-child(6) { width: 5%; }
+#cardStep3 .two-col-tables .elec-table th:nth-child(7),
+#cardStep3 .two-col-tables .elec-table td:nth-child(7) { width: 7%; }
+#cardStep3 .two-col-tables .elec-table th:nth-child(8),
+#cardStep3 .two-col-tables .elec-table td:nth-child(8) { width: 14%; }
+#cardStep3 .two-col-tables .elec-table th:nth-child(9),
+#cardStep3 .two-col-tables .elec-table td:nth-child(9) { width: 15%; }
+#cardStep3 .two-col-tables .elec-table input.elec-curr-input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 2px 4px;
+}
+#cardStep3 .two-col-tables .elec-table .i-col-edit {
+  max-width: calc(100% - 36px);
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 /* 탭 전환 UI */
@@ -1169,7 +1219,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v2.0.4</small>
+      <small>에비뉴엘 시설팀 · v2.0.5</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
