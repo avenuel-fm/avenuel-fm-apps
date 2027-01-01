@@ -188,7 +188,7 @@ body {
 }
 .split-inspect-grid {
   display: grid;
-  grid-template-columns: 1fr 1.15fr;
+  grid-template-columns: minmax(0, 44%) minmax(0, 56%);
   gap: var(--sp-3);
   align-items: start;
 }
@@ -215,6 +215,98 @@ body {
 #splitLeftPane th,
 #splitRightPane.split-right-pane .data-table th {
   top: 0 !important;
+}
+.split-left-bar {
+  padding: 8px 10px;
+  background: var(--white);
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  left: 0;
+}
+.left-src-table {
+  width: max-content;
+  min-width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+  background: var(--white);
+}
+.left-src-table th,
+.left-src-table td {
+  border: 1px solid var(--line);
+  padding: 4px 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.left-src-table th {
+  background: var(--tint);
+  color: var(--navy);
+  font-weight: 600;
+  text-align: center;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  user-select: none;
+}
+.col-resizer {
+  position: absolute;
+  top: 0;
+  right: -3px;
+  width: 7px;
+  height: 100%;
+  cursor: col-resize;
+  z-index: 10;
+}
+.col-resizer:hover,
+.col-resizer.resizing {
+  background: var(--navy);
+  opacity: 0.45;
+}
+#splitRightPane.split-right-pane .elec-table {
+  table-layout: fixed;
+  width: 100%;
+  font-size: 11.5px;
+}
+#splitRightPane.split-right-pane .elec-table th {
+  white-space: normal;
+  word-break: keep-all;
+  padding: 5px 3px;
+  line-height: 1.2;
+}
+#splitRightPane.split-right-pane .elec-table td {
+  padding: 5px 3px;
+  overflow-wrap: anywhere;
+}
+#splitRightPane.split-right-pane .elec-table th:nth-child(1),
+#splitRightPane.split-right-pane .elec-table td:nth-child(1) { width: 6%; }
+#splitRightPane.split-right-pane .elec-table th:nth-child(2),
+#splitRightPane.split-right-pane .elec-table td:nth-child(2) { width: 19%; }
+#splitRightPane.split-right-pane .elec-table th:nth-child(3),
+#splitRightPane.split-right-pane .elec-table td:nth-child(3) { width: 8%; }
+#splitRightPane.split-right-pane .elec-table th:nth-child(4),
+#splitRightPane.split-right-pane .elec-table td:nth-child(4) { width: 11%; }
+#splitRightPane.split-right-pane .elec-table th:nth-child(5),
+#splitRightPane.split-right-pane .elec-table td:nth-child(5) { width: 13%; }
+#splitRightPane.split-right-pane .elec-table th:nth-child(6),
+#splitRightPane.split-right-pane .elec-table td:nth-child(6) { width: 5%; }
+#splitRightPane.split-right-pane .elec-table th:nth-child(7),
+#splitRightPane.split-right-pane .elec-table td:nth-child(7) { width: 7%; }
+#splitRightPane.split-right-pane .elec-table th:nth-child(8),
+#splitRightPane.split-right-pane .elec-table td:nth-child(8) { width: 15%; }
+#splitRightPane.split-right-pane .elec-table th:nth-child(9),
+#splitRightPane.split-right-pane .elec-table td:nth-child(9) { width: 16%; }
+#splitRightPane.split-right-pane .elec-table input.elec-curr-input {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 2px 4px;
+}
+#splitRightPane.split-right-pane .elec-table .i-col-edit {
+  max-width: calc(100% - 36px);
+  min-width: 0;
+  box-sizing: border-box;
 }
 .row-edited > td:first-child {
   border-left: 3px solid var(--navy) !important;
@@ -1306,7 +1398,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v2.0.6</small>
+      <small>에비뉴엘 시설팀 · v2.0.7</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
@@ -7458,15 +7550,15 @@ tr.baek-gray.baek-hidden {
     const rowsHtml = isRemTab
       ? ELEC_SOURCE_CACHE.remote_items
           .filter(x => !q || String(x.no).includes(q) || (x.panel || '').toLowerCase().includes(q) || (x.dong || '').toLowerCase().includes(q))
-          .map(x => `<tr id="src_rem_${x.no}" data-panel="${esc(x.panel)}"><td style="border:1px solid var(--line);padding:4px 6px;text-align:center;">${x.no ?? '-'}</td><td style="border:1px solid var(--line);padding:4px 6px;">${esc(x.dong)}</td><td style="border:1px solid var(--line);padding:4px 6px;">${esc(x.panel)}</td><td style="border:1px solid var(--line);padding:4px 6px;text-align:right;font-weight:600;">${Number(x.value || 0).toLocaleString()}</td></tr>`)
+          .map(x => `<tr id="src_rem_${x.no}" data-panel="${esc(x.panel)}"><td style="text-align:center;">${x.no ?? '-'}</td><td title="${esc(x.dong)}">${esc(x.dong)}</td><td title="${esc(x.panel)}">${esc(x.panel)}</td><td style="text-align:right;font-weight:600;">${Number(x.value || 0).toLocaleString()}</td></tr>`)
           .join('')
       : ELEC_SOURCE_CACHE.manual_items
           .filter(x => !q || (x.label || '').toLowerCase().includes(q) || (x.gubun || '').toLowerCase().includes(q))
-          .map(x => `<tr id="src_man_${x.row}" data-label="${esc(x.label)}"><td style="border:1px solid var(--line);padding:4px 6px;text-align:center;">${esc(x.floor)}</td><td style="border:1px solid var(--line);padding:4px 6px;">${esc(x.label)}</td><td style="border:1px solid var(--line);padding:4px 6px;text-align:center;">${esc(x.gubun)}</td><td style="border:1px solid var(--line);padding:4px 6px;text-align:right;font-weight:600;">${Number(x.value || 0).toLocaleString()}</td></tr>`)
+          .map(x => `<tr id="src_man_${x.row}" data-label="${esc(x.label)}"><td style="text-align:center;">${esc(x.floor)}</td><td title="${esc(x.label)}">${esc(x.label)}</td><td style="text-align:center;">${esc(x.gubun)}</td><td style="text-align:right;font-weight:600;">${Number(x.value || 0).toLocaleString()}</td></tr>`)
           .join('');
 
     left.innerHTML = `
-      <div style="padding:8px 10px; background:var(--white); border-bottom:1px solid var(--line);">
+      <div class="split-left-bar">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
           <div style="display:flex; align-items:center; gap:8px;">
             <button type="button" class="btn-nav" style="height:28px; font-size:12px; border-color:var(--navy); color:var(--navy); font-weight:600;" onclick="ELEC_SOURCE_CACHE.tab='select'; ELEC_SOURCE_CACHE.query=''; renderSplitLeftPane();">&larr; 뒤로가기</button>
@@ -7474,19 +7566,47 @@ tr.baek-gray.baek-hidden {
           </div>
           <input type="text" placeholder="판넬/매장명/NO 검색" value="${esc(ELEC_SOURCE_CACHE.query)}" oninput="ELEC_SOURCE_CACHE.query=this.value; renderSplitLeftPane();" style="height:28px; padding:0 8px; border:1px solid var(--line); border-radius:var(--radius); font-size:12px; width:150px;">
         </div>
-        <div style="font-size:11px; color:var(--text-sub);">파일: ${esc(isRemTab ? ELEC_SOURCE_CACHE.remote_filename : ELEC_SOURCE_CACHE.manual_filename) || '미첨부'} · 오른쪽 매장을 클릭하면 일치 행이 강조됩니다.</div>
+        <div style="font-size:11px; color:var(--text-sub);">파일: ${esc(isRemTab ? ELEC_SOURCE_CACHE.remote_filename : ELEC_SOURCE_CACHE.manual_filename) || '미첨부'} · 열 경계를 드래그해 너비를 조절할 수 있습니다.</div>
       </div>
-      <table style="width:100%; border-collapse:collapse; font-size:12px; background:var(--white);">
+      <table id="leftSrcTable" class="left-src-table">
         <thead>
-          <tr style="background:var(--tint);">
+          <tr>
             ${isRemTab
-              ? '<th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">NO</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">동</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">원격 판넬명</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">지침값</th>'
-              : '<th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">층</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">매장명</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">구분</th><th style="border:1px solid var(--line);padding:4px 6px;position:sticky;top:0;background:var(--tint);z-index:5;">지침값</th>'}
+              ? '<th style="width:48px;">NO<span class="col-resizer"></span></th><th style="width:130px;">동<span class="col-resizer"></span></th><th style="width:165px;">원격 판넬명<span class="col-resizer"></span></th><th style="width:78px;">지침값<span class="col-resizer"></span></th>'
+              : '<th style="width:52px;">층<span class="col-resizer"></span></th><th style="width:185px;">매장명<span class="col-resizer"></span></th><th style="width:60px;">구분<span class="col-resizer"></span></th><th style="width:84px;">지침값<span class="col-resizer"></span></th>'}
           </tr>
         </thead>
         <tbody>${rowsHtml || '<tr><td colspan="4" style="padding:16px;text-align:center;color:var(--text-sub);">표시할 원본 데이터가 없습니다.</td></tr>'}</tbody>
       </table>
     `;
+    bindLeftSrcColResizers(document.getElementById('leftSrcTable'));
+  }
+
+  function bindLeftSrcColResizers(table) {
+    if (!table) return;
+    table.querySelectorAll('thead th').forEach((th) => {
+      const resizer = th.querySelector('.col-resizer');
+      if (!resizer) return;
+      resizer.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const startX = e.pageX;
+        const startW = th.getBoundingClientRect().width;
+        resizer.classList.add('resizing');
+        const onMove = (ev) => {
+          const nextW = Math.max(42, startW + (ev.pageX - startX));
+          th.style.width = nextW + 'px';
+          th.style.minWidth = nextW + 'px';
+        };
+        const onUp = () => {
+          resizer.classList.remove('resizing');
+          document.removeEventListener('mousemove', onMove);
+          document.removeEventListener('mouseup', onUp);
+        };
+        document.addEventListener('mousemove', onMove);
+        document.addEventListener('mouseup', onUp);
+      });
+    });
   }
 
   function highlightElecSourceRow(item) {
