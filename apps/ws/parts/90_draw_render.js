@@ -53,6 +53,7 @@ function render() {
     html = h2 !== html ? h2 : html + '<div class="wrap backbar"><button class="btn big" onclick="back()">' + ICON.back + '뒤로</button></div>';
   }
   $('app').innerHTML = html;
+  if (['docs', 'inspect', 'fire'].includes(S.view) && typeof mountSubSort === 'function') mountSubSort();
   if (S.view === 'spec' && S.sp && S.sp.boot) spDraw();
   if (S.view === 'qr') { drawQrs(); qrMarkPartial(); }
   if (S.view === 'sign') mountSign();

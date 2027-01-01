@@ -10,8 +10,74 @@ const menuCanOpen = () => isBoss();
 function subRow(key, fn, bg, col, ico, name, sm, dis) {
   if (menuOff(key) || menuOff(key.split('.')[0])) return '';
   const st = 'background:' + bg + ';color:' + col;
-  if (dis) return '<button class="row" disabled style="opacity:.5;cursor:default"><span class="ico" style="' + st + '">' + ico + '</span><span class="fname"><b style="font-size:var(--size-m)">' + name + '</b></span></button>';
-  return '<button class="row" onclick="' + fn + '"><span class="ico" style="' + st + '">' + ico + '</span><span class="fname"><b style="font-size:var(--size-m)">' + name + '</b><small>' + sm + '</small></span>' + ICON.chev + '</button>';
+  const grip = '<span class="sub-grip" aria-label="순서 이동" title="드래그하여 순서 변경">⋮⋮</span>';
+  if (dis) return '<button class="row" data-sub-key="' + h(key) + '" disabled style="opacity:.5;cursor:default">' + grip + '<span class="ico" style="' + st + '">' + ico + '</span><span class="fname"><b style="font-size:var(--size-m)">' + name + '</b></span></button>';
+  return '<button class="row" data-sub-key="' + h(key) + '" onclick="if(window.__subDragStop)return;' + fn + '">' + grip + '<span class="ico" style="' + st + '">' + ico + '</span><span class="fname"><b style="font-size:var(--size-m)">' + name + '</b><small>' + sm + '</small></span>' + ICON.chev + '</button>';
+}
+function subOrderRows(group, items) {
+  const valid = (items || []).filter(x => x && x[1]);
+  let saved = [];
+  try { saved = JSON.parse(store('ws_sub_order_' + group) || '[]'); } catch (e) {}
+  if (Array.isArray(saved) && saved.length) {
+    valid.sort((a, b) => {
+      const ia = saved.indexOf(a[0]), ib = saved.indexOf(b[0]);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return 0;
+    });
+  }
+  return '<div class="sub-sort-list" data-sub-group="' + h(group) + '">' + valid.map(x => x[1]).join('') + '</div>';
+}
+function mountSubSort() {
+  document.querySelectorAll('.sub-sort-list').forEach(list => {
+    const group = list.getAttribute('data-sub-group');
+    list.querySelectorAll('.sub-grip').forEach(grip => {
+      grip.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+      grip.addEventListener('pointerdown', e => {
+        if (e.button && e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const row = grip.closest('.row');
+        if (!row) return;
+        let moved = false;
+        const startY = e.clientY;
+        row.classList.add('dragging');
+        if (grip.setPointerCapture) { try { grip.setPointerCapture(e.pointerId); } catch (err) {} }
+        const onMove = ev => {
+          if (!moved && Math.abs(ev.clientY - startY) > 4) moved = true;
+          const rows = Array.from(list.querySelectorAll(':scope > .row'));
+          for (const target of rows) {
+            if (target === row) continue;
+            const rect = target.getBoundingClientRect();
+            const mid = rect.top + rect.height / 2;
+            if (ev.clientY < mid) {
+              if (target.previousElementSibling !== row) list.insertBefore(row, target);
+              break;
+            }
+            if (target === rows[rows.length - 1] && ev.clientY >= mid) {
+              list.appendChild(row);
+            }
+          }
+        };
+        const onUp = () => {
+          row.classList.remove('dragging');
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          window.removeEventListener('pointercancel', onUp);
+          if (moved) {
+            window.__subDragStop = true;
+            setTimeout(() => { window.__subDragStop = false; }, 250);
+            const order = Array.from(list.querySelectorAll(':scope > .row[data-sub-key]')).map(el => el.getAttribute('data-sub-key'));
+            store('ws_sub_order_' + group, JSON.stringify(order));
+          }
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+      });
+    });
+  });
 }
 const menuLabel = k => { for (const m of MENU) { if (m[0] === k) return m[1]; const x = (m[2] || []).find(y => m[0] + '.' + y[0] === k); if (x) return x[1]; } return k; };
 async function setMenu(k, on) {

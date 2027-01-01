@@ -1,5 +1,5 @@
 /* ── 메인 통합 운영 (1·4·6·7·8번): 교대 인수인계 · 이상징후 유무 · 월말 결산 · 반복고장 · 외주 작업 캘린더 ── */
-let opsActive = null;   // 'handover' | 'anomaly' | 'month' | 'repeat' | null
+let opsActive = 'handover';   // 'handover' | 'anomaly' | 'month' | 'repeat' | null
 let opsShift = '주간';
 let opsHoEdit = false;
 let opsHoHist = false;

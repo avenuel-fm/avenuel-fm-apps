@@ -1,15 +1,17 @@
 /* ── 서류작업 (WS_서류작업.md) ── */
 function renderDocs() {
   const n = S.docs ? S.docs.signs : null;
-  const R = (k, fn, bg, col, ico, name, sm) => subRow('docs.' + k, fn, bg, col, ico, name, sm);
+  const R = (k, fn, bg, col, ico, name, sm) => ['docs.' + k, subRow('docs.' + k, fn, bg, col, ico, name, sm)];
   return topbar('업무지원 ›', '서류작업') + '<div class="wrap list">' +
-    R('tbm', 'openTbm()', 'var(--green-bg)', 'var(--green)', '👷', 'TBM', '오늘 서명 ' + (n == null ? '…' : n + '명') + ' · 작업 표 · 사진 · PDF') +
-    R('nw', 'openNw()', 'var(--blue-bg)', 'var(--blue)', '📅', '명일 작업 예정', '내일 작업 입력 · 그림으로 저장') +
-    R('att', 'openAtt()', 'var(--tint)', 'var(--navy)', '🧑‍🤝‍🧑', '출근현황', '근무 스케줄 엑셀 → 날짜별 조직도 · 그림으로 저장') +
-    R('ahu', 'openAhu()', 'var(--blue-bg)', 'var(--blue)', '🌡️', '온습도/공조기/에어커튼 입력', 'AHU 환기온도 11:00 · 16:00 · 매장 온습도 · 가동시간 · 리포트') +
-    R('log', 'openLog()', 'var(--tint)', 'var(--sub)', '📘', '종합업무일지', '에너지 사용량 · 날씨 · 금일작업 · B4 인쇄 (PC)') +
-    R('risk', 'openRw()', 'var(--orange-bg)', 'var(--orange)', '⚠️', '위험작업신청서', '신청서 사진 · 날짜 · 업체 · 위치 · 검색 · 인쇄 A4') +
-    R('work', 'openWh()', 'var(--blue-bg)', 'var(--blue)', '🌗', '주간/야간 작업내역', '작업 전·후 사진 · 사용자재 · 방염서류 · 각서 · 인쇄 A4 · PDF') +
+    subOrderRows('docs', [
+      R('tbm', 'openTbm()', 'var(--green-bg)', 'var(--green)', '👷', 'TBM', '오늘 서명 ' + (n == null ? '…' : n + '명') + ' · 작업 표 · 사진 · PDF'),
+      R('nw', 'openNw()', 'var(--blue-bg)', 'var(--blue)', '📅', '명일 작업 예정', '내일 작업 입력 · 그림으로 저장'),
+      R('att', 'openAtt()', 'var(--tint)', 'var(--navy)', '🧑‍🤝‍🧑', '출근현황', '근무 스케줄 엑셀 → 날짜별 조직도 · 그림으로 저장'),
+      R('ahu', 'openAhu()', 'var(--blue-bg)', 'var(--blue)', '🌡️', '온습도/공조기/에어커튼 입력', 'AHU 환기온도 11:00 · 16:00 · 매장 온습도 · 가동시간 · 리포트'),
+      R('log', 'openLog()', 'var(--tint)', 'var(--sub)', '📘', '종합업무일지', '에너지 사용량 · 날씨 · 금일작업 · B4 인쇄 (PC)'),
+      R('risk', 'openRw()', 'var(--orange-bg)', 'var(--orange)', '⚠️', '위험작업신청서', '신청서 사진 · 날짜 · 업체 · 위치 · 검색 · 인쇄 A4'),
+      R('work', 'openWh()', 'var(--blue-bg)', 'var(--blue)', '🌗', '주간/야간 작업내역', '작업 전·후 사진 · 사용자재 · 방염서류 · 각서 · 인쇄 A4 · PDF')
+    ]) +
     '</div>';
 }
 /* 미리 받기 (결정 78): 메인이 뜬 뒤 자주 여는 화면 내용을 뒤에서 받아 두고, 열 때 바로 보여 준 뒤 새로 받음 */

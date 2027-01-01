@@ -1,18 +1,20 @@
 /* ── 점검 ── */
 function renderInspect() {
-  const R = (k, fn, bg, col, ico, name, sm, dis) => subRow('inspect.' + k, fn, bg, col, ico, name, sm, dis);
+  const R = (k, fn, bg, col, ico, name, sm, dis) => ['inspect.' + k, subRow('inspect.' + k, fn, bg, col, ico, name, sm, dis)];
   return topbar('업무지원 ›', '점검') + '<div class="wrap list">' +
-    R('fire', "go('fire')", 'var(--blue-bg)', 'var(--blue)', '🧯', '소화기/소화전/공기호흡기 점검', 'QR 관리 · 월별 점검 현황') +
-    R('eh', 'openEh()', 'var(--orange-bg)', 'var(--orange)', '🔌', '전열필증', '층·매장별 전열기기 관리 · 신고필증' + (CAN_PRINT ? ' 출력' : ' (출력은 PC에서)')) +
-    R('thermal', 'openThermal()', 'var(--blue-bg)', 'var(--blue)', '📷', '열화상 리포트 자동 작성', 'FLIR 열화상 사진 → 점검 보고서(.atr) · PC 전용', !thCanOpen()) +
-    (window.WS_API ? R('thtrend', 'openThTrend()', 'var(--blue-bg)', 'var(--blue)', '📈', '열화상 R·S·T·N 온도 추이', '상간 온도 비교 그래프 · FLIR/PDF 비교표') : '') +
-    R('meter', 'openMeter()', 'var(--blue-bg)', 'var(--blue)', '⏲️', '계량기 검침', '전기 · 수도 수검침 · 월말') +
-    R('cs', 'openCs()', 'var(--green-bg)', 'var(--green)', '⛑️', '공사장 점검', '공사 현장 안전 순찰 · 사진 · 날짜별 현장별 PDF') +
-    R('defect', 'openDf()', 'var(--green-bg)', 'var(--green)', '🛠️', '매장 하자 점검', '현장·하자내용 · 사진 · 서명 · 인쇄 A4 · PDF') +
-    (window.WS_API ? R('stfolder', 'openStFolder()', 'var(--green-bg)', 'var(--green)', '📁', '매장별 통합 디지털 폴더', '도면협의서 · 공사장 · 하자 · 도면파일 한 곳에 모아보기') : '') +
-    (window.WS_API ? R('nearmiss', 'openNearMiss()', 'var(--orange-bg)', 'var(--orange)', '🚨', '아차사고 제보 · 사례집', '현장 위험 10초 제보 · Before/After 개선 사례') : '') +
-    (window.WS_API ? R('eqcard', 'openEqCard()', 'var(--blue-bg)', 'var(--blue)', '🏷️', '핵심 설비 QR 이력카드', '공조기 · 펌프 · 변압기 제원·수리·열화상 조회') : '') +
-    R('storecmp', 'openScmp()', 'var(--blue-bg)', 'var(--blue)', '🔍', '매장명 비교·수정', '지도 엑셀 · 전열필증 · 열화상 매장명 대조 및 수정 · PC 전용') +
+    subOrderRows('inspect', [
+      R('fire', "go('fire')", 'var(--blue-bg)', 'var(--blue)', '🧯', '소화기/소화전/공기호흡기 점검', 'QR 관리 · 월별 점검 현황'),
+      R('eh', 'openEh()', 'var(--orange-bg)', 'var(--orange)', '🔌', '전열필증', '층·매장별 전열기기 관리 · 신고필증' + (CAN_PRINT ? ' 출력' : ' (출력은 PC에서)')),
+      R('thermal', 'openThermal()', 'var(--blue-bg)', 'var(--blue)', '📷', '열화상 리포트 자동 작성', 'FLIR 열화상 사진 → 점검 보고서(.atr) · PC 전용', !thCanOpen()),
+      (window.WS_API ? R('thtrend', 'openThTrend()', 'var(--blue-bg)', 'var(--blue)', '📈', '열화상 R·S·T·N 온도 추이', '상간 온도 비교 그래프 · FLIR/PDF 비교표') : null),
+      R('meter', 'openMeter()', 'var(--blue-bg)', 'var(--blue)', '⏲️', '계량기 검침', '전기 · 수도 수검침 · 월말'),
+      R('cs', 'openCs()', 'var(--green-bg)', 'var(--green)', '⛑️', '공사장 점검', '공사 현장 안전 순찰 · 사진 · 날짜별 현장별 PDF'),
+      R('defect', 'openDf()', 'var(--green-bg)', 'var(--green)', '🛠️', '매장 하자 점검', '현장·하자내용 · 사진 · 서명 · 인쇄 A4 · PDF'),
+      (window.WS_API ? R('stfolder', 'openStFolder()', 'var(--green-bg)', 'var(--green)', '📁', '매장별 통합 디지털 폴더', '도면협의서 · 공사장 · 하자 · 도면파일 한 곳에 모아보기') : null),
+      (window.WS_API ? R('nearmiss', 'openNearMiss()', 'var(--orange-bg)', 'var(--orange)', '🚨', '아차사고 제보 · 사례집', '현장 위험 10초 제보 · Before/After 개선 사례') : null),
+      (window.WS_API ? R('eqcard', 'openEqCard()', 'var(--blue-bg)', 'var(--blue)', '🏷️', '핵심 설비 QR 이력카드', '공조기 · 펌프 · 변압기 제원·수리·열화상 조회') : null),
+      R('storecmp', 'openScmp()', 'var(--blue-bg)', 'var(--blue)', '🔍', '매장명 비교·수정', '지도 엑셀 · 전열필증 · 열화상 매장명 대조 및 수정 · PC 전용')
+    ]) +
     '</div>';
 }
 
@@ -207,9 +209,11 @@ function renderFire() {
     '<div class="card" style="padding:var(--sp-3) var(--sp-4);display:flex;flex-direction:column;gap:var(--sp-2)"><div style="display:flex;justify-content:space-between;font-size:var(--size-m)"><span style="color:var(--muted)">이번 달 점검</span><span><b style="color:var(--green)">' + done + '</b> / ' + c.total + '대</span></div>' +
     '<div class="bar" style="height:8px"><span style="width:' + pct + '%;background:var(--green)"></span></div></div>' +
     periodBanner(st, c) + eqNotice() +
-    '<button class="row" onclick="openQr()"><span class="ico" style="background:var(--blue-bg);color:var(--blue);width:48px;height:48px">🏷️</span><span class="fname"><b style="font-size:var(--size-m)">소화기/소화전/공기호흡기 QR 관리</b></span>' + ICON.chev + '</button>' +
-    '<button class="row" onclick="openStatus()"><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">🏪</span><span class="fname"><b style="font-size:var(--size-m)">매장별 소화기 점검 현황</b></span>' + ICON.chev + '</button>' +
-    '<button class="row" onclick="openHyd()"><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">🚒</span><span class="fname"><b style="font-size:var(--size-m)">공용부 소화기/소화전/공기호흡기 점검 현황</b></span>' + ICON.chev + '</button>' +
+    subOrderRows('fire', [
+      ['fire.qr', '<button class="row" data-sub-key="fire.qr" onclick="if(window.__subDragStop)return;openQr()"><span class="sub-grip" aria-label="순서 이동" title="드래그하여 순서 변경">⋮⋮</span><span class="ico" style="background:var(--blue-bg);color:var(--blue);width:48px;height:48px">🏷️</span><span class="fname"><b style="font-size:var(--size-m)">소화기/소화전/공기호흡기 QR 관리</b></span>' + ICON.chev + '</button>'],
+      ['fire.status', '<button class="row" data-sub-key="fire.status" onclick="if(window.__subDragStop)return;openStatus()"><span class="sub-grip" aria-label="순서 이동" title="드래그하여 순서 변경">⋮⋮</span><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">🏪</span><span class="fname"><b style="font-size:var(--size-m)">매장별 소화기 점검 현황</b></span>' + ICON.chev + '</button>'],
+      ['fire.hyd', '<button class="row" data-sub-key="fire.hyd" onclick="if(window.__subDragStop)return;openHyd()"><span class="sub-grip" aria-label="순서 이동" title="드래그하여 순서 변경">⋮⋮</span><span class="ico" style="background:var(--green-bg);color:var(--green);width:48px;height:48px">🚒</span><span class="fname"><b style="font-size:var(--size-m)">공용부 소화기/소화전/공기호흡기 점검 현황</b></span>' + ICON.chev + '</button>']
+    ]) +
     '</div>';
 }
 /* ── ③ 공용부 소화기/소화전/공기호흡기 점검 현황 (결정 224 · 230, supabase/23_fire_equip.sql) ──
