@@ -1769,7 +1769,7 @@ function renderMap() {
   const riskBar = mf
     ? '<div class="map-riskbar"><span><b>화재 위험 포커스 · ' + h(mf.floor || '') + ' ' + h(mf.store || '') + '</b> (' + h((mf.reasons || []).join(' · ')) + ')</span><button type="button" class="btn sm" onclick="S.mapFocus=null;render()">닫기</button></div>'
     : '';
-  return '<div class="mapview keep-color">' + topbar('업무지원 ›', '지도') + riskBar + '<iframe class="mapframe keep-color" src="../map/index.html?v=0.26.142" title="에비뉴엘 도면" allow="fullscreen" onload="idleWatchFrame(this)"></iframe>' +
+  return '<div class="mapview keep-color">' + topbar('업무지원 ›', '지도') + riskBar + '<iframe class="mapframe keep-color" src="../map/index.html?v=0.26.143" title="에비뉴엘 도면" allow="fullscreen" onload="idleWatchFrame(this)"></iframe>' +
     '<button class="btn mapback" onclick="back()">' + ICON.back + '뒤로</button></div>';   // 뒤로는 왼쪽 아래 작은 버튼 (결정 160)
 }
 /** 지도 전체화면: 지도 칸을 화면 가득 + 되면 기기 전체화면 (아이폰은 기기 전체화면이 없어 화면 가득만) */
@@ -1788,7 +1788,8 @@ document.addEventListener('fullscreenchange', () => {   // 기기 뒤로 가기�
   else mapFull(false);
 });
 window.WS_MAP = { full: on => mapFull(on), load: () => call('mapLoad'), save: (k, v, ver) => call('mapSave', k, v, ver), base: (k, v) => call('mapBase', k, v),
-  days: () => call('mapDays'), at: at => call('mapAt', at), restore: day => call('mapRestore', day), mark: b => call('mapMark', b) };   // 기록·되돌리기 (결정 132) · 저장 차수 (결정 382)
+  days: () => call('mapDays'), at: at => call('mapAt', at), restore: day => call('mapRestore', day), mark: b => call('mapMark', b),
+  getRiskFocus: () => S.mapFocus || null };   // 기록·되돌리기 (결정 132) · 저장 차수 (결정 382) · 화재 위험 포커스 연동
 /* ── 시방서 검색 (결정 140, WS_시방서검색.md): 도면협의 지침 검색 자료를 읽기만. 검색 방식은 fm/dw/app.html searchGuide 와 같음 ── */
 const SP_KW = ['방화구획', '방화셔터', '감지기', '방염', '분전반', '스프링클러', '제연'];
 async function openSpec() {
@@ -2371,10 +2372,6 @@ async function loadOpsSummary(ym) {
 }
 
 function opsToggle(k) {
-  const o = S.ops;
-  if (k === 'month' && o && o.monthClose && !o.monthClose.isOpen) {
-    return toast('월말 결산은 매월 말일 4일 전(' + o.monthClose.openDate + ')부터 말일 23:59까지 열립니다');
-  }
   opsActive = opsActive === k ? null : k;
   render();
 }
@@ -2493,7 +2490,13 @@ async function opsAckAnomaly(key) {
 }
 
 function opsOpenMapRisk(floor, store, reasonsStr) {
-  S.mapFocus = { floor: floor || '', store: store || '', reasons: String(reasonsStr || '').split('|').filter(Boolean) };
+  const allRadars = (S.ops && Array.isArray(S.ops.fireRadar)) ? S.ops.fireRadar : [];
+  S.mapFocus = {
+    floor: floor || '',
+    store: store || '',
+    reasons: String(reasonsStr || '').split('|').filter(Boolean),
+    items: allRadars.map(r => ({ floor: r.floor || '', store: r.store || '', level: r.level || '', reasons: Array.isArray(r.reasons) ? r.reasons : [] }))
+  };
   tile('map');
 }
 
@@ -2716,7 +2719,7 @@ function renderOpsPanel() {
         (pendingRows || histRows ? pendingRows + histRows : '<div class="strow"><span class="fname"><small>기록된 이상징후가 없습니다.</small></span></div>') + '</div>';
     }
     const radarCard = radars.length
-      ? '<div class="card fr-card"><div class="card-hd"><span>화재 위험 통합 레이더 (' + radars.length + '건 중첩 감지)</span><span class="optag hot">우선 확인</span></div>' +
+      ? '<div class="card fr-card"><div class="card-hd"><span>소화기 1~5일 미완료 · 화재 위험 체크 (' + radars.length + '곳)</span><span class="optag hot">우선 확인</span></div>' +
         radars.map(fr => '<div class="strow"><span class="fname"><b><span class="fr-lv' + (fr.level === '상' ? ' hi' : '') + '">위험도 ' + h(fr.level) + '</span>' + h(fr.floor) + ' · ' + h(fr.store) + '</b>' +
           '<small>' + h((fr.reasons || []).join(' · ')) + '</small></span>' +
           '<button type="button" class="btn sm" onclick="opsOpenMapRisk(\'' + h(fr.floor) + '\',\'' + h(fr.store) + '\',\'' + h((fr.reasons || []).join('|')) + '\')">지도 보기 ›</button>' +
@@ -2731,12 +2734,15 @@ function renderOpsPanel() {
   }
   if (opsActive === 'month') {
     const mc = o.monthClose || {};
-    const mcRange = mc.openDate ? (h(mc.openDate.slice(5)) + ' ~ ' + h((mc.closeDate || '').slice(5)) + ' 23:59') : '말일 4일 전 ~ 말일 23:59';
+    const cutoff = mc.cutoffDate || mc.closeDate || '';
+    const start = mc.startDate || mc.openDate || '';
+    const mcRange = cutoff ? ('수집 기준일: ' + h(cutoff) + ' (말일 1일 전)') : '매월 말일 1일 전 기준 수집';
+    const rangeSub = (start && cutoff) ? (h(start) + ' ~ ' + h(cutoff) + ' 기준') : '말일 1일 전 기준';
     return '<div class="card"><div class="card-hd"><span>' + h(mc.ym || '') + ' 월말 결산 보고서</span><span class="optag">' + mcRange + '</span></div>' +
-      '<div class="strow"><span class="fname"><b>월간 안전·예방 성과 보고서 (PDF)</b><small>점검률 · 위험시정 · 종이절감 경영진 보고용</small></span><button type="button" class="btn sm pri" onclick="openMonthlyReport()">열기 ›</button></div>' +
-      '<div class="strow"><span class="fname"><b>수도계량기 검침표 (PDF)</b><small>저장 매장 ' + (mc.water || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'water\')">열기 ›</button></div>' +
-      '<div class="strow"><span class="fname"><b>전기계량기 검침 (엑셀)</b><small>저장 매장 ' + (mc.elec || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'elec\')">열기 ›</button></div>' +
-      '<div class="strow"><span class="fname"><b>AHU·온습도·공조기 리포트</b><small>이번 달 AHU 기록 ' + (mc.ahu || 0) + '일</small></span><button type="button" class="btn sm" onclick="openRep(\'hvac\')">열기 ›</button></div></div>';
+      '<div class="strow"><span class="fname"><b>월간 안전·예방 성과 보고서 (PDF)</b><small>' + rangeSub + ' · 점검률 · 위험시정 · 종이절감</small></span><button type="button" class="btn sm pri" onclick="openMonthlyReport()">열기 ›</button></div>' +
+      '<div class="strow"><span class="fname"><b>수도계량기 검침표 (PDF)</b><small>' + rangeSub + ' · 저장 매장 ' + (mc.water || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'water\')">열기 ›</button></div>' +
+      '<div class="strow"><span class="fname"><b>전기계량기 검침 (엑셀)</b><small>' + rangeSub + ' · 저장 매장 ' + (mc.elec || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'elec\')">열기 ›</button></div>' +
+      '<div class="strow"><span class="fname"><b>AHU·온습도·공조기 리포트</b><small>' + rangeSub + ' · AHU 기록 ' + (mc.ahu || 0) + '일</small></span><button type="button" class="btn sm" onclick="openRep(\'hvac\')">열기 ›</button></div></div>';
   }
   if (opsActive === 'repeat') {
     const top = o.repeatTop5 || [];
@@ -2752,13 +2758,12 @@ function renderMainOps() {
   const o = S.ops;
   const anoN = (o && Array.isArray(o.anomalies) ? o.anomalies.length : 0) + (o && Array.isArray(o.fireRadar) ? o.fireRadar.length : 0);
   const mc = (o && o.monthClose) || {};
-  const mcLocked = o ? !mc.isOpen : true;
-  const mcBadge = mcLocked ? '<span class="optag lock">' + h((mc.openDate || '마지막주 화').slice(5)) + '</span>' : '<span class="optag">오픈됨</span>';
+  const mcBadge = '<span class="optag">' + (mc.cutoffDate ? h(mc.cutoffDate.slice(5)) + ' 기준' : '상시 열람') + '</span>';
 
   const opsBtns = '<div class="ops4">' +
     '<button type="button" class="opbtn' + (opsActive === 'handover' ? ' on' : '') + '" onclick="opsToggle(\'handover\')"><span><b>교대 인수인계</b><small>주·야간 브리핑</small></span><span class="optag">오늘</span></button>' +
-    '<button type="button" class="opbtn' + (opsActive === 'anomaly' ? ' on' : '') + '" onclick="opsToggle(\'anomaly\')"><span><b>이상징후 유무</b><small>교차 감지 알림</small></span><span class="optag' + (anoN ? ' err' : '') + '">' + anoN + '건</span></button>' +
-    '<button type="button" class="opbtn' + (opsActive === 'month' ? ' on' : '') + (mcLocked ? ' locked' : '') + '" onclick="opsToggle(\'month\')"><span><b>월말 결산</b><small>말일 4일 전~말일</small></span>' + mcBadge + '</button>' +
+    '<button type="button" class="opbtn' + (opsActive === 'anomaly' ? ' on' : '') + '" onclick="opsToggle(\'anomaly\')"><span><b>이상징후 유무</b><small>소화기 미완료·위험도</small></span><span class="optag' + (anoN ? ' err' : '') + '">' + anoN + '건</span></button>' +
+    '<button type="button" class="opbtn' + (opsActive === 'month' ? ' on' : '') + '" onclick="opsToggle(\'month\')"><span><b>월말 결산</b><small>상시 열람 · 말일 1일 전</small></span>' + mcBadge + '</button>' +
     '<button type="button" class="opbtn' + (opsActive === 'repeat' ? ' on' : '') + '" onclick="opsToggle(\'repeat\')"><span><b>반복고장</b><small>90일 TOP 5</small></span><span class="optag">조회</span></button>' +
     '</div>';
 

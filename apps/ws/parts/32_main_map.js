@@ -56,7 +56,7 @@ function renderMap() {
   const riskBar = mf
     ? '<div class="map-riskbar"><span><b>화재 위험 포커스 · ' + h(mf.floor || '') + ' ' + h(mf.store || '') + '</b> (' + h((mf.reasons || []).join(' · ')) + ')</span><button type="button" class="btn sm" onclick="S.mapFocus=null;render()">닫기</button></div>'
     : '';
-  return '<div class="mapview keep-color">' + topbar('업무지원 ›', '지도') + riskBar + '<iframe class="mapframe keep-color" src="../map/index.html?v=0.26.142" title="에비뉴엘 도면" allow="fullscreen" onload="idleWatchFrame(this)"></iframe>' +
+  return '<div class="mapview keep-color">' + topbar('업무지원 ›', '지도') + riskBar + '<iframe class="mapframe keep-color" src="../map/index.html?v=0.26.143" title="에비뉴엘 도면" allow="fullscreen" onload="idleWatchFrame(this)"></iframe>' +
     '<button class="btn mapback" onclick="back()">' + ICON.back + '뒤로</button></div>';   // 뒤로는 왼쪽 아래 작은 버튼 (결정 160)
 }
 /** 지도 전체화면: 지도 칸을 화면 가득 + 되면 기기 전체화면 (아이폰은 기기 전체화면이 없어 화면 가득만) */
@@ -75,4 +75,5 @@ document.addEventListener('fullscreenchange', () => {   // 기기 뒤로 가기�
   else mapFull(false);
 });
 window.WS_MAP = { full: on => mapFull(on), load: () => call('mapLoad'), save: (k, v, ver) => call('mapSave', k, v, ver), base: (k, v) => call('mapBase', k, v),
-  days: () => call('mapDays'), at: at => call('mapAt', at), restore: day => call('mapRestore', day), mark: b => call('mapMark', b) };   // 기록·되돌리기 (결정 132) · 저장 차수 (결정 382)
+  days: () => call('mapDays'), at: at => call('mapAt', at), restore: day => call('mapRestore', day), mark: b => call('mapMark', b),
+  getRiskFocus: () => S.mapFocus || null };   // 기록·되돌리기 (결정 132) · 저장 차수 (결정 382) · 화재 위험 포커스 연동
