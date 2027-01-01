@@ -2122,19 +2122,22 @@ def process_automation(config):
     wb_mgmt_vals.close()
     wb_mgmt.save(out_mgmt_path)
 
-    # 6. 검침값 전체화면 상태 HTML 3종 생성 (저장 시 매장명 변경/병합 반영)
-    html_paths = _generate_fullscreen_html_snapshots(
-        config, output_dir, target_year, target_month, use_year, use_month, u_in
-    )
-
+    # 6. 검침값 분석 통계 및 통합 PDF 생성 (3종 전체화면 HTML은 임시 폴더에만 생성 후 삭제)
+    tmp_html_dir = tempfile.mkdtemp(prefix="sugwang_html_")
     pdf_combined_path = ""
-    if config.get("generate_combined_pdf", True):
-        try:
-            pdf_combined_path = _generate_combined_meter_pdf(
-                html_paths, output_dir, use_year, use_month
-            )
-        except Exception as e:
-            warnings.append(f"검침표 통합 PDF 생성 경고: {e}")
+    try:
+        html_paths = _generate_fullscreen_html_snapshots(
+            config, tmp_html_dir, target_year, target_month, use_year, use_month, u_in
+        )
+        if config.get("generate_combined_pdf", True):
+            try:
+                pdf_combined_path = _generate_combined_meter_pdf(
+                    html_paths, output_dir, use_year, use_month
+                )
+            except Exception as e:
+                warnings.append(f"검침표 통합 PDF 생성 경고: {e}")
+    finally:
+        shutil.rmtree(tmp_html_dir, ignore_errors=True)
 
     return {
         "status": "success",
@@ -2145,9 +2148,9 @@ def process_automation(config):
         "out_sugwang_path": out_sugwang_path,
         "out_mgmt_path": out_mgmt_path,
         "out_elec_path": out_elec_path,
-        "html_elec_path": html_paths.get("elec"),
-        "html_baek_path": html_paths.get("baek"),
-        "html_fnb_path": html_paths.get("fnb"),
+        "html_elec_path": "",
+        "html_baek_path": "",
+        "html_fnb_path": "",
         "pdf_combined_path": pdf_combined_path,
         "backup_dir": backup_dir,
         "backup_count": backup_count,
@@ -2310,7 +2313,8 @@ foreach ($line in $res.Lines) {
 def _clean_krw_digits(text):
     s = str(text or '').strip()
     s = s.replace('O', '0').replace('o', '0').replace('원', '')
-    s = re.sub(r'[,\.\s]+', '', s)
+    s = re.sub(r'(?<=\d)이(?=\d)', '0', s)
+    s = re.sub(r"[,\.\s′'`’·]+", '', s)
     if not s or not re.fullmatch(r'-?\d+', s):
         return None
     try:
@@ -2328,139 +2332,9 @@ def parse_sangsu_receipt_image(img_path):
     if not img_path or not os.path.isfile(img_path):
         return result
 
-
-def parse_ebi_capture_image(img_path):
-    """
-    에너지 현황보고 [에비뉴엘 계] 캡처 이미지에서 하단 '계' 행의 에비뉴엘 합계(kWh)를 OCR로 추출한다.
-    """
-    result = {"parsed_ok": False, "elec_kwh": None}
-    if not img_path or not os.path.isfile(img_path):
-        return result
-
     words, img_w, img_h = _ocr_image_words_windows(img_path)
     if not words:
         return result
-
-    # 1. '에비뉴엘' 헤더의 x 좌표 탐색 (우측 끝 열인 경우가 많음)
-    ebi_x_cands = []
-    for x0, y0, x1, y1, txt in words:
-        norm = re.sub(r'\s+', '', str(txt or ''))
-        if '에비뉴엘' in norm:
-            ebi_x_cands.append(((x0 + x1) / 2.0, y0))
-    ebi_xc = None
-    if ebi_x_cands:
-        ebi_x_cands.sort(key=lambda t: t[1])
-        ebi_xc = ebi_x_cands[0][0]
-
-    # 2. y 좌표 기준 행 그룹화
-    sorted_w = sorted(words, key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
-    lines = []
-    for w in sorted_w:
-        yc = (w[1] + w[3]) / 2.0
-        if not lines or abs(yc - lines[-1]['y']) > 18:
-            lines.append({'y': yc, 'words': [w]})
-        else:
-            lines[-1]['words'].append(w)
-
-    def _pick_kwh_from_row(rw):
-        nums = []
-        for x0, y0, x1, y1, txt in rw:
-            v = _clean_krw_digits(txt)
-            if v is not None and 10000 <= v <= 50000000:
-                nums.append((((x0 + x1) / 2.0), v))
-        if not nums:
-            return None
-        if ebi_xc is not None:
-            nums.sort(key=lambda t: abs(t[0] - ebi_xc))
-            if abs(nums[0][0] - ebi_xc) <= max(img_w * 0.15, 120):
-                return nums[0][1]
-        nums.sort(key=lambda t: t[0])
-        return nums[-1][1]
-
-    # 3. '계'/'합계'/'총계' 행 우선 탐색 (아래쪽부터)
-    for ln in reversed(lines):
-        row_txt = "".join(re.sub(r'\s+', '', str(w[4] or '')) for w in ln['words'])
-        if '계' in row_txt and not any(k in row_txt for k in ('소계', '공용', '일반', '사용량')):
-            val = _pick_kwh_from_row(ln['words'])
-            if val is not None:
-                return {"parsed_ok": True, "elec_kwh": int(val)}
-
-    # 4. 폴백: 가장 아래쪽 5자리 이상 숫자 행
-    for ln in reversed(lines):
-        val = _pick_kwh_from_row(ln['words'])
-        if val is not None:
-            return {"parsed_ok": True, "elec_kwh": int(val)}
-
-    return result
-
-    words, img_w, img_h = _ocr_image_words_windows(img_path)
-    if not words:
-        return result
-
-
-def parse_ebi_capture_image(img_path):
-    """
-    에너지 현황보고 [에비뉴엘 계] 캡처 이미지에서 하단 '계' 행의 에비뉴엘 합계(kWh)를 OCR로 추출한다.
-    """
-    result = {"parsed_ok": False, "elec_kwh": None}
-    if not img_path or not os.path.isfile(img_path):
-        return result
-
-    words, img_w, img_h = _ocr_image_words_windows(img_path)
-    if not words:
-        return result
-
-    # 1. '에비뉴엘' 헤더의 x 좌표 탐색 (우측 끝 열인 경우가 많음)
-    ebi_x_cands = []
-    for x0, y0, x1, y1, txt in words:
-        norm = re.sub(r'\s+', '', str(txt or ''))
-        if '에비뉴엘' in norm:
-            ebi_x_cands.append(((x0 + x1) / 2.0, y0))
-    ebi_xc = None
-    if ebi_x_cands:
-        ebi_x_cands.sort(key=lambda t: t[1])
-        ebi_xc = ebi_x_cands[0][0]
-
-    # 2. y 좌표 기준 행 그룹화
-    sorted_w = sorted(words, key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
-    lines = []
-    for w in sorted_w:
-        yc = (w[1] + w[3]) / 2.0
-        if not lines or abs(yc - lines[-1]['y']) > 18:
-            lines.append({'y': yc, 'words': [w]})
-        else:
-            lines[-1]['words'].append(w)
-
-    def _pick_kwh_from_row(rw):
-        nums = []
-        for x0, y0, x1, y1, txt in rw:
-            v = _clean_krw_digits(txt)
-            if v is not None and 10000 <= v <= 50000000:
-                nums.append((((x0 + x1) / 2.0), v))
-        if not nums:
-            return None
-        if ebi_xc is not None:
-            nums.sort(key=lambda t: abs(t[0] - ebi_xc))
-            if abs(nums[0][0] - ebi_xc) <= max(img_w * 0.15, 120):
-                return nums[0][1]
-        nums.sort(key=lambda t: t[0])
-        return nums[-1][1]
-
-    # 3. '계'/'합계'/'총계' 행 우선 탐색 (아래쪽부터)
-    for ln in reversed(lines):
-        row_txt = "".join(re.sub(r'\s+', '', str(w[4] or '')) for w in ln['words'])
-        if '계' in row_txt and not any(k in row_txt for k in ('소계', '공용', '일반', '사용량')):
-            val = _pick_kwh_from_row(ln['words'])
-            if val is not None:
-                return {"parsed_ok": True, "elec_kwh": int(val)}
-
-    # 4. 폴백: 가장 아래쪽 5자리 이상 숫자 행
-    for ln in reversed(lines):
-        val = _pick_kwh_from_row(ln['words'])
-        if val is not None:
-            return {"parsed_ok": True, "elec_kwh": int(val)}
-
-    return result
 
     # 0. 상단 '납부금액(원)' 총액 추출 (검산 기준값)
     total_cands = []
@@ -2471,12 +2345,10 @@ def parse_ebi_capture_image(img_path):
             if val is not None and val > 0:
                 total_cands.append((y0, val))
     if total_cands:
-        # 상단 납부금액(가장 위에 나오는 'NNN,NNN,NNN원') 우선
         total_cands.sort(key=lambda item: item[0])
         result["receipt_total"] = total_cands[0][1]
 
     # 1. 하단 표 헤더(상수도요금 / 하수도요금 / 물이용부담금) 위치 탐색
-    # 상단 제목("2026년 12월 상·하수도요금, 물이용부담금")과 구분하기 위해 y가 더 아래쪽(표 영역) 우선
     sangsu_cands = []
     hasu_cands = []
     fund_cands = []
@@ -2491,7 +2363,6 @@ def parse_ebi_capture_image(img_path):
         if '물이용부담금' in norm or '물이용분담금' in norm or '부담금' in norm or '분담금' in norm:
             fund_cands.append((yc, xc, x0, x1))
 
-    # 같은 y선상에 모인 헤더 조합 선택 (가장 아래쪽 헤더 우선)
     header_y = None
     col_x = {}
     if sangsu_cands and hasu_cands:
@@ -2505,147 +2376,16 @@ def parse_ebi_capture_image(img_path):
             header_y, sx, hx = best_pair
             col_x['sangsu'] = sx
             col_x['hasu'] = hx
-            # 같은 행의 물이용부담금 찾기
             fund_match = [fx for fy, fx, _, _ in fund_cands if abs(fy - header_y) <= 25 and fx > hx + 80]
             col_x['water_fund'] = fund_match[0] if fund_match else (hx + (hx - sx))
 
     if header_y is None or 'sangsu' not in col_x:
         return result
 
-
-def parse_ebi_capture_image(img_path):
-    """
-    에너지 현황보고 [에비뉴엘 계] 캡처 이미지에서 하단 '계' 행의 에비뉴엘 합계(kWh)를 OCR로 추출한다.
-    """
-    result = {"parsed_ok": False, "elec_kwh": None}
-    if not img_path or not os.path.isfile(img_path):
-        return result
-
-    words, img_w, img_h = _ocr_image_words_windows(img_path)
-    if not words:
-        return result
-
-    # 1. '에비뉴엘' 헤더의 x 좌표 탐색 (우측 끝 열인 경우가 많음)
-    ebi_x_cands = []
-    for x0, y0, x1, y1, txt in words:
-        norm = re.sub(r'\s+', '', str(txt or ''))
-        if '에비뉴엘' in norm:
-            ebi_x_cands.append(((x0 + x1) / 2.0, y0))
-    ebi_xc = None
-    if ebi_x_cands:
-        ebi_x_cands.sort(key=lambda t: t[1])
-        ebi_xc = ebi_x_cands[0][0]
-
-    # 2. y 좌표 기준 행 그룹화
-    sorted_w = sorted(words, key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
-    lines = []
-    for w in sorted_w:
-        yc = (w[1] + w[3]) / 2.0
-        if not lines or abs(yc - lines[-1]['y']) > 18:
-            lines.append({'y': yc, 'words': [w]})
-        else:
-            lines[-1]['words'].append(w)
-
-    def _pick_kwh_from_row(rw):
-        nums = []
-        for x0, y0, x1, y1, txt in rw:
-            v = _clean_krw_digits(txt)
-            if v is not None and 10000 <= v <= 50000000:
-                nums.append((((x0 + x1) / 2.0), v))
-        if not nums:
-            return None
-        if ebi_xc is not None:
-            nums.sort(key=lambda t: abs(t[0] - ebi_xc))
-            if abs(nums[0][0] - ebi_xc) <= max(img_w * 0.15, 120):
-                return nums[0][1]
-        nums.sort(key=lambda t: t[0])
-        return nums[-1][1]
-
-    # 3. '계'/'합계'/'총계' 행 우선 탐색 (아래쪽부터)
-    for ln in reversed(lines):
-        row_txt = "".join(re.sub(r'\s+', '', str(w[4] or '')) for w in ln['words'])
-        if '계' in row_txt and not any(k in row_txt for k in ('소계', '공용', '일반', '사용량')):
-            val = _pick_kwh_from_row(ln['words'])
-            if val is not None:
-                return {"parsed_ok": True, "elec_kwh": int(val)}
-
-    # 4. 폴백: 가장 아래쪽 5자리 이상 숫자 행
-    for ln in reversed(lines):
-        val = _pick_kwh_from_row(ln['words'])
-        if val is not None:
-            return {"parsed_ok": True, "elec_kwh": int(val)}
-
-    return result
-
     # 2. 헤더 아래쪽 단어들을 행(y) 단위로 묶기
     below_words = [w for w in words if ((w[1] + w[3]) / 2.0) > header_y + 15]
     if not below_words:
         return result
-
-
-def parse_ebi_capture_image(img_path):
-    """
-    에너지 현황보고 [에비뉴엘 계] 캡처 이미지에서 하단 '계' 행의 에비뉴엘 합계(kWh)를 OCR로 추출한다.
-    """
-    result = {"parsed_ok": False, "elec_kwh": None}
-    if not img_path or not os.path.isfile(img_path):
-        return result
-
-    words, img_w, img_h = _ocr_image_words_windows(img_path)
-    if not words:
-        return result
-
-    # 1. '에비뉴엘' 헤더의 x 좌표 탐색 (우측 끝 열인 경우가 많음)
-    ebi_x_cands = []
-    for x0, y0, x1, y1, txt in words:
-        norm = re.sub(r'\s+', '', str(txt or ''))
-        if '에비뉴엘' in norm:
-            ebi_x_cands.append(((x0 + x1) / 2.0, y0))
-    ebi_xc = None
-    if ebi_x_cands:
-        ebi_x_cands.sort(key=lambda t: t[1])
-        ebi_xc = ebi_x_cands[0][0]
-
-    # 2. y 좌표 기준 행 그룹화
-    sorted_w = sorted(words, key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
-    lines = []
-    for w in sorted_w:
-        yc = (w[1] + w[3]) / 2.0
-        if not lines or abs(yc - lines[-1]['y']) > 18:
-            lines.append({'y': yc, 'words': [w]})
-        else:
-            lines[-1]['words'].append(w)
-
-    def _pick_kwh_from_row(rw):
-        nums = []
-        for x0, y0, x1, y1, txt in rw:
-            v = _clean_krw_digits(txt)
-            if v is not None and 10000 <= v <= 50000000:
-                nums.append((((x0 + x1) / 2.0), v))
-        if not nums:
-            return None
-        if ebi_xc is not None:
-            nums.sort(key=lambda t: abs(t[0] - ebi_xc))
-            if abs(nums[0][0] - ebi_xc) <= max(img_w * 0.15, 120):
-                return nums[0][1]
-        nums.sort(key=lambda t: t[0])
-        return nums[-1][1]
-
-    # 3. '계'/'합계'/'총계' 행 우선 탐색 (아래쪽부터)
-    for ln in reversed(lines):
-        row_txt = "".join(re.sub(r'\s+', '', str(w[4] or '')) for w in ln['words'])
-        if '계' in row_txt and not any(k in row_txt for k in ('소계', '공용', '일반', '사용량')):
-            val = _pick_kwh_from_row(ln['words'])
-            if val is not None:
-                return {"parsed_ok": True, "elec_kwh": int(val)}
-
-    # 4. 폴백: 가장 아래쪽 5자리 이상 숫자 행
-    for ln in reversed(lines):
-        val = _pick_kwh_from_row(ln['words'])
-        if val is not None:
-            return {"parsed_ok": True, "elec_kwh": int(val)}
-
-    return result
     below_words.sort(key=lambda w: ((w[1] + w[3]) / 2.0, w[0]))
 
     lines = []
@@ -2662,7 +2402,6 @@ def parse_ebi_capture_image(img_path):
         max_dist = max(140.0, col_gap * 0.45)
         for x0, y0, x1, y1, txt in sorted(line_words, key=lambda item: item[0]):
             xc = (x0 + x1) / 2.0
-            # 왼쪽 라벨 열 제외
             if xc < col_x['sangsu'] - max_dist:
                 continue
             best_k = min(col_x.keys(), key=lambda k: abs(xc - col_x[k]))
@@ -2670,10 +2409,7 @@ def parse_ebi_capture_image(img_path):
                 buckets[best_k].append(txt)
         vals = {}
         for k, toks in buckets.items():
-            if not toks:
-                vals[k] = None
-            else:
-                vals[k] = _clean_krw_digits(''.join(toks))
+            vals[k] = _clean_krw_digits(''.join(toks)) if toks else None
         return vals
 
     # 3. '계' / '합계' 라벨이 있는 행 우선 탐색
@@ -2702,7 +2438,6 @@ def parse_ebi_capture_image(img_path):
         result['parsed_ok'] = any(v is not None for v in target_vals.values())
 
     return result
-
 
 def parse_ebi_capture_image(img_path):
     """

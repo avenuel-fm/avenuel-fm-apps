@@ -40,6 +40,15 @@ DESKTOP_DIR = os.path.join(os.path.expanduser("~"), "Desktop")
 LAST_OUTPUT_DIR = DESKTOP_DIR if os.path.isdir(DESKTOP_DIR) else OUTPUT_DIR
 HISTORY_DIR = os.path.join(BASE_DIR, "data", "history")
 
+
+def _resolve_desktop_output_dir(target_year, target_month, desktop_monthly_folder=True):
+    ty = int(target_year or 2026)
+    tm = int(target_month or 12)
+    base_out = DESKTOP_DIR if os.path.isdir(DESKTOP_DIR) else OUTPUT_DIR
+    out_dir = os.path.join(base_out, f"{ty}년 {tm:02d}월 수광비") if desktop_monthly_folder else base_out
+    os.makedirs(out_dir, exist_ok=True)
+    return out_dir
+
 KOONE_LOCK = threading.Lock()
 KOONE_JOB = {
     "running": False,
@@ -806,6 +815,11 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
             period = safe_period(payload.get("period") or "")
             fnb_stores = payload.get("stores") or []
             target_id = (payload.get("target_id") or "").strip() or None
+            ty_k = int(payload.get("target_year") or (period.split("-")[0] if "-" in period else 2026))
+            tm_k = int(payload.get("target_month") or (period.split("-")[1] if "-" in period else 12))
+            desktop_monthly_k = payload.get("desktop_monthly_folder", True)
+            koone_out_dir = _resolve_desktop_output_dir(ty_k, tm_k, desktop_monthly_k)
+            LAST_OUTPUT_DIR = koone_out_dir
 
             with KOONE_LOCK:
                 if KOONE_JOB["running"]:
@@ -844,11 +858,11 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                         KOONE_JOB["results"] = list(info.get("results") or [])
 
                 try:
-                    os.makedirs(OUTPUT_DIR, exist_ok=True)
+                    os.makedirs(koone_out_dir, exist_ok=True)
                     fetch_res = fetch_koone_bills(
                         base_dir=BASE_DIR,
                         fnb_dir=fnb_dir,
-                        output_dir=OUTPUT_DIR,
+                        output_dir=koone_out_dir,
                         period=period,
                         rel_prefix=rel_prefix,
                         fnb_stores=fnb_stores,
@@ -886,13 +900,11 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
                 config = json.loads(post_data.decode("utf-8"))
                 os.makedirs(OUTPUT_DIR, exist_ok=True)
                 if not config.get("output_dir"):
-                    ty_out = int(config.get("target_year") or 2026)
-                    tm_out = int(config.get("target_month") or 12)
-                    base_out = DESKTOP_DIR if os.path.isdir(DESKTOP_DIR) else OUTPUT_DIR
-                    if config.get("desktop_monthly_folder", True):
-                        config["output_dir"] = os.path.join(base_out, f"{ty_out}년 {tm_out:02d}월 수광비")
-                    else:
-                        config["output_dir"] = base_out
+                    config["output_dir"] = _resolve_desktop_output_dir(
+                        config.get("target_year"),
+                        config.get("target_month"),
+                        config.get("desktop_monthly_folder", True),
+                    )
                 os.makedirs(config["output_dir"], exist_ok=True)
                 LAST_OUTPUT_DIR = config["output_dir"]
                 result = process_automation(config)
