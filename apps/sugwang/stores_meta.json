@@ -1,0 +1,1774 @@
+{
+  "baek": [
+    {
+      "row": 5,
+      "floor": "B3F",
+      "name": "직원식당",
+      "prev_c": 115923,
+      "prev_d": 93346,
+      "prev_e": 4041
+    },
+    {
+      "row": 6,
+      "floor": "B1F",
+      "name": "겔랑(다비너스)",
+      "prev_c": 33,
+      "prev_d": 93,
+      "prev_e": 0
+    },
+    {
+      "row": 7,
+      "floor": "",
+      "name": "조말론",
+      "prev_c": 2,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 8,
+      "floor": "",
+      "name": "샤넬(지하)",
+      "prev_c": 87,
+      "prev_d": 5,
+      "prev_e": 0
+    },
+    {
+      "row": 9,
+      "floor": "",
+      "name": "고디바",
+      "prev_c": 644,
+      "prev_d": 945,
+      "prev_e": 0
+    },
+    {
+      "row": 10,
+      "floor": "",
+      "name": "노아스",
+      "prev_c": 4992,
+      "prev_d": 711,
+      "prev_e": 0
+    },
+    {
+      "row": 11,
+      "floor": "",
+      "name": "알렉산드르 드 파리",
+      "prev_c": 1366,
+      "prev_d": 3102,
+      "prev_e": 0
+    },
+    {
+      "row": 12,
+      "floor": "1F",
+      "name": "루이비통(좌)",
+      "prev_c": 372,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 13,
+      "floor": "",
+      "name": "루이비통(우)",
+      "prev_c": 727,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 14,
+      "floor": "",
+      "name": "구찌",
+      "prev_c": 39,
+      "prev_d": 142,
+      "prev_e": 0
+    },
+    {
+      "row": 15,
+      "floor": "",
+      "name": "디올",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 16,
+      "floor": "",
+      "name": "에르메스",
+      "prev_c": 4,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 17,
+      "floor": "",
+      "name": "까르띠에(좌우 합산)",
+      "prev_c": 232,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 18,
+      "floor": "",
+      "name": "샤넬",
+      "prev_c": 1539,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 19,
+      "floor": "",
+      "name": "롤렉스(좌)",
+      "prev_c": 13,
+      "prev_d": 83,
+      "prev_e": 0
+    },
+    {
+      "row": 20,
+      "floor": "",
+      "name": "롤렉스(우)",
+      "prev_c": 35,
+      "prev_d": 53,
+      "prev_e": 0
+    },
+    {
+      "row": 21,
+      "floor": "",
+      "name": "보테가베네타",
+      "prev_c": 92,
+      "prev_d": 45,
+      "prev_e": 0
+    },
+    {
+      "row": 22,
+      "floor": "",
+      "name": "반 클리프",
+      "prev_c": 33,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 23,
+      "floor": "",
+      "name": "불가리",
+      "prev_c": 39,
+      "prev_d": 44,
+      "prev_e": 0
+    },
+    {
+      "row": 24,
+      "floor": "",
+      "name": "벨루티",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 25,
+      "floor": "",
+      "name": "그라프",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 26,
+      "floor": "",
+      "name": "로로피아나",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 27,
+      "floor": "2F",
+      "name": "에거르쿨트르",
+      "prev_c": 16,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 28,
+      "floor": "",
+      "name": "루이비통 창고",
+      "prev_c": 376,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 29,
+      "floor": "",
+      "name": "다미아미",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 30,
+      "floor": "",
+      "name": "구찌",
+      "prev_c": 142,
+      "prev_d": 140,
+      "prev_e": 0
+    },
+    {
+      "row": 31,
+      "floor": "",
+      "name": "에르메스 창고",
+      "prev_c": 115,
+      "prev_d": 207,
+      "prev_e": 0
+    },
+    {
+      "row": 32,
+      "floor": "",
+      "name": "셀린느",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 33,
+      "floor": "",
+      "name": "델보",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 34,
+      "floor": "",
+      "name": "메시카",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 35,
+      "floor": "3F",
+      "name": "알렉산드르 드 파리 미용실",
+      "prev_c": 437,
+      "prev_d": 3432,
+      "prev_e": 0
+    },
+    {
+      "row": 36,
+      "floor": "",
+      "name": "토즈",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 37,
+      "floor": "",
+      "name": "CH케롤리나헤레라",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 38,
+      "floor": "",
+      "name": "메종마르지엘라",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 39,
+      "floor": "",
+      "name": "질샌더",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 40,
+      "floor": "4F",
+      "name": "구찌남성",
+      "prev_c": 202,
+      "prev_d": 42,
+      "prev_e": 0
+    },
+    {
+      "row": 41,
+      "floor": "",
+      "name": "루이비통맨즈",
+      "prev_c": 339,
+      "prev_d": 3372,
+      "prev_e": 3228
+    },
+    {
+      "row": 42,
+      "floor": "",
+      "name": "에트로맨즈",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 43,
+      "floor": "",
+      "name": "디올맨즈",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 44,
+      "floor": "",
+      "name": "벨로티맨즈",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 45,
+      "floor": "",
+      "name": "라이카",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 46,
+      "floor": "5F",
+      "name": "김영모 과자점('26.2.28퇴점)",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 47,
+      "floor": "",
+      "name": "알로드",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 48,
+      "floor": "6F",
+      "name": "스시이세이",
+      "prev_c": 29556,
+      "prev_d": 10897,
+      "prev_e": 0
+    },
+    {
+      "row": 49,
+      "floor": "",
+      "name": "르지우",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 50,
+      "floor": "",
+      "name": "해남천일관",
+      "prev_c": 2451,
+      "prev_d": 2502,
+      "prev_e": 0
+    },
+    {
+      "row": 51,
+      "floor": "",
+      "name": "TWG",
+      "prev_c": 2103,
+      "prev_d": 1876,
+      "prev_e": 0
+    },
+    {
+      "row": 52,
+      "floor": "",
+      "name": "한우리",
+      "prev_c": 6147,
+      "prev_d": 14319,
+      "prev_e": 0
+    },
+    {
+      "row": 53,
+      "floor": "",
+      "name": "아그라",
+      "prev_c": 3489,
+      "prev_d": 765,
+      "prev_e": 0
+    },
+    {
+      "row": 54,
+      "floor": "",
+      "name": "PECK",
+      "prev_c": 0,
+      "prev_d": 0,
+      "prev_e": 0
+    },
+    {
+      "row": 55,
+      "floor": "",
+      "name": "목탄장",
+      "prev_c": 456,
+      "prev_d": 1552,
+      "prev_e": 0
+    },
+    {
+      "row": 56,
+      "floor": "",
+      "name": "더페어링",
+      "prev_c": 12155,
+      "prev_d": 23483,
+      "prev_e": 207
+    },
+    {
+      "row": 57,
+      "floor": "",
+      "name": "JS가든",
+      "prev_c": 1416,
+      "prev_d": 1773,
+      "prev_e": 0
+    },
+    {
+      "row": 58,
+      "floor": "",
+      "name": "라콘차",
+      "prev_c": 730,
+      "prev_d": 1367,
+      "prev_e": 0
+    },
+    {
+      "row": 59,
+      "floor": "26.3.30\n오픈",
+      "name": "히츠노야",
+      "prev_c": 307,
+      "prev_d": 607,
+      "prev_e": 0
+    },
+    {
+      "row": 60,
+      "floor": "",
+      "name": "키이로",
+      "prev_c": 84,
+      "prev_d": 136,
+      "prev_e": 0
+    }
+  ],
+  "fnb": [
+    {
+      "row": 6,
+      "idx": 1,
+      "name": "직원식당"
+    },
+    {
+      "row": 12,
+      "idx": 2,
+      "name": "브이오슈드레"
+    },
+    {
+      "row": 15,
+      "idx": 3,
+      "name": "크리스탈 제이드"
+    },
+    {
+      "row": 18,
+      "idx": 4,
+      "name": "아그라"
+    },
+    {
+      "row": 21,
+      "idx": 5,
+      "name": "르지우 \n(19.08.23)"
+    },
+    {
+      "row": 24,
+      "idx": 6,
+      "name": "해남천일관 - 유한\n(24.04.30)"
+    },
+    {
+      "row": 27,
+      "idx": 7,
+      "name": "스시이세이\n(전 세인트메종)"
+    },
+    {
+      "row": 31,
+      "idx": 8,
+      "name": "목탄장 - 티엠지"
+    },
+    {
+      "row": 33,
+      "idx": 9,
+      "name": "한우리"
+    },
+    {
+      "row": 36,
+      "idx": 10,
+      "name": "M스테이크"
+    },
+    {
+      "row": 39,
+      "idx": 11,
+      "name": "JS가든\n(25.01.16)"
+    },
+    {
+      "row": 42,
+      "idx": 12,
+      "name": "라콘차"
+    },
+    {
+      "row": 45,
+      "idx": 13,
+      "name": "더페어링"
+    },
+    {
+      "row": 48,
+      "idx": 14,
+      "name": "히츠노야"
+    },
+    {
+      "row": 51,
+      "idx": 15,
+      "name": "키이로"
+    }
+  ],
+  "elec": [
+    {
+      "row": 5,
+      "floor": "B1층",
+      "name": "노아스로스팅",
+      "prev_d": 116102.6,
+      "curr_c": 118188.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "1403",
+      "ref_j": ""
+    },
+    {
+      "row": 6,
+      "floor": "",
+      "name": "",
+      "prev_d": 329321.4,
+      "curr_c": 336382.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "1404",
+      "ref_j": ""
+    },
+    {
+      "row": 7,
+      "floor": "",
+      "name": "고디바",
+      "prev_d": 218800,
+      "curr_c": 218800,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": "26년 6월14일 퇴점"
+    },
+    {
+      "row": 8,
+      "floor": "",
+      "name": "알렉산드르 드 파리(甲)(배율체크)",
+      "prev_d": 13393.3,
+      "curr_c": 13471.3,
+      "ratio": 40,
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 9,
+      "floor": "1층",
+      "name": "디올",
+      "prev_d": 877142.1,
+      "curr_c": 883958.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "843",
+      "ref_j": ""
+    },
+    {
+      "row": 10,
+      "floor": "",
+      "name": "",
+      "prev_d": 243937.6,
+      "curr_c": 245766.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "844",
+      "ref_j": ""
+    },
+    {
+      "row": 11,
+      "floor": "",
+      "name": "티파니 (구, 펜디)",
+      "prev_d": 46650.7,
+      "curr_c": 51412.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "839일반",
+      "ref_j": ""
+    },
+    {
+      "row": 12,
+      "floor": "",
+      "name": "",
+      "prev_d": 5787,
+      "curr_c": 6114.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "840실외기",
+      "ref_j": ""
+    },
+    {
+      "row": 13,
+      "floor": "",
+      "name": "",
+      "prev_d": 14257.6,
+      "curr_c": 15612.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "841비상",
+      "ref_j": ""
+    },
+    {
+      "row": 14,
+      "floor": "",
+      "name": "불가리",
+      "prev_d": 438451.2,
+      "curr_c": 441778.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "866",
+      "ref_j": ""
+    },
+    {
+      "row": 15,
+      "floor": "",
+      "name": "",
+      "prev_d": 146496.8,
+      "curr_c": 147749.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "867",
+      "ref_j": "※ 구찌 매장 계량기 설치 유무 리체크 바랍니다~! → 9월 라뉴얼 오픈하면 전기사용량 실 사용량으로 관리비 부과할 예정입니다~^^"
+    },
+    {
+      "row": 16,
+      "floor": "",
+      "name": "구찌(전 토즈)\n※리뉴얼오픈'26.09.18 / 직·간접비 실비부과",
+      "prev_d": 7413.7,
+      "curr_c": 7413.7,
+      "ratio": 25,
+      "is_manual": false,
+      "type_i": "853",
+      "ref_j": "공사중으로 계량기 설치+원격검침 연결 예정입니다"
+    },
+    {
+      "row": 17,
+      "floor": "",
+      "name": "",
+      "prev_d": 26047.7,
+      "curr_c": 26047.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "854",
+      "ref_j": ""
+    },
+    {
+      "row": 18,
+      "floor": "",
+      "name": "보테가베네타",
+      "prev_d": 66997.3,
+      "curr_c": 68672.5,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 19,
+      "floor": "",
+      "name": "",
+      "prev_d": 16611,
+      "curr_c": 19356.4,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 20,
+      "floor": "",
+      "name": "반클리프아펠",
+      "prev_d": 197279,
+      "curr_c": 198901.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "868",
+      "ref_j": ""
+    },
+    {
+      "row": 21,
+      "floor": "",
+      "name": "",
+      "prev_d": 41112,
+      "curr_c": 41161.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "869",
+      "ref_j": ""
+    },
+    {
+      "row": 22,
+      "floor": "",
+      "name": "까르띠에",
+      "prev_d": 542753.7,
+      "curr_c": 548208.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "858",
+      "ref_j": ""
+    },
+    {
+      "row": 23,
+      "floor": "",
+      "name": "",
+      "prev_d": 247183.5,
+      "curr_c": 248836.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "859",
+      "ref_j": ""
+    },
+    {
+      "row": 24,
+      "floor": "",
+      "name": "쇼메(22.09.28)",
+      "prev_d": 164588.2,
+      "curr_c": 165893.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": ""
+    },
+    {
+      "row": 25,
+      "floor": "",
+      "name": "발렌티노(잡화)",
+      "prev_d": 209691.69999999998,
+      "curr_c": 211612.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "860+862",
+      "ref_j": "861일반+실외기(24.11)"
+    },
+    {
+      "row": 26,
+      "floor": "",
+      "name": "",
+      "prev_d": 73458.1,
+      "curr_c": 73848.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "861",
+      "ref_j": ""
+    },
+    {
+      "row": 27,
+      "floor": "",
+      "name": "벨루티 창고",
+      "prev_d": 68385.6,
+      "curr_c": 68385.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "846",
+      "ref_j": "벨루티 매장(구 그라프 자리) 내 분전함 설치되지 않아 사용량 확인 불가."
+    },
+    {
+      "row": 28,
+      "floor": "",
+      "name": "",
+      "prev_d": 14843.4,
+      "curr_c": 14843.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "847",
+      "ref_j": "● 벨루티 재입점 (2025.12.23) (전 그라프 팝업자리 9.6평)"
+    },
+    {
+      "row": 29,
+      "floor": "",
+      "name": "루이비통(배율체크)",
+      "prev_d": 57686.1,
+      "curr_c": 58208,
+      "ratio": 10,
+      "is_manual": false,
+      "type_i": "844",
+      "ref_j": ""
+    },
+    {
+      "row": 30,
+      "floor": "",
+      "name": "",
+      "prev_d": 45598.3,
+      "curr_c": 45861.9,
+      "ratio": 10,
+      "is_manual": false,
+      "type_i": "845",
+      "ref_j": ""
+    },
+    {
+      "row": 31,
+      "floor": "",
+      "name": "에르메스(배율체크)",
+      "prev_d": 12365.1,
+      "curr_c": 12546.4,
+      "ratio": 24,
+      "is_manual": false,
+      "type_i": "862",
+      "ref_j": ""
+    },
+    {
+      "row": 32,
+      "floor": "",
+      "name": "",
+      "prev_d": 59067.1,
+      "curr_c": 59642.3,
+      "ratio": 10,
+      "is_manual": false,
+      "type_i": "863",
+      "ref_j": ""
+    },
+    {
+      "row": 33,
+      "floor": "",
+      "name": "롤렉스",
+      "prev_d": 110633.8,
+      "curr_c": 112556.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "850",
+      "ref_j": ""
+    },
+    {
+      "row": 34,
+      "floor": "",
+      "name": "",
+      "prev_d": 11563.6,
+      "curr_c": 11684.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "851",
+      "ref_j": ""
+    },
+    {
+      "row": 35,
+      "floor": "",
+      "name": "버버리(구 콜롬보)",
+      "prev_d": 303124.5,
+      "curr_c": 306597,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "852",
+      "ref_j": ""
+    },
+    {
+      "row": 36,
+      "floor": "",
+      "name": "",
+      "prev_d": 91210.3,
+      "curr_c": 92024.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "853",
+      "ref_j": ""
+    },
+    {
+      "row": 37,
+      "floor": "",
+      "name": "그라프\n(2026.01.30 오픈)",
+      "prev_d": 16093.5,
+      "curr_c": 18528.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "1643",
+      "ref_j": ""
+    },
+    {
+      "row": 38,
+      "floor": "",
+      "name": "",
+      "prev_d": "",
+      "curr_c": "",
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": "● 그라프 정규매장 오픈 (2026.01.30) 실면적 22.4평"
+    },
+    {
+      "row": 39,
+      "floor": "",
+      "name": "로로피아나\n(특정 -> 임대을 전환(26.01.01일부))",
+      "prev_d": 185128.2,
+      "curr_c": 186967.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "842",
+      "ref_j": ""
+    },
+    {
+      "row": 40,
+      "floor": "",
+      "name": "",
+      "prev_d": 37830.2,
+      "curr_c": 38099,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "843",
+      "ref_j": "● 로로피아나 임대전환 (2026.01.01부) - 일반 및 비상 계량기 각각 검침하므로 입력셀 2개 필요합니다."
+    },
+    {
+      "row": 41,
+      "floor": "2층",
+      "name": "피아제",
+      "prev_d": 172937.99999999988,
+      "curr_c": 174283.39999999988,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "889",
+      "ref_j": "계량기 이상으로 일일 사용량 43.4*31=1345.4  적용하여 계산"
+    },
+    {
+      "row": 42,
+      "floor": "",
+      "name": "",
+      "prev_d": 30344,
+      "curr_c": 30469,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "900",
+      "ref_j": "*24.03.31 계량기 고장으로 전월치 125 부과"
+    },
+    {
+      "row": 43,
+      "floor": "",
+      "name": "IWC",
+      "prev_d": 161146.1,
+      "curr_c": 162399.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "897",
+      "ref_j": ""
+    },
+    {
+      "row": 44,
+      "floor": "",
+      "name": "",
+      "prev_d": 51148.1,
+      "curr_c": 51606.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "898",
+      "ref_j": ""
+    },
+    {
+      "row": 45,
+      "floor": "",
+      "name": "포페 (25.05.16)",
+      "prev_d": 24470.2,
+      "curr_c": 24889.2,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 46,
+      "floor": "",
+      "name": "타사키(TASAKI)",
+      "prev_d": 137859.4,
+      "curr_c": 138612,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "870",
+      "ref_j": ""
+    },
+    {
+      "row": 47,
+      "floor": "",
+      "name": "",
+      "prev_d": 43692.5,
+      "curr_c": 43946.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "871",
+      "ref_j": ""
+    },
+    {
+      "row": 48,
+      "floor": "",
+      "name": "블랑팡(밸엔로스)",
+      "prev_d": 128217.6,
+      "curr_c": 129117.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "895",
+      "ref_j": ""
+    },
+    {
+      "row": 49,
+      "floor": "",
+      "name": "",
+      "prev_d": 29038.9,
+      "curr_c": 29233.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "896",
+      "ref_j": ""
+    },
+    {
+      "row": 50,
+      "floor": "",
+      "name": "브레게 (25.05.09)",
+      "prev_d": 150253.1,
+      "curr_c": 151369.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "879",
+      "ref_j": ""
+    },
+    {
+      "row": 51,
+      "floor": "",
+      "name": "",
+      "prev_d": 31215.5,
+      "curr_c": 31300.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "880",
+      "ref_j": ""
+    },
+    {
+      "row": 52,
+      "floor": "",
+      "name": "프레드(포멜라토)",
+      "prev_d": 97817.4,
+      "curr_c": 98704.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "870",
+      "ref_j": ""
+    },
+    {
+      "row": 53,
+      "floor": "",
+      "name": "",
+      "prev_d": 15430.2,
+      "curr_c": 15549.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "871",
+      "ref_j": ""
+    },
+    {
+      "row": 54,
+      "floor": "",
+      "name": "부쉐론(BOUCHERON)",
+      "prev_d": 168566.1,
+      "curr_c": 169674.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "874",
+      "ref_j": ""
+    },
+    {
+      "row": 55,
+      "floor": "",
+      "name": "로저드뷔",
+      "prev_d": 254881.5,
+      "curr_c": 256678.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "879",
+      "ref_j": ""
+    },
+    {
+      "row": 56,
+      "floor": "",
+      "name": "브레게\n(바쉐론콘스탄틴)",
+      "prev_d": 150253.1,
+      "curr_c": 151369.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "880",
+      "ref_j": ""
+    },
+    {
+      "row": 57,
+      "floor": "",
+      "name": "",
+      "prev_d": 31215.5,
+      "curr_c": 31300.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "880",
+      "ref_j": ""
+    },
+    {
+      "row": 58,
+      "floor": "",
+      "name": "쇼파드",
+      "prev_d": 177491.1,
+      "curr_c": 178579.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "880",
+      "ref_j": ""
+    },
+    {
+      "row": 59,
+      "floor": "",
+      "name": "",
+      "prev_d": 9384.1,
+      "curr_c": 9450.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "881",
+      "ref_j": ""
+    },
+    {
+      "row": 60,
+      "floor": "",
+      "name": "태그호이어",
+      "prev_d": 10312.3,
+      "curr_c": 10643.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "882",
+      "ref_j": ""
+    },
+    {
+      "row": 61,
+      "floor": "",
+      "name": "",
+      "prev_d": 9524.7,
+      "curr_c": 9841.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "883",
+      "ref_j": ""
+    },
+    {
+      "row": 62,
+      "floor": "",
+      "name": "브라이틀링",
+      "prev_d": 27693.8,
+      "curr_c": 28539.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "884",
+      "ref_j": ""
+    },
+    {
+      "row": 63,
+      "floor": "",
+      "name": "",
+      "prev_d": 4959.5,
+      "curr_c": 5131.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "885",
+      "ref_j": ""
+    },
+    {
+      "row": 64,
+      "floor": "",
+      "name": "위블로",
+      "prev_d": 140121.1,
+      "curr_c": 140467.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "888",
+      "ref_j": ""
+    },
+    {
+      "row": 65,
+      "floor": "",
+      "name": "",
+      "prev_d": 40076.6,
+      "curr_c": 40179.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "889",
+      "ref_j": ""
+    },
+    {
+      "row": 66,
+      "floor": "",
+      "name": "JLC (예거르쿨트르)",
+      "prev_d": 233589.2,
+      "curr_c": 235281.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "888",
+      "ref_j": ""
+    },
+    {
+      "row": 67,
+      "floor": "",
+      "name": "",
+      "prev_d": 11797.7,
+      "curr_c": 11838.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "889",
+      "ref_j": ""
+    },
+    {
+      "row": 68,
+      "floor": "",
+      "name": "발렌시아가",
+      "prev_d": 36618.4,
+      "curr_c": 36876.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "913",
+      "ref_j": ""
+    },
+    {
+      "row": 69,
+      "floor": "",
+      "name": "",
+      "prev_d": 217555.1,
+      "curr_c": 219046.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "914",
+      "ref_j": ""
+    },
+    {
+      "row": 70,
+      "floor": "",
+      "name": "파네라이 (SWISS-WATCH)",
+      "prev_d": 227162.4,
+      "curr_c": 228809.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "872",
+      "ref_j": ""
+    },
+    {
+      "row": 71,
+      "floor": "",
+      "name": "",
+      "prev_d": 24666.7,
+      "curr_c": 24948,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "873",
+      "ref_j": ""
+    },
+    {
+      "row": 72,
+      "floor": "",
+      "name": "아크래도",
+      "prev_d": 16298,
+      "curr_c": 16298,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "-",
+      "ref_j": "매장 위치 이전 및 계량기 없음(프레드릭,가가밀라노 자리로 이동)"
+    },
+    {
+      "row": 73,
+      "floor": "",
+      "name": "다미아니",
+      "prev_d": 134384.7,
+      "curr_c": 136364.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "903",
+      "ref_j": ""
+    },
+    {
+      "row": 74,
+      "floor": "",
+      "name": "셀린느\n(특정 -> 임대을 전환(23.01.01일부))",
+      "prev_d": 202196.4,
+      "curr_c": 204066.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "918",
+      "ref_j": ""
+    },
+    {
+      "row": 75,
+      "floor": "",
+      "name": "",
+      "prev_d": 32352.6,
+      "curr_c": 32554.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "919",
+      "ref_j": ""
+    },
+    {
+      "row": 76,
+      "floor": "",
+      "name": "로저비비에 (20.09.04)",
+      "prev_d": 104519.5,
+      "curr_c": 105628.7,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 77,
+      "floor": "",
+      "name": "튜더\n(EA2/TASAKI)",
+      "prev_d": 185247.4,
+      "curr_c": 186900.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "893",
+      "ref_j": ""
+    },
+    {
+      "row": 78,
+      "floor": "",
+      "name": "",
+      "prev_d": 48252.6,
+      "curr_c": 48508.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "894",
+      "ref_j": ""
+    },
+    {
+      "row": 79,
+      "floor": "",
+      "name": "오메가",
+      "prev_d": 81784.8,
+      "curr_c": 82754.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "895",
+      "ref_j": ""
+    },
+    {
+      "row": 80,
+      "floor": "",
+      "name": "",
+      "prev_d": 26990.6,
+      "curr_c": 27320.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "896",
+      "ref_j": ""
+    },
+    {
+      "row": 81,
+      "floor": "",
+      "name": "구찌의류",
+      "prev_d": 374142.9,
+      "curr_c": 380231.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "901",
+      "ref_j": ""
+    },
+    {
+      "row": 82,
+      "floor": "",
+      "name": "",
+      "prev_d": 74654.8,
+      "curr_c": 75638,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "902",
+      "ref_j": ""
+    },
+    {
+      "row": 83,
+      "floor": "",
+      "name": "카비노티에(시계수선)",
+      "prev_d": 60827.6,
+      "curr_c": 61176.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "875",
+      "ref_j": ""
+    },
+    {
+      "row": 84,
+      "floor": "",
+      "name": "",
+      "prev_d": 4363.1,
+      "curr_c": 4373.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "876",
+      "ref_j": ""
+    },
+    {
+      "row": 85,
+      "floor": "",
+      "name": "로에베\n(21.7.1부  임대을 전환)",
+      "prev_d": 127421.6,
+      "curr_c": 128481.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "904",
+      "ref_j": ""
+    },
+    {
+      "row": 86,
+      "floor": "",
+      "name": "",
+      "prev_d": 96233.4,
+      "curr_c": 96538,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "905",
+      "ref_j": ""
+    },
+    {
+      "row": 87,
+      "floor": "",
+      "name": "토즈",
+      "prev_d": 189999.7,
+      "curr_c": 191800.9,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "910",
+      "ref_j": ""
+    },
+    {
+      "row": 88,
+      "floor": "",
+      "name": "",
+      "prev_d": 34295.2,
+      "curr_c": 34403.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "911",
+      "ref_j": ""
+    },
+    {
+      "row": 89,
+      "floor": "",
+      "name": "알렉산더맥퀸",
+      "prev_d": 84430.6,
+      "curr_c": 85122,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "917",
+      "ref_j": ""
+    },
+    {
+      "row": 90,
+      "floor": "",
+      "name": "",
+      "prev_d": 73687.3,
+      "curr_c": 73687.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": "계량기 고장"
+    },
+    {
+      "row": 91,
+      "floor": "",
+      "name": "델보 (2층 알렉산드르 드 파리 일반) (23.08.01)",
+      "prev_d": 492121.3,
+      "curr_c": 492121.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "922",
+      "ref_j": ""
+    },
+    {
+      "row": 92,
+      "floor": "",
+      "name": "메시카 (24.06.01)",
+      "prev_d": 62415.7,
+      "curr_c": 63431.1,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 93,
+      "floor": "",
+      "name": "",
+      "prev_d": 6817.9,
+      "curr_c": 7100.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": ""
+    },
+    {
+      "row": 94,
+      "floor": "",
+      "name": "리모와",
+      "prev_d": 104520,
+      "curr_c": 105272.5,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 95,
+      "floor": "",
+      "name": "",
+      "prev_d": 50221.4,
+      "curr_c": 50674.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": ""
+    },
+    {
+      "row": 96,
+      "floor": "3층",
+      "name": "알렉산드르 드 파리 미용실\n(상호변경: 토니앤가이 갤러리점)",
+      "prev_d": 255836.8,
+      "curr_c": 257303.3,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "945",
+      "ref_j": ""
+    },
+    {
+      "row": 97,
+      "floor": "",
+      "name": "",
+      "prev_d": 15696,
+      "curr_c": 15804,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": ""
+    },
+    {
+      "row": 98,
+      "floor": "",
+      "name": "알렉산드르 드 파리 휴게실\n(구 브리오슈도레 주방)",
+      "prev_d": 56326.1,
+      "curr_c": 56379.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "957",
+      "ref_j": ""
+    },
+    {
+      "row": 99,
+      "floor": "",
+      "name": "",
+      "prev_d": 33005.5,
+      "curr_c": 33005.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "",
+      "ref_j": ""
+    },
+    {
+      "row": 100,
+      "floor": "",
+      "name": "금강안경",
+      "prev_d": 111319.9,
+      "curr_c": 112354.9,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": ""
+    },
+    {
+      "row": 101,
+      "floor": "",
+      "name": "CH케롤리나헤레라\n(구 막스마라)\n※'26.9.1부, 직간접비 실비부과",
+      "prev_d": 76556,
+      "curr_c": 77103.6,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "943",
+      "ref_j": ""
+    },
+    {
+      "row": 102,
+      "floor": "",
+      "name": "",
+      "prev_d": 38701.1,
+      "curr_c": 38973.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "944",
+      "ref_j": ""
+    },
+    {
+      "row": 103,
+      "floor": "",
+      "name": "메종마르지엘라",
+      "prev_d": 26697.9,
+      "curr_c": 27255.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "939",
+      "ref_j": ""
+    },
+    {
+      "row": 104,
+      "floor": "",
+      "name": "",
+      "prev_d": 20858.8,
+      "curr_c": 21274.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "940",
+      "ref_j": ""
+    },
+    {
+      "row": 105,
+      "floor": "",
+      "name": "질샌더",
+      "prev_d": 52607.5,
+      "curr_c": 53762.4,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "930",
+      "ref_j": ""
+    },
+    {
+      "row": 106,
+      "floor": "",
+      "name": "돌체앤가바나여성 (24.07.18)",
+      "prev_d": 43889.9,
+      "curr_c": 45569.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "927",
+      "ref_j": ""
+    },
+    {
+      "row": 107,
+      "floor": "",
+      "name": "에트로(베리)",
+      "prev_d": 99158.6,
+      "curr_c": 101101.2,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": "25.4.30 4F → 3F 층이동"
+    },
+    {
+      "row": 108,
+      "floor": "",
+      "name": "펜디",
+      "prev_d": 88479.40000000001,
+      "curr_c": 89757.8,
+      "ratio": "",
+      "is_manual": true,
+      "type_i": "수검침",
+      "ref_j": "89729"
+    },
+    {
+      "row": 109,
+      "floor": "4층",
+      "name": "루이비통맨즈",
+      "prev_d": 907648.7,
+      "curr_c": 922809.2,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "963 964 965",
+      "ref_j": "708197.2"
+    },
+    {
+      "row": 110,
+      "floor": "",
+      "name": "돌체앤가바나남성\n(구 구찌맨즈)",
+      "prev_d": 355269.2,
+      "curr_c": 357177.1,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "972",
+      "ref_j": ""
+    },
+    {
+      "row": 111,
+      "floor": "",
+      "name": "",
+      "prev_d": 81124.8,
+      "curr_c": 81297,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "973",
+      "ref_j": ""
+    },
+    {
+      "row": 112,
+      "floor": "",
+      "name": "버버리남성",
+      "prev_d": 276586.7,
+      "curr_c": 279005.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "974",
+      "ref_j": ""
+    },
+    {
+      "row": 113,
+      "floor": "",
+      "name": "",
+      "prev_d": 49674.4,
+      "curr_c": 49964.8,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "975",
+      "ref_j": ""
+    },
+    {
+      "row": 114,
+      "floor": "",
+      "name": "에스티듀퐁(던힐)",
+      "prev_d": 217495.9,
+      "curr_c": 218588.7,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "977",
+      "ref_j": ""
+    },
+    {
+      "row": 115,
+      "floor": "",
+      "name": "휴고보스",
+      "prev_d": 216016.5,
+      "curr_c": 217233.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "982",
+      "ref_j": ""
+    },
+    {
+      "row": 116,
+      "floor": "",
+      "name": "톰포드남성",
+      "prev_d": 56700.9,
+      "curr_c": 58331.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "969",
+      "ref_j": ""
+    },
+    {
+      "row": 117,
+      "floor": "",
+      "name": "구찌남성",
+      "prev_d": 514525.5,
+      "curr_c": 523058.5,
+      "ratio": "",
+      "is_manual": false,
+      "type_i": "970",
+      "ref_j": ""
+    }
+  ]
+}

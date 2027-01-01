@@ -228,14 +228,16 @@ create table if not exists public.fire_checks (
 create index if not exists fire_checks_ym on public.fire_checks (ym) where not deleted;
 
 create table if not exists public.eh_stores (
-  es_id      text primary key,
-  floor      text,
-  store_no   text,
-  store_name text,
-  active     boolean not null default true,
-  created_at timestamptz,
-  created_by text,
-  deleted_at timestamptz
+  es_id       text primary key,
+  floor       text,
+  store_no    text,
+  store_name  text,
+  popup_start date,
+  popup_end   date,
+  active      boolean not null default true,
+  created_at  timestamptz,
+  created_by  text,
+  deleted_at  timestamptz
 );
 
 create table if not exists public.eh_devices (

@@ -15,7 +15,7 @@ function render() {
   else if (S.view === 'clim') html = renderClim();
   else if (S.view === 'use') html = renderUse();
   else if (S.view === 'rep' && S.rep) html = renderRep();
-  else if (S.view === 'kw' && isBoss()) html = renderKw();
+  else if (S.view === 'kw') html = renderKw();
   else if (S.view === 'uhr') html = renderUhr();   // 전 직원 (결정 218)
   else if (S.view === 'map') html = renderMap();
   else if (S.view === 'spec') html = S.sp ? renderSpec() : renderMain();
@@ -38,7 +38,7 @@ function render() {
   else if (S.view === 'scmp') html = renderScmp();
   else if (S.view === 'status') html = renderStatus();
   else if (S.view === 'floor') html = S.st ? renderFloor() : renderStatus();
-  else if (S.view === 'set' && isBoss()) html = renderSet();
+  else if (S.view === 'set') html = renderSet();
   else if (S.view === 'risk' && isBoss()) html = renderRisk();
   else html = renderMain();
   if (S.view !== 'map') document.body.classList.remove('mapfull');
@@ -56,13 +56,9 @@ function render() {
 
 (async function start() {
   render();   // 「불러오는 중」 — 저장된 표를 확인하는 동안 PIN 화면을 보이지 않음 (결정 48)
-  if (window.WS_API) {   // 바로가기 앱: 기기 등록(시설팀 공용 계정 Supabase 로그인)이 먼저 (Supabase 이관 3-1)
-    for (;;) {   // 등록 기록을 새로 받다 실패하면 등록 화면 대신 3초마다 다시 시도 (결정 286)
-      try { S.device = await WS_API.device(); break; }
-      catch (e) { S.device = null; if (e.message !== 'RETRY') break; S.dev = { wait: true }; S.view = 'device'; render(); await new Promise(r => setTimeout(r, 3000)); }
-    }
-    S.dev = null;
-    if (!S.device) { S.view = 'device'; render(); return; }
+  if (window.WS_API) {   // 메일 기기등록 없이 바로 접속 (기존 세션 정리만 백그라운드 수행)
+    WS_API.device().catch(() => null);
+    S.dev = null; S.device = null;
     S.view = 'loading';
   }
   if (!tokenAlive(S.token)) {

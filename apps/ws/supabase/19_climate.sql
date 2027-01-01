@@ -208,6 +208,7 @@ create or replace function public.ws_usage_todo(p_token text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
   wd date; k timestamp; m int; d date; lbl text; fin int;
+  miss_ahu int := 0; miss_clim int := 0;
 begin
   perform public.ws_auth(p_token);
   wd := public.ws_work_day();
@@ -216,7 +217,27 @@ begin
   fin := case when public.ws_wkend(wd) then 1220 else 1160 end;   -- plpgsql IF 안에는 CASE … THEN 을 못 씀
   if k::date > wd or m >= fin then d := wd; lbl := '오늘';   -- 자정 뒤(근무일 끝)도 오늘 몫
   else d := wd - 1; lbl := '어제'; end if;
-  return jsonb_build_object('ok', true, 'day', d, 'when', lbl, 'hvac', public.ws_usage_missing('hvac', d), 'curtain', public.ws_usage_missing('curtain', d));
+
+  select count(*)::int into miss_ahu
+    from public.ahu_unit u
+    left join public.ahu_temp t on t.log_date = d
+   where u.active = true
+     and (coalesce(t.temps->u.no->>'12', '') = '' or coalesce(t.temps->u.no->>'16', '') = '');
+
+  select count(*)::int into miss_clim
+    from public.climate_zone z
+   where not exists (
+     select 1 from public.climate_record r
+      where r.log_date = d and r.floor = z.floor and r.zone = z.zone
+   );
+
+  return jsonb_build_object(
+    'ok', true, 'day', d, 'when', lbl,
+    'ahu', miss_ahu,
+    'clim', miss_clim,
+    'hvac', public.ws_usage_missing('hvac', d),
+    'curtain', public.ws_usage_missing('curtain', d)
+  );
 end $$;
 
 -- 리포트 자료: 기간 안 장비별 하루 분 [[날짜, 장비, 분], …] + 목록(kW) + 단가. 계산은 화면에서 (옛 앱과 같은 식)
@@ -294,14 +315,14 @@ end $$;
 create or replace function public.ws_equip_kw_get(p_token text)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 begin
-  perform public.ws_boss(p_token);
+  perform public.ws_auth(p_token);
   return jsonb_build_object('ok', true, 'price', public.ws_power_price(), 'hvac', public.ws_equip_units('hvac'), 'curtain', public.ws_equip_units('curtain'));
 end $$;
 -- p_d = { "price": "130.5" 또는 "", "hvac": { "7F-39": "7.5" 또는 "" }, "curtain": { "1G1OUT-1": "1.2" } } — 고친 것만
 create or replace function public.ws_equip_kw_save(p_token text, p_d jsonb)
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare
-  me public.staff := public.ws_boss(p_token);
+  me public.staff := public.ws_auth(p_token);
   k text; v text; nv numeric;
 begin
   if p_d ? 'price' then

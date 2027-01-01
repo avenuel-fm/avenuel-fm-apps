@@ -45,6 +45,7 @@ const AOA = () => { const a = aoa(); return { a, hid: a.hid }; };
   ok(chk.indexOf(Y + '년 ' + M + '월') !== -1 && chk.indexOf('7명 + 공석 1줄 × ' + N + '일') !== -1, '엑셀 읽기: 달·인원·공석 (숨긴 빈 줄 뺌 · 숨긴 이름 줄·공사장 읽음) — ' + chk.split('\n')[1]);
   ok(chk.indexOf('모두 같음') !== -1, '주간근무총원 줄과 앱 계산이 같음 (공사장 안전관리 뺌)');
   ok(/처음 보는 기호 「병가」/.test(chk) === false, '병가는 아는 기호 (경고 없음)');
+  ok(await p.evaluate(() => atLbl('교육') === '교육' && atLbl('병가') === '병가' && atLbl('입사') === '근무' && atCls('입사') === 'on' && atCls('교육') === 'edu' && atIsDay('입사') === true && AT_KNOWN.indexOf('교육') !== -1 && AT_KNOWN.indexOf('입사') !== -1), '교육→교육 · 병가→병가 · 입사→근무 표시 및 주간 근무 처리');
   await p.evaluate(({ a, hid }) => { a[7][4] = '??'; S.atup = Object.assign({ name: '시험.xlsx', day: 1, file: '' }, atParse(a, hid)); render(); }, AOA());
   ok(/처음 보는 기호 「\?\?」 \(총무가짜 1칸\)/.test(await p.locator('.atchk').innerText()), '모르는 기호는 이름·칸 수와 함께 알림');
   await p.evaluate(({ a, hid }) => { S.atup = Object.assign({ name: '시험.xlsx', day: 1, file: '' }, atParse(a, hid)); render(); }, AOA());

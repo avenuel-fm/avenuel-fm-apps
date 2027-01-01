@@ -1,12 +1,12 @@
 /* ── 출근현황 (WS_출근현황 15.3.19, 결정 88) ── */
-const AT_CODES = ['', '9-7', '휴', '연', '법', '야', '비', '병가', 'A반', 'P반', 'A검진', 'P검진'];
-const AT_KNOWN = AT_CODES.concat(['전반', '후반', '대', '경', '.']);
+const AT_CODES = ['', '9-7', '휴', '연', '법', '야', '비', '병가', '교육', 'A반', 'P반', 'A검진', 'P검진'];
+const AT_KNOWN = AT_CODES.concat(['전반', '후반', '대', '경', '.', '입사']);
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
-function atCls(v) { return { '': 'on', '9-7': '97', '휴': 'hu', '연': 'yeon', '법': 'beop', '야': 'ya', '비': 'bi', '병가': 'sick', 'A반': 'ban', 'P반': 'ban', '전반': 'ban', '후반': 'ban', 'A검진': 'gj', 'P검진': 'gj' }[v] || 'etc'; }
-function atLbl(v) { return v === '' ? '출' : v; }
+function atCls(v) { return { '': 'on', '입사': 'on', '9-7': '97', '휴': 'hu', '연': 'yeon', '법': 'beop', '야': 'ya', '비': 'bi', '병가': 'sick', '교육': 'edu', 'A반': 'ban', 'P반': 'ban', '전반': 'ban', '후반': 'ban', 'A검진': 'gj', 'P검진': 'gj' }[v] || 'etc'; }
+function atLbl(v) { return v === '' ? '출' : v === '입사' ? '근무' : v; }
 const AT_ROLES = ['파트장', '주임', '교대', '기사', '직원'];   // 이름 메뉴에서 고르는 직책 (소장·부소장·총무는 엑셀로만, 사용자 12-01)
 function atRole(r) { return r === '교대반장' ? '교대' : r; }   // 교대반장이라는 직급은 없음 (사용자 11-07)
-function atIsDay(v) { return v === '' || v === '9-7' || /^[AP](반|검진)$|^[전후]반$/.test(v); }   // 서버 atIsDay_와 같음
+function atIsDay(v) { return v === '' || v === '9-7' || v === '입사' || /^[AP](반|검진)$|^[전후]반$/.test(v); }   // 서버 atIsDay_와 같음
 function atGrp(v) { return atIsDay(v) ? '주' : v === '야' ? '야' : v === '비' ? '비번' : '휴무'; }
 function atWd(d) { return WEEK[new Date(d + 'T12:00:00+09:00').getDay()]; }
 function atKo(d) { return Number(d.slice(0, 4)) + '년 ' + Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일 (' + atWd(d) + ')'; }

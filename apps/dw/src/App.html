@@ -159,11 +159,11 @@ var GuideIndexer = (function () {
 
   var SECTIONS = [
     { id: 's1', name: '기본 정보', done: function (r) { return !!(r.reviewDate && r.tenant && r.location && r.storeType); } },
-    { id: 's2', name: '발주처 · 시공업체', done: function (r) { return !!(r.ownerCompany && r.contractorCompany); } },
+    { id: 's2', name: '시공업체', done: function (r) { return !!r.contractorCompany; } },
     { id: 's3', name: '마감 · 전기 · 설비', done: function (r) { return ['ceiling', 'floor', 'wall', 'powerPhase', 'kitchen', 'waterproof', 'waterTest', 'kitchenExt', 'gasAlarm'].every(function (k) { return r[k]; }); } },
     { id: 's4', name: '소방 · 방염', done: function (r) { return ['broadcast', 'wanbi', 'tempPartition', 'shutter', 'smokeCurtain', 'controller', 'sprReplace', 'detReplace', 'diffReplace', 'preFR', 'postFR'].every(function (k) { return r[k]; }); } },
     { id: 's5', name: '제출서류', done: function (r) { return ['docInsurance', 'docCad', 'docFR', 'docFRPlan'].every(function (k) { return r[k]; }); } },
-    { id: 's6', name: '특이사항', done: function (r) { return !!String(r.notes || '').trim() || !!r.notesPhotos; } },
+    { id: 's6', name: '도면 특이사항', done: function (r) { return !!String(r.notes || '').trim() || !!r.notesPhotos || planItems(r).length > 0; } },
     { id: 'sR', name: '준수사항 확인', done: function (r) { return !!r.rulesAck; } },
     { id: 'sA', name: '안전관리규정 준수 동의서', done: function (r) { return !!(r.agreeRespSig && r.agreeLotteSig); } },
     { id: 's7', name: '담당 확인 · 서명', done: function (r) { return !!(r.safetySig && r.salesSig && r.respSig); } },
@@ -392,6 +392,7 @@ var GuideIndexer = (function () {
   /* ───────── 대시보드 ───────── */
   function openDashboard() {
     S.view = 'dash';
+    dwHistSync('dash');
     closeGuide();
     if (!S.stores.length) loading('매장 목록을 불러오는 중…');
     return api('apiListStores', S.auth).then(function (list) {
@@ -734,16 +735,16 @@ var GuideIndexer = (function () {
     var el = $('#specRec'); if (!el) return;
     var list = sendLogAll(S.store);
     if (!list.length) {
-      el.innerHTML = '<div class="sendrec none"><div class="ic">' + ICON.mail + '</div><div><b>보낸 메일·발송 기록</b><div class="small muted" style="margin-top:var(--sp-1)">아직 보낸 메일이 없습니다. 아래 「' + ICON.mail + ' 시방서 발송」, 5번 「미제출 서류 요청」, 8번 「원격 서명 요청」으로 보낼 수 있습니다.</div></div></div>';
+      el.innerHTML = '<div class="sendrec none"><div class="ic">' + ICON.mail + '</div><div><b>최근 변경사항</b><div class="small muted" style="margin-top:var(--sp-1)">아직 기록된 변경·발송 사항이 없습니다. 아래 「' + ICON.mail + ' 시방서 발송」, 5번 「미제출 서류 요청」, 8번 「원격 서명 요청」으로 보낼 수 있습니다.</div></div></div>';
       return;
     }
-    el.innerHTML = '<div class="sendlog"><div class="hd">' + ICON.mail + ' 보낸 메일·발송 기록 <span class="c">' + list.length + '건 · 최근 순</span></div><ul>' + list.map(function (x) {
+    el.innerHTML = '<details class="sendlog"><summary class="hd">' + ICON.mail + ' 최근 변경사항 <span class="c">' + list.length + '건 · 최근 순</span><span class="chev">' + ICON.chev + '</span></summary><ul>' + list.map(function (x) {
       var t = LOG_T[x.t] || [x.t, 'pdf'];
       var body = esc(x.d || '') + (x.to ? ' → ' + esc(x.to) : '') + (x.url ? ' <a href="' + esc(x.url) + '" target="_blank" rel="noopener"' + pvAttr({ name: (S.store && S.store.docNo ? S.store.docNo + '_' : '') + (x.round || '') + '차.pdf', meta: x.d || '', f: x.f || '' }) + '>열기</a>' : '') + (x.by ? ' <span class="who">· ' + esc(x.by) + '</span>' : '');
       var m = String(x.at || '').match(/^(\d{4})-(\d{2})-(\d{2})\s+(\d{2}:\d{2})/);
       var when = m ? m[2] + '/' + m[3] + ' (' + DOW[new Date(+m[1], +m[2] - 1, +m[3]).getDay()] + ') ' + m[4] : esc(x.at);
       return '<li><span class="dt" title="' + esc(x.at) + '">' + when + '</span><span class="tg ' + t[1] + '">' + t[0] + '</span><span>' + body + '</span></li>';
-    }).join('') + '</ul></div>';
+    }).join('') + '</ul></details>';
   }
   function specOffline() {
     return dialog({ title: '보내지 못했습니다',
@@ -942,7 +943,7 @@ var GuideIndexer = (function () {
 
   /* ───────── 검토서 PDF 만들기 (화면에 띄우지 않고) ───────── */
   function makeReviewPdf() {
-    var ready = Promise.all([document.fonts && document.fonts.ready ? document.fonts.ready : null, loadPrintLibs(), loadPhotos()]);
+    var ready = Promise.all([document.fonts && document.fonts.ready ? document.fonts.ready : null, loadPrintLibs(), loadPhotos()]).then(preparePlanPrintImg);
     return ready.then(function () {
       if (!window.html2pdf) throw new Error('PDF 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
       var wrap = document.createElement('div');
@@ -1263,6 +1264,7 @@ var GuideIndexer = (function () {
 
   function openEditor(storeId, round) {
     S.view = 'edit';
+    dwHistSync('edit');
     closeGuide();
     refreshCompanies(); refreshContacts();
     if (!storeId) {
@@ -1360,7 +1362,6 @@ var GuideIndexer = (function () {
       '<div class="t2" id="hdrTitle">' + esc(r.tenant || '새 도면협의') + ' · ' + S.round + '차 검토</div></div>' + chip + '</div>' +
       '<div class="tb-actions"><span class="savestate" id="savestate"></span>' +
       (locked ? '' : '<button type="button" class="btn wide-only" data-act="save">임시저장</button>') +
-      '<button type="button" class="btn wide-only" data-act="pdf">' + ICON.pdf + 'PDF 저장</button>' +
       '<button type="button" class="btn pri wide-only" data-act="print">' + ICON.print + 'A4 인쇄</button>' +
       '</div></div></header>';
   }
@@ -1395,65 +1396,77 @@ var GuideIndexer = (function () {
     var canDel = !!(S.store && !locked && S.reviews.length > 1);
     var delTip = locked ? '컨펌완료된 매장은 차수를 삭제할 수 없습니다' : (S.reviews.length > 1 ? '마지막 차수(' + lastRound + '차)를 삭제합니다' : '1차만 남아 삭제할 수 없습니다');
 
-    var html = headerHtml() + '<div class="wrap"><div class="edit-row">' +
-      '<nav class="nav" aria-label="검토서 항목" id="nav"></nav><main class="main">' +
+    var html = headerHtml() + '<div class="wrap edit-full"><div class="edit-row drawer-layout' + (S.drawerOpen ? ' drawer-open' : '') + '" id="editRow">' +
+      '<div class="nav-spacer"></div><nav class="nav nav-fixed" aria-label="검토서 항목" id="nav"></nav>' +
+      '<button type="button" class="drawer-tab" id="drawerTab" data-act="toggleDrawer">' + (S.drawerOpen ? '‹ 닫기' : '› 진행') + '</button>' +
+      '<main class="main">' +
       (locked ? '<div class="lockbar">' + ICON.check + '컨펌완료된 검토서입니다. 수정하려면 대시보드에서 컨펌완료를 취소하세요.</div>' : '') +
 
       // 1. 기본 정보
-      '<section id="s1" class="card sec"><div class="sh"><span class="dot" data-dot="s1">1</span><h2>기본 정보</h2></div><div class="grid">' +
-      '<div><span class="lbl" id="l-round">검토 차수</span><div style="display:flex;gap:var(--sp-2)"><div class="seg" role="radiogroup" aria-labelledby="l-round" style="flex:1">' +
+      '<section id="s1" class="card sec"><div class="sh"><span class="dot" data-dot="s1">1</span><h2>기본 정보</h2>' +
+      (prev ? '<button type="button" class="btn sm" style="margin-left:auto" data-act="toggleDiff">' + (S.showDiff ? prev.round + '차↔' + S.round + '차 비교 닫기' : prev.round + '차↔' + S.round + '차 비교') + '</button>' : '') +
+      '</div><div id="diffPanel"></div><div id="schedTimeline"></div>' +
+      '<div class="s1-r4">' +
+      '<div><span class="lbl" id="l-round">검토 차수</span><div class="seg" role="radiogroup" aria-labelledby="l-round">' +
       rounds.map(function (n) {
         var on = n === S.round;
         return '<button type="button" role="radio" aria-checked="' + on + '" class="' + (on ? 'on' : '') + '" data-act="round" data-round="' + n + '">' + n + '차</button>';
-      }).join('') + '</div>' +
-      '</div>' + (S.store ? '<div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-2);flex-wrap:wrap">' +
-        (canNext ? '<button type="button" class="btn sm" data-act="next" title="직전 차수 내용을 복사해 다음 차수를 만듭니다">+ ' + (S.round + 1) + '차 만들기</button>' : '') +
-        '<button type="button" class="btn sm del" data-act="delround"' + (canDel ? '' : ' disabled') + ' title="' + esc(delTip) + '">' + ICON.trash + lastRound + '차 삭제</button>' +
-        (canDel ? '' : '<span class="small muted" style="align-self:center">' + esc(delTip) + '</span>') +
-        '<button type="button" class="btn sm del" data-act="delStore" data-id="' + esc(S.store.id) + '" title="이 매장의 모든 차수를 지웁니다">' + ICON.trash + '검토서 전체 삭제</button>' +
-        '</div>' : '') + '</div>' +
+      }).join('') + '</div></div>' +
       fInput('reviewDate', { label: '검토일' }) +
-      fInput('openDate', { label: '오픈 예정일' }) +
       fInput('tenant', { label: '테넌트명', ph: '브랜드 / 매장명' }) +
       fChoice('storeType', { label: '매장형태' }) +
-      fInput('location', { label: '공사위치', ph: '예: 3F 매장 위치' }) +
-      '<div style="grid-column:1/-1"><span class="lbl">공사 기간</span><div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap">' +
-      fInput('periodStart', { bare: true, aria: '공사 시작일', style: 'flex:1 1 180px' }) + '<span class="muted">~</span>' +
-      fInput('periodEnd', { bare: true, aria: '공사 종료일', style: 'flex:1 1 180px' }) +
-      '<span class="lbl" style="margin:0 0 0 var(--sp-3)">퇴점일</span>' + fInput('exitDate', { bare: true, aria: '퇴점일 (선택)', style: 'flex:1 1 180px' }) +
+      '</div>' +
+      '<div class="s1-r2"><div>' + (S.store ? '<div style="display:flex;gap:var(--sp-2);flex-wrap:wrap">' +
+        (canNext ? '<button type="button" class="btn sm" data-act="next" title="직전 차수 내용을 복사해 다음 차수를 만듭니다">+ ' + (S.round + 1) + '차 만들기</button>' : '') +
+        '<button type="button" class="btn sm del" data-act="delround"' + (canDel ? '' : ' disabled') + ' title="' + esc(delTip) + '">' + ICON.trash + lastRound + '차 삭제</button>' +
+        '<button type="button" class="btn sm del" data-act="delStore" data-id="' + esc(S.store.id) + '" title="이 매장의 모든 차수를 지웁니다">' + ICON.trash + '검토서 전체 삭제</button>' +
+        '</div>' + (canDel ? '' : '<div class="small muted" style="margin-top:var(--sp-1)">' + esc(delTip) + '</div>') : '') +
+      '</div>' + fInput('location', { label: '공사위치', ph: '예: 3F 매장 위치' }) + '</div>' +
+      '<div class="s1-dates">' +
+      '<div><span class="lbl">공사 기간</span><div style="display:flex;gap:var(--sp-2);align-items:center">' +
+      fInput('periodStart', { bare: true, aria: '공사 시작일', style: 'flex:1 1 0;min-width:0' }) + '<span class="muted">~</span>' +
+      fInput('periodEnd', { bare: true, aria: '공사 종료일', style: 'flex:1 1 0;min-width:0' }) +
       '</div><div class="small" id="inspect"></div></div>' +
-      fInput('fireCheckDate', { label: '소방 점검 예정일', wrapStyle: 'grid-column:1/-1', side: '<div id="fdSlot" class="fdslot"></div>', after: '<div id="fdMeta" class="fdmeta"></div><div id="fireSug"></div>' }) +
+      fInput('fireCheckDate', { label: '소방 점검 예정일', side: '<div id="fdSlot" class="fdslot"></div>', after: '<div id="fdMeta" class="fdmeta"></div><div id="fireSug"></div>' }) +
+      '</div>' +
+      '<div class="s1-dates" style="margin-bottom:0">' +
+      fInput('openDate', { label: '오픈 예정일' }) +
+      fInput('exitDate', { label: '퇴점일 (선택)' }) +
       '</div><div id="specRec"></div></section>' +
 
-      // 2. 발주처·시공업체
-      '<section id="s2" class="card sec"><div class="sh"><span class="dot" data-dot="s2">2</span><h2>발주처 · 시공업체</h2><p>업체명을 입력하면 이전에 입력한 업체가 목록에 나오고, 고르면 담당자·연락처·이메일을 빈칸에 불러옵니다.</p></div>' +
-      '<datalist id="dl-company">' + companyOptions() + '</datalist><div class="box2">' +
-      ['owner', 'contractor'].map(function (p) {
-        return '<div class="party"><div style="font-weight:600">' + (p === 'owner' ? '발주처' : '시공업체') + '</div>' +
-          fInput(p + 'Company', { label: '업체명' }) +
-          '<div class="pair">' + fInput(p + 'Name', { label: '담당자' }) + fInput(p + 'Tel', { label: '연락처', ph: '010-0000-0000' }) + '</div>' +
-          fInput(p + 'Email', { label: '이메일', ph: 'name@company.com' }) + '</div>';
-      }).join('') + '</div></section>' +
+      // 2. 시공업체 (발주처 삭제)
+      '<section id="s2" class="card sec"><div class="sh"><span class="dot" data-dot="s2">2</span><h2>시공업체</h2><p>업체명을 입력하면 이전에 입력한 업체가 목록에 나오고, 고르면 담당자·연락처·이메일을 빈칸에 불러옵니다.</p></div>' +
+      '<datalist id="dl-company">' + companyOptions() + '</datalist><div class="co-row">' +
+      fInput('contractorCompany', { label: '업체명' }) +
+      fInput('contractorName', { label: '담당자' }) +
+      fInput('contractorTel', { label: '연락처', ph: '010-0000-0000' }) +
+      fInput('contractorEmail', { label: '이메일', ph: 'name@company.com' }) +
+      '</div></section>' +
 
       // 3. 마감·전기·설비
       '<section id="s3" class="card sec"><div class="sh"><span class="dot" data-dot="s3">3</span><h2>마감 · 전기 · 설비</h2><p>버튼은 한 번 눌러 선택하고, 다시 누르면 선택이 풀립니다. 숫자 칸은 태블릿에서 숫자 키패드가 열립니다.</p></div>' +
       '<div class="sub first">마감 (신설 / 재사용)</div><div class="grid">' + fChoice('ceiling') + fChoice('floor') + fChoice('wall') + '</div>' +
       '<div class="sub">전기</div><div class="grid elecrow">' + fInput('elecKw', { label: '전기용량', unit: 'kW' }) + fChoice('powerPhase', { label: '전원 방식' }) + fInput('mainBreakerA', { label: '메인차단기 용량', unit: 'A' }) + '</div>' +
       '<div id="brkStatus" aria-live="polite"></div>' +
-      '<div class="sub">주방 · 급배수 · 가스</div><div class="grid">' +
-      fChoice('kitchen') + fChoice('waterproof') + fChoice('waterTest', { label: '담수테스트 (72시간)' }) +
-      fInput('supplyPipeA', { label: '급수배관 size', unit: 'A' }) + fInput('drainPipeA', { label: '배수배관 size', unit: 'A' }) + fChoice('kitchenExt') +
-      fInput('exhaustCmh', { label: '주방배기용량', unit: 'CMH' }) + fInput('gasGrade', { label: '도시가스 등급', unit: '등급' }) + fChoice('gasAlarm') +
-      '</div>' + (isPopup() ? '<div class="brk" style="margin-top:var(--sp-3)">' + esc(r.storeType) + ' 매장 · 주방 · 급배수 · 가스 항목은 모두 해당없음으로 처리됩니다. 기본 정보에서 매장형태를 본매장으로 바꾸면 입력할 수 있습니다.</div>'
-        : r.kitchen === '없음' ? '<div class="brk" style="margin-top:var(--sp-3)">주방공사 없음 · 방수, 담수테스트, 주방자동소화장치, 주방배기용량, 도시가스 등급, 가스경보설비는 해당없음으로 처리됩니다. 주방공사 "있음"을 고르면 입력할 수 있습니다.</div>' : '') + '</section>' +
+      '<div class="sub">주방 · 급배수 · 가스</div>' +
+      (isPopup()
+        ? '<div class="na-single">해당없음 · ' + esc(r.storeType) + ' 매장 (주방 · 급배수 · 가스 전체 해당없음)</div>'
+        : '<div class="grid-5">' +
+          fChoice('kitchen') + fChoice('waterproof') + fChoice('waterTest', { label: '담수테스트 (72시간)' }) +
+          fInput('supplyPipeA', { label: '급수배관 size', unit: 'A' }) + fInput('drainPipeA', { label: '배수배관 size', unit: 'A' }) + fChoice('kitchenExt') +
+          fInput('exhaustCmh', { label: '주방배기용량', unit: 'CMH' }) + fInput('gasGrade', { label: '도시가스 등급', unit: '등급' }) + fChoice('gasAlarm') +
+          '</div>' + (r.kitchen === '없음' ? '<div class="brk" style="margin-top:var(--sp-3)">주방공사 없음 · 방수, 담수테스트, 주방자동소화장치, 주방배기용량, 도시가스 등급, 가스경보설비는 해당없음으로 처리됩니다. 주방공사 "있음"을 고르면 입력할 수 있습니다.</div>' : '')) +
+      '</section>' +
 
-      // 4. 소방·방염
-      '<section id="s4" class="card sec"><div class="sh"><span class="dot" data-dot="s4">4</span><h2>소방 · 방염</h2></div><div class="grid">' +
+      // 4. 소방·방염 (4열 기준 통일, 팝업 시 설비 교체 해당없음 1개만)
+      '<section id="s4" class="card sec"><div class="sh"><span class="dot" data-dot="s4">4</span><h2>소방 · 방염</h2></div><div class="grid-4">' +
       fChoice('broadcast') + fChoice('wanbi') + fChoice('tempPartition') +
       fChoice('shutter', { label: '방화셔터 · 방범셔터' }) + fChoice('smokeCurtain') + fChoice('controller', { label: '연동제어기 · 수동조작함' }) +
-      '</div><div class="sub">설비 교체</div><div class="grid">' +
-      fChoice('sprReplace', { label: '스프링클러' }) + fChoice('detReplace', { label: '감지기' }) + fChoice('diffReplace', { label: '디퓨져' }) +
-      '</div>' + (isPopup() ? '<div class="brk" style="margin-top:var(--sp-3)">' + esc(r.storeType) + ' 매장 · 설비 교체 항목은 해당없음으로 처리됩니다.</div>' : '') + '<div class="sub">방염</div><div class="grid">' +
+      '</div><div class="sub">설비 교체</div>' +
+      (isPopup()
+        ? '<div class="na-single">해당없음 · ' + esc(r.storeType) + ' 매장 (설비 교체 전체 해당없음)</div>'
+        : '<div class="grid-4">' + fChoice('sprReplace', { label: '스프링클러' }) + fChoice('detReplace', { label: '감지기' }) + fChoice('diffReplace', { label: '디퓨져' }) + '</div>') +
+      '<div class="sub">방염</div><div class="grid-4">' +
       fChoice('preFR', { label: '선처리 방염', hint: 'KFI' }) + fChoice('postFR', { label: '후처리 방염', hint: '관할소방서' }) +
       '</div></section>' +
 
@@ -1463,8 +1476,8 @@ var GuideIndexer = (function () {
       fChoice('docInsurance', { label: '영업배상 책임보험' }) + fChoice('docCad', { label: '설계도면 (CAD 파일)' }) + fChoice('docFR', { label: '방염서류' }) + fChoice('docFRPlan', { label: '방염계획도' }) +
       '</div><div id="docWarn" aria-live="polite"></div></section>' +
 
-      // 6. 특이사항
-      '<section id="s6" class="card sec"><div class="sh"><span class="dot" data-dot="s6">6</span><h2>특이사항</h2>' +
+      // 6. 도면 특이사항
+      '<section id="s6" class="card sec"><div class="sh"><span class="dot" data-dot="s6">6</span><h2>도면 특이사항</h2>' +
       '<p>지침 검색: <b>지침 검색</b> 버튼, <b>Ctrl + K</b>, 또는 문장 중에 <b>#키워드</b> 입력 (Enter로 첫 결과 삽입)</p></div>' +
       '<label class="sr" for="notes">특이사항 내용</label>' +
       notesEditorHtml(r, locked) +
@@ -1474,7 +1487,10 @@ var GuideIndexer = (function () {
         '<button type="button" class="btn sm" data-act="phrases">+ 자주 쓰는 문구</button>' +
         (prev ? '<button type="button" class="btn sm" data-act="prevnotes" data-round="' + prev.round + '">+ ' + prev.round + '차 특이사항 불러오기</button>' : '') +
         '<span class="small muted" id="phCount"></span></div>') +
-      '<div class="info">' + ICON.doc + '특이사항은 출력물 2쪽 「특이사항」에 인쇄됩니다. 2쪽을 넘으면 문단 단위로 3쪽에 이어지고, 사진도 붙어 있는 문장을 따라 넘어갑니다.</div></section>' +
+      '<div class="plan-box" id="planBox"></div>' +
+      '<input type="file" id="planCam" accept="image/*" capture="environment" hidden>' +
+      '<input type="file" id="planFile" accept="image/*" hidden>' +
+      '<div class="info">' + ICON.doc + '직접 적은 내용과 도면 핀번호 특이사항은 출력물 2쪽 「특이사항」에 함께 인쇄되며, 첨부 도면 평면도는 특이사항 바로 다음 쪽에 단독으로 출력됩니다.</div></section>' +
 
       // 7. 준수사항 확인 (출력물에서는 1쪽 서명란 바로 위)
       '<section id="sR" class="card sec"><div class="sh"><span class="dot" data-dot="sR">7</span><h2>준수사항 확인</h2><span class="chip" style="background:var(--tint);color:var(--muted);font-weight:500">문구는 구글시트 "준수사항" 탭에서 관리</span>' +
@@ -1504,11 +1520,13 @@ var GuideIndexer = (function () {
       (locked ? '' : '<button type="button" class="btn" data-act="save">임시저장</button>') +
       '<button type="button" class="btn" data-act="print">미리보기</button>' +
       '<button type="button" class="btn spec" data-act="specOpen">' + ICON.mail + ' 시방서 발송</button>' +
-      (locked ? '' : '<button type="button" class="btn pri" data-act="finalize">검토 완료 · 시트에 저장</button>') +
+      (locked ? '' : '<button type="button" class="btn pri" data-act="finalize">저장</button>') +
       '</div></main></div></div>';
 
     app.innerHTML = html;
     bindNotesEditor();
+    renderDiffPanel();
+    renderPlanBox();
     updateProgress();
     updateInspect(); renderFireDoc();
     updateSpecRec();
@@ -1530,15 +1548,139 @@ var GuideIndexer = (function () {
     });
     nav.innerHTML = '<div style="padding:var(--sp-1) var(--sp-3) var(--sp-3)" class="small muted">작성 진행 ' + doneCount + ' / ' + SECTIONS.length + '<span id="chgCount"></span></div>' +
       '<div class="prog"><i style="width:' + Math.round(doneCount / SECTIONS.length * 100) + '%"></i></div>' + links.join('');
+    var dt = $('#drawerTab');
+    if (dt) dt.textContent = S.drawerOpen ? '‹ 닫기' : '› 진행 ' + doneCount + '/' + SECTIONS.length;
+  }
+
+  function renderTimeline(errKeys) {
+    var host = $('#schedTimeline'); if (!host || !S.review) return;
+    var r = S.review;
+    var nodes = [
+      { key: 'review', label: '검토일', val: r.reviewDate ? r.reviewDate.slice(5) : '—' },
+      { key: 'period', label: '공사기간', val: r.periodStart ? r.periodStart.slice(5) + '~' + (r.periodEnd ? r.periodEnd.slice(5) : '') : '—' },
+      { key: 'fire', label: '소방점검', val: r.fireCheckDate ? r.fireCheckDate.slice(5) : '—' },
+      { key: 'open', label: '오픈일', val: r.openDate ? r.openDate.slice(5) : '—' },
+      { key: 'exit', label: '퇴점일', val: r.exitDate ? r.exitDate.slice(5) : '—' }
+    ];
+    host.innerHTML = '<div class="timeline-wrap"><div class="timeline-track"><div class="timeline-line"></div>' +
+      nodes.map(function (n, idx) {
+        return '<div class="tl-node"><div class="tl-sq' + (errKeys[n.key] ? ' tl-err' : '') + '">' + (idx + 1) + '</div>' +
+          '<div class="tl-name">' + n.label + '</div><div class="tl-date">' + esc(n.val) + '</div></div>';
+      }).join('') + '</div></div>';
+  }
+
+  function renderDiffPanel() {
+    var host = $('#diffPanel'); if (!host) return;
+    var prev = prevReview();
+    if (!prev || !S.showDiff) { host.innerHTML = ''; return; }
+    var skip = CHG_SKIP.concat(['notesPhotos', 'planPin', 'guideVer']);
+    var rows = (S.boot.fields || []).filter(function (f) { return skip.indexOf(f[0]) < 0; }).map(function (f) {
+      var k = f[0], v1 = String(prev[k] == null ? '' : prev[k]), v2 = String(S.review[k] == null ? '' : S.review[k]);
+      return { label: FIELD_NAME[k] || f[1] || k, v1: v1 || '—', v2: v2 || '—', same: v1 === v2 };
+    }).filter(function (r) { return S.diffHideSame === false || !r.same; });
+    var pLines = String(prev.notes || '').replace(/\r/g, '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    S.diffNoteDone = S.diffNoteDone || {};
+    host.innerHTML = '<div class="diff-panel"><div class="diff-head"><strong>' + prev.round + '차 ↔ ' + S.round + '차 달라진 점 비교</strong>' +
+      '<button type="button" class="btn sm" data-act="toggleDiffSame">' + (S.diffHideSame === false ? '바뀐 항목만 보기' : '안 바뀐 항목도 보기') + '</button></div>' +
+      (rows.length ? '<table class="diff-tbl"><thead><tr><th style="width:28%">항목</th><th style="width:36%">' + prev.round + '차 검토</th><th style="width:36%">' + S.round + '차 검토</th></tr></thead><tbody>' +
+        rows.map(function (r) { return '<tr class="' + (r.same ? '' : 'diff-changed') + '"><td>' + esc(r.label) + '</td><td>' + esc(r.v1) + '</td><td>' + esc(r.v2) + '</td></tr>'; }).join('') +
+        '</tbody></table>' : '<div class="small muted" style="margin-top:var(--sp-2)">바뀐 항목이 없습니다.</div>') +
+      (pLines.length ? '<div style="margin-top:var(--sp-3)"><div class="lbl" style="margin-bottom:var(--sp-1)">' + prev.round + '차 특이사항 반영 체크</div>' +
+        pLines.map(function (line, i) {
+          var key = prev.round + ':' + i, done = !!S.diffNoteDone[key];
+          return '<div class="note-chk-row"><span>' + esc(line) + '</span><button type="button" class="' + (done ? 'state-filled' : 'state-outlined') + '" data-act="toggleDiffNote" data-nk="' + esc(key) + '">' + (done ? '반영됨' : '미반영') + '</button></div>';
+        }).join('') + '</div>' : '') + '</div>';
+  }
+
+  function planItems(r) {
+    var rv = r || S.review;
+    if (!rv || !rv.planPin) return [];
+    try {
+      var d = JSON.parse(rv.planPin);
+      if (d && Array.isArray(d.items)) return d.items.filter(function (x) { return x && x.f; });
+      if (d && d.f) return [{ id: 'pl-0', f: String(d.f), w: Number(d.w) || 0, h: Number(d.h) || 0, pins: Array.isArray(d.pins) ? d.pins : [] }];
+      return [];
+    } catch (e) { return []; }
+  }
+  function setPlanItems(items, quiet) {
+    if (!S.review) return;
+    S.review.planPin = (items && items.length) ? JSON.stringify({ items: items }) : '';
+    if (!quiet) { markDirty(); updateProgress(); }
+  }
+  function planPinNum(items, planIdx, pinIdx) {
+    var off = 0;
+    for (var i = 0; i < planIdx; i++) off += (items[i].pins ? items[i].pins.length : 0);
+    return off + pinIdx + 1;
+  }
+  function renderPlanBox() {
+    var host = $('#planBox'); if (!host || !S.review) return;
+    var items = planItems(), locked = isLocked();
+    items.forEach(function (pl) {
+      if (pl.f && !photoSrc(pl.f)) {
+        var u = photoUrl(pl.f);
+        if (u && u.then) u.then(function () { if ($('#planBox')) renderPlanBox(); });
+      }
+    });
+    var editIdx = -1;
+    for (var i = 0; i < items.length; i++) { if (items[i].id === S.planEditId) { editIdx = i; break; } }
+    var editorHtml = '';
+    if (editIdx >= 0) {
+      var pl = items[editIdx], src = photoSrc(pl.f);
+      editorHtml = '<div class="plan-editor-box"><div class="plan-editor-head"><strong>도면 ' + (editIdx + 1) + ' — 도면 위 핀번호 찍기</strong>' +
+        '<div style="display:flex;gap:var(--sp-2)">' +
+        (locked ? '' : '<button type="button" class="btn sm del" data-act="planRemove" data-plid="' + esc(pl.id) + '">도면 삭제</button>') +
+        '<button type="button" class="btn pri sm" data-act="planDone">완료</button></div></div>' +
+        '<div class="plan-stage" id="planStage" data-plid="' + esc(pl.id) + '">' +
+        (src ? '<img alt="첨부 도면" src="' + esc(src) + '">' : '<div style="padding:32px;text-align:center" class="muted small">도면을 불러오는 중…</div>') +
+        (pl.pins || []).map(function (pin, pi) {
+          return '<button type="button" class="pin-dot' + (pin.id === S.planPinSel ? ' active' : '') + '" data-pin-id="' + esc(pin.id) + '" style="left:' + pin.x + '%;top:' + pin.y + '%">' + planPinNum(items, editIdx, pi) + '</button>';
+        }).join('') + '</div><div class="pin-list" style="margin-top:var(--sp-2)">' +
+        ((pl.pins && pl.pins.length) ? pl.pins.map(function (pin, pi) {
+          return '<div class="pin-item' + (pin.id === S.planPinSel ? ' active' : '') + '"><span class="pin-num">' + planPinNum(items, editIdx, pi) + '</span>' +
+            '<input class="inp" style="height:34px;font-size:13px" type="text" value="' + esc(pin.text) + '" data-pin-input="' + esc(pin.id) + '" data-plid="' + esc(pl.id) + '"' + dis() + '>' +
+            (locked ? '' : '<button type="button" class="btn sm" data-act="planPinDel" data-plid="' + esc(pl.id) + '" data-pin-id="' + esc(pin.id) + '">삭제</button>') + '</div>';
+        }).join('') : '<div class="small muted">도면 위를 누르면 핀번호가 추가됩니다.</div>') +
+        '</div></div>';
+    }
+    var cardsHtml = items.map(function (pl, idx) {
+      var src = photoSrc(pl.f), pins = pl.pins || [];
+      return '<div class="ws-slot"><div class="ws-box-43 filled" data-act="planEdit" data-plid="' + esc(pl.id) + '">' +
+        (src ? '<img alt="도면 ' + (idx + 1) + '" src="' + esc(src) + '">' : '<span class="small muted">불러오는 중…</span>') +
+        pins.map(function (pin, pi) {
+          return '<span class="pin-dot mini" style="left:' + pin.x + '%;top:' + pin.y + '%">' + planPinNum(items, idx, pi) + '</span>';
+        }).join('') +
+        '<span class="thumb-tag">도면 ' + (idx + 1) + ' · 핀 ' + pins.length + '개</span></div>' +
+        '<button type="button" class="ws-file-btn" data-act="planEdit" data-plid="' + esc(pl.id) + '">핀 수정 / 보기</button></div>';
+    }).join('');
+    var addSlotHtml = locked ? '' : '<div class="ws-slot"><div class="ws-box-43">' +
+      '<button type="button" class="ws-cam-btn" data-act="planCam">' + ICON.cam + ' 카메라</button></div>' +
+      '<button type="button" class="ws-file-btn" data-act="planPhoto">파일</button></div>';
+    var allRows = [];
+    items.forEach(function (pl, idx) {
+      (pl.pins || []).forEach(function (pin, pi) {
+        allRows.push({ num: planPinNum(items, idx, pi), title: '도면 ' + (idx + 1), text: pin.text });
+      });
+    });
+    var summaryHtml = allRows.length ? '<div style="margin-top:var(--sp-3)"><div class="lbl">전체 도면 핀 특이사항</div><div class="pin-list">' +
+      allRows.map(function (row) {
+        return '<div class="pin-item"><span class="pin-num">' + row.num + '</span>' +
+          '<span class="small muted" style="min-width:48px">' + row.title + '</span>' +
+          '<span style="font-size:14px">' + esc(row.text) + '</span></div>';
+      }).join('') + '</div></div>' : '';
+    host.innerHTML = '<div class="lbl">도면 사진 입력</div>' + editorHtml +
+      '<div class="ws-photo-grid">' + cardsHtml + addSlotHtml + '</div>' + summaryHtml;
   }
 
   function updateInspect() {
     var el = $('#inspect'); if (!el) return;
-    var r = S.review, d = r.fireCheckDate, warns = [];
-    if (r.periodStart && r.periodEnd && r.periodStart > r.periodEnd) warns.push('공사 시작일이 종료일보다 늦습니다.');
-    if (r.periodEnd && r.openDate && r.periodEnd > r.openDate) warns.push('공사 종료일(' + r.periodEnd + ')이 오픈 예정일(' + r.openDate + ')보다 늦습니다.');
-    if (d && r.periodStart && r.periodEnd && (d < r.periodStart || d > r.periodEnd)) warns.push('소방 점검 예정일(' + d + ')이 공사기간(' + r.periodStart + ' ~ ' + r.periodEnd + ') 밖입니다.');
-    if (d && r.openDate && d > r.openDate) warns.push('소방 점검 예정일(' + d + ')이 오픈 예정일(' + r.openDate + ')보다 늦습니다.');
+    var r = S.review, d = r.fireCheckDate, warns = [], errKeys = {};
+    if (r.periodStart && r.reviewDate && r.periodStart < r.reviewDate) { warns.push('공사 시작일(' + r.periodStart + ')이 검토일(' + r.reviewDate + ')보다 빠릅니다.'); errKeys.review = errKeys.period = 1; }
+    if (r.periodStart && r.periodEnd && r.periodStart > r.periodEnd) { warns.push('공사 시작일이 종료일보다 늦습니다.'); errKeys.period = 1; }
+    if (r.periodEnd && r.openDate && r.periodEnd > r.openDate) { warns.push('공사 종료일(' + r.periodEnd + ')이 오픈 예정일(' + r.openDate + ')보다 늦습니다.'); errKeys.period = errKeys.open = 1; }
+    if (d && r.periodStart && r.periodEnd && (d < r.periodStart || d > r.periodEnd)) { warns.push('소방 점검 예정일(' + d + ')이 공사기간(' + r.periodStart + ' ~ ' + r.periodEnd + ') 밖입니다.'); errKeys.fire = errKeys.period = 1; }
+    if (d && r.openDate && d > r.openDate) { warns.push('소방 점검 예정일(' + d + ')이 오픈 예정일(' + r.openDate + ')보다 늦습니다.'); errKeys.fire = errKeys.open = 1; }
+    if (r.openDate && r.exitDate && r.exitDate < r.openDate) { warns.push('퇴점일(' + r.exitDate + ')이 오픈 예정일(' + r.openDate + ')보다 빠릅니다.'); errKeys.open = errKeys.exit = 1; }
+    renderTimeline(errKeys);
     el.innerHTML = warns.map(function (w) { return '<div class="dwarn">' + ICON.warn + ' ' + esc(w) + '</div>'; }).join('');
     // 소방 점검일 제안: 공사 종료일이 있고 소방 점검일이 비어 있을 때 공사 종료일 그대로 (넣은 뒤에도 날짜 칸에서 고칠 수 있음)
     var sg = $('#fireSug'), sug = !d && !isLocked() && /^\d{4}-\d{2}-\d{2}$/.test(String(r.periodEnd || '')) && r.periodEnd;
@@ -1554,7 +1696,7 @@ var GuideIndexer = (function () {
       (req ? '<button type="button" class="btn docreq" data-act="docReq">' + ICON.mail + ' 미제출 서류 요청</button>' : '') : '';
   }
 
-  var CHG_SKIP = ['reviewDate', 'notes', 'rulesAck', 'safetySig', 'salesSig', 'respSig', 'safetySigDate', 'salesSigDate', 'respSigDate',
+  var CHG_SKIP = ['reviewDate', 'notes', 'notesPhotos', 'planPin', 'rulesAck', 'safetySig', 'salesSig', 'respSig', 'safetySigDate', 'salesSigDate', 'respSigDate',
     'agreeChecks', 'agreeRespSig', 'agreeRespSigDate', 'agreeLotteSig', 'agreeLotteSigDate'];
   function updateChanges() {
     var prev = prevReview(), n = 0;
@@ -1673,6 +1815,7 @@ var GuideIndexer = (function () {
       var t = $('#f-tenant'); if (t) t.focus();
       return Promise.resolve(false);
     }
+    if (!quiet && S.planEditId) { S.planEditId = null; S.planPinSel = null; renderPlanBox(); }
     S.saving = true; S.savingLoud = !quiet; S.savingFin = !!finalize;
     if (!quiet) setSaveBusy(finalize ? 'finalize' : 'save');
     clearTimeout(S.autosaveTimer);
@@ -2335,6 +2478,7 @@ var GuideIndexer = (function () {
   function openGuideAdmin(isRefresh) {
     var go = function () {
       S.view = 'gadmin';
+      dwHistSync('gadmin');
       closeGuide();
       if (!S.gadmin) loading('드라이브 지침 폴더를 확인하는 중…');
       return api('apiGuideAdmin', S.auth).then(function (st) {
@@ -2710,7 +2854,9 @@ var GuideIndexer = (function () {
     return S.phImg[f];
   }
   function loadPhotos(list) {
-    return Promise.all((list || photos()).map(function (ph) { var u = photoUrl(ph.f); return typeof u === 'string' ? u : u; }));
+    var jobs = (list || photos()).map(function (ph) { return photoUrl(ph.f); });
+    planItems().forEach(function (pl) { if (pl.f) jobs.push(photoUrl(pl.f)); });
+    return Promise.all(jobs);
   }
   function photoSrc(f) { var u = S.phImg && S.phImg[f]; return typeof u === 'string' ? u : ''; }
 
@@ -3642,9 +3788,9 @@ var GuideIndexer = (function () {
       '<tr><td class="h">테넌트명</td><td colspan="3">' + txt(r.tenant) + '</td><td class="h">공사위치</td><td colspan="2">' + txt(floorText(r.location)) + '</td></tr>' +
       '<tr><td class="h">매장형태</td><td colspan="3">' + choiceP('storeType') + '</td><td class="h">문서번호</td><td colspan="2">' + txt(docNo) + '</td></tr>' +
       '<tr><td class="h">공사 기간</td><td colspan="3" class="c">' + (r.periodStart || r.periodEnd ? ymdP(r.periodStart) + ' ~ ' + ymdP(r.periodEnd) : DASH) + '</td><td class="h" rowspan="4">시공업체</td><td colspan="2" rowspan="4" style="line-height:1.6">' + party('contractor') + '</td></tr>' +
+      '<tr><td class="h xs">소방 점검<br>예정일</td><td colspan="3" class="c">' + ymdP(r.fireCheckDate) + '</td></tr>' +
       '<tr><td class="h">오픈 예정일</td><td colspan="3" class="c">' + ymdP(r.openDate) + '</td></tr>' +
       '<tr><td class="h">퇴점일</td><td colspan="3" class="c">' + ymdP(r.exitDate) + '</td></tr>' +
-      '<tr><td class="h xs">소방 점검<br>예정일</td><td colspan="3" class="c">' + ymdP(r.fireCheckDate) + '</td></tr>' +
       '<tr><td class="h" rowspan="10">시설항목</td><td class="h">천장</td><td class="c">' + choiceP('ceiling') + '</td><td class="h">바닥</td><td class="c">' + choiceP('floor') + '</td><td class="h">벽면</td><td class="c">' + choiceP('wall') + '</td></tr>' +
       '<tr><td class="h">전기용량</td><td class="c">' + unitP('elecKw', 'kW') + '</td><td class="h">전원 방식</td><td class="c">' + choiceP('powerPhase') + '</td><td class="h xs">메인차단기<br>용량</td><td class="c">' + unitP('mainBreakerA', 'A') + '</td></tr>' +
       '<tr><td class="h">주방공사</td><td class="c">' + choiceP('kitchen') + '</td><td class="h">방수</td><td class="c">' + choiceP('waterproof') + '</td><td class="h xs">담수테스트<br>(72시간)</td><td class="c">' + choiceP('waterTest') + '</td></tr>' +
@@ -3781,15 +3927,92 @@ var GuideIndexer = (function () {
     return queue;
   }
 
+  function preparePlanPrintImg() {
+    S._planPrintUris = [];
+    var items = planItems();
+    if (!items.length) return Promise.resolve();
+    return items.reduce(function (chain, pl, idx) {
+      return chain.then(function () {
+        var src = photoSrc(pl.f);
+        if (!src) return;
+        return new Promise(function (resolve) {
+          var img = new Image();
+          img.onload = function () {
+            var W = 722, H = 990;
+            var cvs = document.createElement('canvas');
+            cvs.width = W; cvs.height = H;
+            var ctx = cvs.getContext('2d');
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, W, H);
+            var iw = img.naturalWidth, ih = img.naturalHeight, rotate = iw > ih;
+            var rw = rotate ? ih : iw, rh = rotate ? iw : ih;
+            var scale = Math.min(W / rw, H / rh);
+            var dw = rw * scale, dh = rh * scale;
+            var ox = (W - dw) / 2, oy = (H - dh) / 2;
+            ctx.save();
+            if (rotate) {
+              ctx.translate(ox + dw / 2, oy + dh / 2);
+              ctx.rotate(Math.PI / 2);
+              ctx.drawImage(img, -dh / 2, -dw / 2, dh, dw);
+            } else {
+              ctx.drawImage(img, ox, oy, dw, dh);
+            }
+            ctx.restore();
+            (pl.pins || []).forEach(function (pin, pi) {
+              var nx = pin.x / 100, ny = pin.y / 100;
+              var px = rotate ? ox + (1 - ny) * dw : ox + nx * dw;
+              var py = rotate ? oy + nx * dh : oy + ny * dh;
+              ctx.fillStyle = '#B42318';
+              ctx.fillRect(px - 14, py - 14, 28, 28);
+              ctx.strokeStyle = '#FFFFFF';
+              ctx.lineWidth = 2;
+              ctx.strokeRect(px - 14, py - 14, 28, 28);
+              ctx.fillStyle = '#FFFFFF';
+              ctx.font = 'bold 15px sans-serif';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(String(planPinNum(items, idx, pi)), px, py + 1);
+            });
+            S._planPrintUris.push({ idx: idx + 1, uri: cvs.toDataURL('image/jpeg', 0.92) });
+            resolve();
+          };
+          img.onerror = function () { resolve(); };
+          img.src = src;
+        });
+      });
+    }, Promise.resolve());
+  }
+
+  function planPageHtml(uri) {
+    var docNo = S.store ? S.store.docNo : '';
+    return '<div class="page" data-page="plan">' +
+      '<div class="plan-print-head">첨부 도면 평면도</div>' +
+      '<div class="plan-print-body"><img alt="첨부 도면 평면도" src="' + esc(uri) + '"></div>' +
+      '<div class="pfoot" style="padding-top:6px"><span>문서번호 ' + esc(docNo) + ' · ' + S.round + '차 검토 · 첨부 도면 평면도</span><span class="pnum"></span></div></div>';
+  }
+
   /** 출력 쪽 만들기 (화면 출력용 #pages, 또는 편집칸 별지 경계 계산용 숨은 칸) */
   function buildPages(host, notesOnly) {
     host.innerHTML = '<div class="page-holder">' + page1Html() + '</div>';
     var page1 = $('.page', host);
     fitPage(page1);
     var notes = String(S.review.notes || '').replace(/\r/g, '');
+    var items = planItems();
+    var printNotes = notes;
+    if (!notesOnly && items.length) {
+      var pinLines = [];
+      items.forEach(function (pl, idx) {
+        (pl.pins || []).forEach(function (pin, pi) {
+          pinLines.push('[핀 ' + planPinNum(items, idx, pi) + '] ' + (pin.text || ''));
+        });
+      });
+      if (pinLines.length) {
+        printNotes = (notes ? notes + '\n\n' : '') + '[도면 핀번호 특이사항]\n' + pinLines.join('\n');
+      }
+    }
     var len = notes.length;
     var ctx = { list: photos().map(function (ph) { return Object.assign({}, ph, { a: Math.max(0, Math.min(len, ph.a)) }); }), done: {} };
-    var queue = notes ? notesParas(notes) : [{ t: '', o: 0 }];
+    var queue = printNotes ? notesParas(printNotes) : [{ t: '', o: 0 }];
     var boxes = [null]; // 1쪽에는 특이사항 칸 없음, 2쪽부터
     var n = 1;
     while ((queue.length || n === 1) && n < 30) {
@@ -3805,7 +4028,13 @@ var GuideIndexer = (function () {
       fill(inb, queue, ctx);
       if (queue.length + '|' + (queue[0] ? queue[0].o + ':' + queue[0].t.length : '') === before) break; // 안전장치
     }
-    if (!notesOnly) { // 안전관리규정 준수 동의서는 늘 맨 끝 쪽 (DW-6)
+    if (!notesOnly) { // 첨부 도면 평면도는 특이사항 바로 아래 쪽, 안전관리규정 준수 동의서는 맨 끝 쪽 (DW-6)
+      (S._planPrintUris || []).forEach(function (it) {
+        var ph = document.createElement('div');
+        ph.className = 'page-holder';
+        ph.innerHTML = planPageHtml(it.uri);
+        host.appendChild(ph);
+      });
       var ah = document.createElement('div');
       ah.className = 'page-holder';
       ah.innerHTML = agreePageHtml();
@@ -3854,8 +4083,11 @@ var GuideIndexer = (function () {
   }
 
   function openPrint(autoPdf) {
+    var fromView = S.view === 'printFromDash' ? 'dash' : 'edit';
     var proceed = function () {
+      S.printFrom = fromView;
       S.view = 'print';
+      dwHistSync('print');
       closeGuide();
       window.scrollTo(0, 0);
       app.innerHTML =
@@ -3863,13 +4095,13 @@ var GuideIndexer = (function () {
         '<div class="tb-title"><button type="button" class="btn icon-btn" data-act="backEdit" aria-label="검토서로 돌아가기">' + ICON.back + '</button>' +
         '<div style="min-width:0"><div class="t1">' + esc(S.store ? S.store.docNo : '') + ' · <span id="pageCount"></span></div><div class="t2">' + esc(S.review.tenant) + ' · ' + S.round + '차 출력</div></div></div>' +
         '<div class="tb-actions"><button type="button" class="btn" data-act="dash">대시보드</button>' +
-        '<button type="button" class="btn" data-act="savePdf">' + ICON.pdf + 'PDF 저장</button>' +
         (S.store ? '<button type="button" class="btn" data-act="drivePdf">' + ICON.doc + '드라이브에 저장</button>' : '') +
         '<button type="button" class="btn pri" data-act="doPrint">' + ICON.print + 'A4 인쇄</button></div>' +
         (isIOS() ? '<div class="small ios-tip">아이패드: 인쇄나 PDF 저장이 안 되면 <b>드라이브에 저장</b>을 누른 뒤 드라이브에서 열어 공유 → 프린트 하세요.</div>' : '') +
         '</div></div>' +
-        '<div class="pages" id="pages"></div>';
-      var ready = Promise.all([document.fonts && document.fonts.ready ? document.fonts.ready : null, loadPrintLibs(), loadPhotos()]);
+        '<div class="pages" id="pages"></div>' +
+        '<div class="backbar no-print"><button type="button" class="btn big" data-act="backEdit">' + ICON.back + '뒤로</button></div>';
+      var ready = Promise.all([document.fonts && document.fonts.ready ? document.fonts.ready : null, loadPrintLibs(), loadPhotos()]).then(preparePlanPrintImg);
       return ready.then(function () {
         layoutPages();
         if (autoPdf) savePdf();
@@ -3952,7 +4184,7 @@ var GuideIndexer = (function () {
     return api('apiGetStore', S.auth, id).then(function (b) {
       applyBundle(b); S.dirty = false;
       if (mode === 'print') { S.view = 'printFromDash'; return openPrint(); }
-      if (mode === 'next') { S.view = 'edit'; renderEditor(); return nextRound(); }
+      if (mode === 'next') { S.view = 'edit'; dwHistSync('edit'); renderEditor(); return nextRound(); }
     }).catch(function (e) { toast(errMsg(e), true); openDashboard(); });
   }
 
@@ -4068,7 +4300,9 @@ var GuideIndexer = (function () {
       case 'print': openPrint(false); break;
       case 'pdf': openPrint(true); break;
       case 'backEdit':
-        if (S.view === 'printFromDash' || S.view === 'print') { S.view = 'edit'; renderEditor(); }
+        if (S.view === 'printFromDash' || S.view === 'print') {
+          S.view = 'edit'; dwHistSync('edit'); renderEditor();
+        }
         break;
       case 'doPrint': window.print(); break;
       case 'savePdf': savePdf(); break;
@@ -4094,6 +4328,48 @@ var GuideIndexer = (function () {
         break;
       case 'phrases': showPhrases(el); break;
       case 'photo': showPhotoMenu(el); break;
+      case 'toggleDiff':
+        S.showDiff = !S.showDiff;
+        var pv = prevReview();
+        if (pv) el.textContent = S.showDiff ? pv.round + '차↔' + S.round + '차 비교 닫기' : pv.round + '차↔' + S.round + '차 비교';
+        renderDiffPanel();
+        break;
+      case 'toggleDiffSame': S.diffHideSame = S.diffHideSame === false; renderDiffPanel(); break;
+      case 'toggleDiffNote':
+        S.diffNoteDone = S.diffNoteDone || {};
+        S.diffNoteDone[el.dataset.nk] = !S.diffNoteDone[el.dataset.nk];
+        renderDiffPanel();
+        break;
+      case 'toggleDrawer':
+        S.drawerOpen = !S.drawerOpen;
+        var er = $('#editRow'); if (er) er.classList.toggle('drawer-open', S.drawerOpen);
+        updateProgress();
+        break;
+      case 'planCam':
+        var pc = $('#planCam'); if (pc) { pc.value = ''; pc.click(); }
+        break;
+      case 'planPhoto':
+        var pf = $('#planFile'); if (pf) { pf.value = ''; pf.click(); }
+        break;
+      case 'planEdit':
+        S.planEditId = el.dataset.plid; S.planPinSel = null; renderPlanBox();
+        break;
+      case 'planDone':
+        S.planEditId = null; S.planPinSel = null; renderPlanBox();
+        break;
+      case 'planRemove':
+        var itemsR = planItems().filter(function (x) { return x.id !== el.dataset.plid; });
+        if (S.planEditId === el.dataset.plid) S.planEditId = null;
+        S.planPinSel = null; setPlanItems(itemsR); renderPlanBox();
+        break;
+      case 'planPinDel':
+        var itemsD = planItems();
+        itemsD.forEach(function (pl) {
+          if (pl.id === el.dataset.plid) pl.pins = (pl.pins || []).filter(function (x) { return x.id !== el.dataset.pinId; });
+        });
+        if (S.planPinSel === el.dataset.pinId) S.planPinSel = null;
+        setPlanItems(itemsD); renderPlanBox();
+        break;
       case 'prevnotes':
         var pr = S.reviews.filter(function (x) { return Number(x.round) === Number(el.dataset.round); })[0];
         if (pr) {
@@ -4127,7 +4403,7 @@ var GuideIndexer = (function () {
     followContractor(k, oldV);
     if (k === 'notes') { shiftAnchors(oldV, v); notesLayout(); }
     markDirty(); updateProgress();
-    if (k === 'openDate' || k === 'periodStart' || k === 'periodEnd' || k === 'fireCheckDate') updateInspect();
+    if (k === 'reviewDate' || k === 'openDate' || k === 'periodStart' || k === 'periodEnd' || k === 'fireCheckDate' || k === 'exitDate') updateInspect();
     updateChanges();
     if (k === 'elecKw' || k === 'mainBreakerA') updateBreaker();
     if (k === 'tenant') { var ht = $('#hdrTitle'); if (ht) ht.textContent = (v || '새 도면협의') + ' · ' + S.round + '차 검토'; }
@@ -4179,11 +4455,62 @@ var GuideIndexer = (function () {
   app.addEventListener('keydown', function (e) {
     if (e.target.id === 'f-mainBreakerA' && e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
   });
+  app.addEventListener('click', function (e) {
+    if (!e.target.closest('[data-act]') && !e.target.closest('[data-choice]')) {
+      var pdot = e.target.closest && e.target.closest('[data-pin-id]');
+      if (pdot && !pdot.dataset.act) { S.planPinSel = pdot.dataset.pinId; renderPlanBox(); return; }
+      var ps = e.target.closest && e.target.closest('#planStage');
+      if (ps && !isLocked()) {
+        var r = ps.getBoundingClientRect(), plid = ps.dataset.plid;
+        var x = Math.round(((e.clientX - r.left) / r.width) * 100);
+        var y = Math.round(((e.clientY - r.top) / r.height) * 100);
+        var items = planItems(), nid = newPid(), idx = -1;
+        for (var i = 0; i < items.length; i++) { if (items[i].id === plid) { idx = i; break; } }
+        if (idx >= 0) {
+          items[idx].pins = items[idx].pins || [];
+          items[idx].pins.push({ id: nid, x: x, y: y, text: '도면 ' + (idx + 1) + ' 확인 사항' });
+          S.planPinSel = nid;
+          setPlanItems(items);
+          renderPlanBox();
+        }
+        return;
+      }
+    }
+  });
   app.addEventListener('input', function (e) {
+    if (e.target.dataset && e.target.dataset.pinInput) {
+      var items = planItems(), pid = e.target.dataset.pinInput, plid = e.target.dataset.plid;
+      items.forEach(function (pl) {
+        if (pl.id === plid) (pl.pins || []).forEach(function (x) { if (x.id === pid) x.text = e.target.value; });
+      });
+      setPlanItems(items);
+      return;
+    }
     if (e.target.id === 'dq') { S.dash.q = e.target.value; renderDashBody(); return; }
     onField(e);
   });
   app.addEventListener('change', function (e) {
+    if (e.target.id === 'planFile' || e.target.id === 'planCam') {
+      var f = e.target.files && e.target.files[0]; if (!f) return;
+      if (!S.review.tenant) { toast('테넌트명을 먼저 입력해 주세요.', true); return; }
+      toast('도면 사진을 올리는 중…');
+      var ensureStore = S.store ? Promise.resolve(true) : save(false, true);
+      ensureStore.then(function (ok) {
+        if (!ok || !S.store) return;
+        return shrinkImage(f, 2000, 0.85).then(function (img) {
+          return api('apiUploadPhoto', S.auth, S.store.id, S.round, img.url).then(function (res) {
+            S.phImg = S.phImg || {}; S.phImg[res.fileId] = img.url;
+            var items = planItems(), nid = newPid();
+            items.push({ id: nid, f: res.fileId, w: img.w, h: img.h, pins: [] });
+            S.planEditId = nid; S.planPinSel = null;
+            setPlanItems(items);
+            renderPlanBox();
+            toast('도면 사진을 올렸습니다. 도면 위를 눌러 핀번호를 찍어 보세요.');
+          });
+        });
+      }).catch(function (er) { toast('도면 올리기 실패: ' + errMsg(er), true); });
+      return;
+    }
     if (e.target.id === 'chiefOk') { setChiefOk(e.target); return; }
     if (e.target.id === 'gpdfFile') {   // 지침 PDF 올리기 (Supabase 판)
       var gf = e.target.files && e.target.files[0]; if (!gf) return;
@@ -4223,6 +4550,46 @@ var GuideIndexer = (function () {
   window.addEventListener('afterprint', function () { scalePages(); });
   window.addEventListener('beforeunload', function (e) { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
+  /* ── 브라우저·마우스 뒤로가기 지원 (WS 결정 244·528 동일 방식) ── */
+  var DW_HS = ['dash'], dwHistIgn = 0, dwHistGuard = false;
+  function dwHistSkip() { dwHistIgn++; setTimeout(function () { dwHistIgn = 0; }, 700); }
+  function dwHistSync(view) {
+    try {
+      var cur = DW_HS[DW_HS.length - 1];
+      if (view === cur) history.replaceState({ v: view }, '');
+      else if (DW_HS.length > 1 && DW_HS[DW_HS.length - 2] === view) { DW_HS.pop(); dwHistSkip(); history.back(); }
+      else if (view === 'dash') { var n = DW_HS.length - 1; DW_HS = ['dash']; if (n > 0) { dwHistSkip(); history.go(-n); } }
+      else { DW_HS.push(view); history[dwHistGuard ? 'replaceState' : 'pushState']({ v: view }, ''); dwHistGuard = false; }
+    } catch (e) {}
+  }
+  window.addEventListener('popstate', function () {
+    if (dwHistIgn > 0) { dwHistIgn--; return; }
+    if (dwHistGuard) { dwHistGuard = false; closeModal(); return; }
+    if (!S.auth) return;
+    var modalOpen = !!(layer && layer.firstElementChild);
+    var guideOpen = !!(S.gp && S.gp.open);
+    if ((S.view === 'dash' || DW_HS.length <= 1) && !modalOpen && !guideOpen) return;
+    try { history.pushState({ v: S.view }, ''); } catch (e) {}
+    if (modalOpen) { closeModal(); return; }
+    if (guideOpen) { closeGuide(); return; }
+    if (S.view === 'print' || S.view === 'printFromDash') {
+      if (S.printFrom === 'dash') openDashboard();
+      else { S.view = 'edit'; dwHistSync('edit'); renderEditor(); }
+      return;
+    }
+    if (S.view === 'edit') { leaveEditor(openDashboard); return; }
+    if (S.view === 'gadmin') { openDashboard(); return; }
+  });
+  if (typeof MutationObserver !== 'undefined' && layer) {
+    new MutationObserver(function () {
+      var open = !!layer.firstElementChild;
+      try {
+        if (open && !dwHistGuard && S.view === 'dash' && DW_HS.length <= 1) { dwHistGuard = true; history.pushState({ v: 'dash' }, ''); }
+        else if (!open && dwHistGuard) { dwHistGuard = false; dwHistSkip(); history.back(); }
+      } catch (e) {}
+    }).observe(layer, { childList: true });
+  }
+
   /* ───────── 시작 ───────── */
   /** 로그인 후: 보관한 저장 다시 보내기, QR로 열었으면 그 매장 검토서 */
   function afterLogin() {
@@ -4231,7 +4598,7 @@ var GuideIndexer = (function () {
     flushPending();
     preloadPrintLibs();
     if (sid) return openEditor(sid);
-    S.view = 'dash';
+    S.view = 'dash'; dwHistSync('dash');
     renderDashboard(); renderPendingBar();
     return Promise.resolve();
   }

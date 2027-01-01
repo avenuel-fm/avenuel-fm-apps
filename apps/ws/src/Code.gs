@@ -12,7 +12,7 @@
  *  - 매장: 도면협의 매장 목록 대신 직접 입력한 매장명
  */
 
-const APP = { id: 'WS', title: '업무지원', version: '0.26.141', specVersion: 'v1.2', commonVersion: '0.1' };
+const APP = { id: 'WS', title: '업무지원', version: '0.4.0', specVersion: 'v1.2', commonVersion: '0.1' };
 const TZ = 'Asia/Seoul';
 const FLOORS = ['B1', '1F', '2F', '3F', '4F', '5F', '6F'];
 const ROLES = ['소장', '부소장', '파트장', '직원', '관리자', '옵저버'];   // 옵저버: 직원 권한 + 지도 편집, 파트 「관리」 고정 (결정 138)
@@ -31,7 +31,7 @@ const SHEETS = {
   '근무변경': ['날짜', '이름', '원래값', '바꾼값', '바꾼사람', '바꾼시각', '삭제여부'],
   '기본휴일': ['이름', '요일', '바꾼사람', '바꾼시각'],
   '위험성목록': ['순서', '낱말', '위험요인', '재해형태', '가능성', '중대성', '개선조치1', '개선조치2', '개선조치3', '개선조치4', '사용여부'],
-  '전열매장': ['es_id', '층', '매장번호', '매장명', '사용여부', '등록일시', '등록자', '삭제일시'],
+  '전열매장': ['es_id', '층', '매장번호', '매장명', '사용시작일', '사용종료일', '사용여부', '등록일시', '등록자', '삭제일시'],
   '전열기기': ['eh_id', 'es_id', '층', '매장명', '관리번호', '기기명', '용량W', '제조사', '책임자정', '책임자부', '승인일자', '리튬배터리', 'qr_token', '출력일시', '사용여부', '등록일시', '등록자', '수정일시', '삭제일시'],
   '공사현장': ['cs_id', '현장명', '공사내용', '업체', '사용여부', '등록일시', '등록자', '끝낸일시'],
   '공사점검항목': ['순서', '항목', '설명', '사용여부', '바꾼사람', '바꾼시각', '점검사용'],
@@ -67,7 +67,7 @@ function onOpen() {
     .addSeparator()
     .addItem('⑩ Supabase로 옮기기 (바꿔 타는 날 한 번)', 'migrateMenu_')   // Migrate.gs (이관 4단계)
     .addItem('⑪ Supabase: 옛 파일 링크 공유 (「끝」까지 여러 번)', 'migrateShareMenu_')
-    .addItem('⑫ Supabase: 주 1회 드라이브로 옮기기 켜기 (바꿔 탄 뒤)', 'archiveMenu_')   // Archive.gs (이관 5단계)
+    .addItem('⑫ Supabase: 80% 초과 자동 백업 켜기 (15분 감시)', 'archiveQuotaMenu_')
     .addItem('⑬ Supabase: 연결 확인 (읽기만, 언제든)', 'supabaseCheckMenu_')   // Migrate.gs
     .addToUi();
 }
@@ -328,15 +328,20 @@ function bossOnly_(token) {
   if (me['역할'] !== '소장') throw new Error('환경설정은 소장만 쓸 수 있습니다.');
   return me;
 }
+function staffAdmin_(token) {
+  const me = auth_(token);
+  if (['소장', '부소장', '관리자'].indexOf(me['역할']) === -1) throw new Error('직원 관리는 소장·부소장·관리자만 쓸 수 있습니다.');
+  return me;
+}
 function staffOut_() {
   return readTable_('직원').rows.filter(function (s) { return s['사용여부'] !== 'N'; }).map(userOut_);
 }
 function toastSec_() { const v = Number(setting_('알림표시초')); return v >= 0.5 && v <= 10 ? v : 2.6; }
 function adminStaff(token) {
-  bossOnly_(token);
+  staffAdmin_(token);
   return { ok: true, staff: staffOut_(), toastSec: toastSec_() };
 }
-const MENU_KEYS_ = ['docs', 'inspect', 'spec', 'map', 'cad', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.meter', 'inspect.cs', 'inspect.defect'];   // 메인 메뉴 켜기·끄기 (결정 148) — 설정 시트 「메인메뉴끄기」
+const MENU_KEYS_ = ['docs', 'inspect', 'spec', 'map', 'cad', 'mat', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.storecmp'];   // 노출현황 켜기·끄기 — 설정 시트 「메인메뉴끄기」
 function menuOff_() { return String(setting_('메인메뉴끄기') || '').split(',').filter(function (k) { return MENU_KEYS_.indexOf(k) !== -1; }); }
 function adminSetMenu(token, off) {
   const me = bossOnly_(token);
@@ -354,7 +359,7 @@ function adminSetToast(token, sec) {
   return { ok: true, toastSec: sec };
 }
 function adminStaffSave(token, d) {
-  const me = bossOnly_(token);
+  const me = staffAdmin_(token);
   d = d || {};
   if (!d.staff_id) {
     const r = addStaff_(d.name, d.pin, d.part, d.role, me['이름']);
@@ -380,11 +385,11 @@ function adminStaffSave(token, d) {
   return { ok: true, staff: staffOut_() };
 }
 function adminStaffPin(token, staffId, pin) {
-  const me = bossOnly_(token);
+  const me = staffAdmin_(token);
   return changePin_(String(staffId || ''), pin, me['이름']);
 }
 function adminStaffRemove(token, staffId) {
-  const me = bossOnly_(token);
+  const me = staffAdmin_(token);
   if (staffId === me['staff_id']) return { ok: false, error: '내 계정은 지울 수 없습니다.' };
   const r = removeStaff_(String(staffId || ''), me['이름']);
   return r.ok ? { ok: true, staff: staffOut_() } : r;
@@ -496,6 +501,15 @@ function api_(p) {
       apiRateLimit_('pdf', 30);
       // Supabase 판 앱 안 PDF 보기: 드라이브로 옮긴 PDF를 대신 받아 줌 (브라우저는 드라이브에서 직접 못 받음). 키 없이 — 이미 「링크가 있는 사람 보기」인 PDF만
       out = pdfApi_(p.id);
+    } else if (p.api === 'archiveQuota') {
+      apiRateLimit_('archiveQuota', 2);
+      out = archiveQuotaCheck_();
+    } else if (p.api === 'archiveManual') {
+      apiRateLimit_('archiveManual', 3);
+      out = archiveManualStart_(p.token);
+    } else if (p.api === 'archiveStop') {
+      apiRateLimit_('archiveStop', 5);
+      out = archiveStop_(p.token);
     } else {
       throw new Error('알 수 없는 요청');
     }
@@ -1362,7 +1376,7 @@ function logAc_(day) { return { err: '가동시간은 Supabase 판에서 봅니�
 
 /* ───────────────────────── 출근현황 (WS_출근현황 15.3.19, 결정 88) ───────────────────────── */
 
-const AT_CODES = ['', '9-7', '휴', '연', '법', '야', '비', '병가', 'A반', 'P반', 'A검진', 'P검진'];   // '' = 출근
+const AT_CODES = ['', '9-7', '휴', '연', '법', '야', '비', '병가', '교육', 'A반', 'P반', 'A검진', 'P검진'];   // '' = 출근
 const AT_BOSS = ['소장', '부소장', '총무'];
 const AT_UNDO = '(되돌림)';
 const WEEK_KO = ['일', '월', '화', '수', '목', '금', '토'];
@@ -1416,7 +1430,7 @@ function atValue_(p, date, fixes, hol) {
   const wd = WEEK_KO[new Date(Date.parse(date + 'T00:00:00Z')).getUTCDay()];
   return String(hol[p.name] || '').split(',').indexOf(wd) !== -1 ? '휴' : '';
 }
-function atIsDay_(v) { return v === '' || v === '9-7' || /^[AP](반|검진)$|^[전후]반$/.test(v); }   // 엑셀 「근무인원합계」와 같은 셈 (반차·검진 = 주)
+function atIsDay_(v) { return v === '' || v === '9-7' || v === '입사' || /^[AP](반|검진)$|^[전후]반$/.test(v); }   // 엑셀 「근무인원합계」와 같은 셈 (반차·검진·입사 = 주)
 
 /** 소장·부소장·총무: 직원 탭 역할 또는 그 달 엑셀 직책(이름으로 찾음) — 관리자 역할은 넣지 않음 (사용자 11-07) */
 function atBoss_(me, rows) {
@@ -1445,12 +1459,11 @@ function atCanFix_(me, date, rows, fixes, hol) {
   return atValue_(mine, prev, fixes, hol) === '야';
 }
 
-/* ── 출근현황으로 로그인 나누기 (결정 92) ──
-   주간 출근(빈칸·9-7·P반·P검진·후반) = PIN + 서명(TBM 서명란) / 야·A반·A검진·연·법·병가·전반 = PIN만 / 휴·비 = 「휴일 접속 불가」
-   전날 야간 근무자는 다음 날 오전 9시까지 PIN만(퇴근 8시 30분). 소장·부소장·총무는 막지 않음(쉬는 날은 PIN만).
+/* ── 출근현황으로 로그인 나누기 (결정 92 · 휴일 접속 허용) ──
+   주간 출근(빈칸·9-7·P반·P검진·후반) = PIN + 서명(TBM 서명란) / 야·A반·A검진·연·법·병가·전반·휴·비 = PIN만(TBM·서명 없이 앱 사용)
    근무표가 없거나 이름이 없으면 예전처럼 PIN + 서명 */
-const AT_PIN_ONLY = ['야', 'A반', 'A검진', '연', '법', '병가', '전반'];
-const AT_BLOCK = ['휴', '비'];
+const AT_PIN_ONLY = ['야', 'A반', 'A검진', '연', '법', '병가', '전반', '휴', '비'];
+const AT_BLOCK = [];
 function loginMode_(me, nowMs) {
   const day = workDay_(nowMs), early = new Date(nowMs + KST_MS).getUTCHours() < 9;
   const cache = CacheService.getScriptCache();
@@ -1464,16 +1477,8 @@ function loginMode_(me, nowMs) {
     if (mine) {
       const fixes = atFixes_(ym), hol = atHolidays_();
       const v = atValue_(mine, day, fixes, hol);
-      const prev = new Date(Date.parse(day + 'T00:00:00Z') - DAY_MS).toISOString().slice(0, 10);
-      const prevNight = function () {
-        if (prev.slice(0, 7) === ym) return atValue_(mine, prev, fixes, hol) === '야';
-        const pr = atMonthRows_(prev.slice(0, 7)).filter(function (p) { return p.name === me['이름']; })[0];
-        return !!pr && atValue_(pr, prev, atFixes_(prev.slice(0, 7)), hol) === '야';
-      };
       if (AT_PIN_ONLY.indexOf(v) !== -1) mode = 'pin';
-      else if (AT_BLOCK.indexOf(v) === -1) mode = 'sign';
-      else if (early && prevNight()) mode = 'pin';
-      else mode = atBoss_(me, rows) ? 'pin' : 'block';
+      else mode = 'sign';
     }
   } catch (e) { mode = 'sign'; }   // 근무표 탭이 아직 없음 등 → 예전 방식
   cache.put(key, mode, 60);
@@ -1655,13 +1660,13 @@ function pdfApi_(id) {
   return { ok: true, name: f.getName(), b64: Utilities.base64Encode(f.getBlob().getBytes()) };
 }
 
-/** 파일이 「시설팀 통합업무/20_업무지원」 폴더 아래(몇 층이든)에 있는가 */
+/** 파일이 「시설팀 통합업무/20_업무지원」 또는 「도면협의_출력」 폴더 아래(몇 층이든)에 있는가 */
 function inAppFolder_(f) {
   const root = folderPath_(['시설팀 통합업무', '20_업무지원']).getId();
   let ps = f.getParents();
   for (let n = 0; n < 12 && ps.hasNext(); n++) {
     const p = ps.next();
-    if (p.getId() === root) return true;
+    if (p.getId() === root || p.getName() === '도면협의_출력') return true;
     ps = p.getParents();
   }
   return false;
@@ -1807,8 +1812,8 @@ function labelSize_() {
 
 /* ───────────────────────── 전열필증 (WS_전열필증 15.3.20, 결정 96) ───────────────────────── */
 
-const EH_FLOORS = ['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', '팝업'];
-const EH_NO = /^(B[1-3]|[1-6]F|팝업)-(\d+)-(\d+)$/;
+const EH_FLOORS = ['B3', 'B2', 'B1', '1F', '2F', '3F', '4F', '5F', '6F', 'POPUP'];
+const EH_NO = /^(B[1-3]|[1-6]F|POPUP|팝업)-(\d+)-(\d+)$/;
 const EH_TABS = ['전열매장', '전열기기'];
 
 function ehTables_() {
@@ -1824,22 +1829,25 @@ function ehList(token, floor) {
   return ehOut_(ehTables_(), floor);
 }
 function ehOut_(T, floor) {
+  if (floor === '팝업') floor = 'POPUP';
   if (EH_FLOORS.indexOf(floor) === -1) floor = '1F';
   const stores = T.st.rows.filter(ehLive_), items = T.dv.rows.filter(ehLive_);
+  const normFl = f => f === '팝업' ? 'POPUP' : f;
   const by = {};
   items.forEach(function (r) { (by[r['es_id']] = by[r['es_id']] || []).push(r); });
   const floors = EH_FLOORS.map(function (f) {
-    const s = stores.filter(function (x) { return x['층'] === f; });
+    const s = stores.filter(function (x) { return normFl(x['층']) === f; });
     return { code: f, stores: s.length, items: s.reduce(function (n, x) { return n + (by[x['es_id']] || []).length; }, 0) };
   });
-  const list = stores.filter(function (x) { return x['층'] === floor; })
+  const list = stores.filter(function (x) { return normFl(x['층']) === floor; })
     .sort(function (a, b) { return Number(a['매장번호']) - Number(b['매장번호']); })
     .map(function (x) {
       return { id: x['es_id'], no: Number(x['매장번호']) || 0, name: x['매장명'],
+        pStart: x['사용시작일'] || '', pEnd: x['사용종료일'] || '',
         items: (by[x['es_id']] || []).sort(function (a, b) { const pa = a['관리번호'].replace(/-\d+$/, ''), pb = b['관리번호'].replace(/-\d+$/, ''); return pa < pb ? -1 : pa > pb ? 1 : ehSeq_(a['관리번호']) - ehSeq_(b['관리번호']); }).map(ehItem_) };
     });
   return { ok: true, floor: floor, floors: floors, stores: list,
-    names: stores.map(function (x) { return [x['층'], x['매장명'], x['es_id'], (by[x['es_id']] || []).map(function (r) { return r['기기명']; }).filter(function (n, i, a) { return n && a.indexOf(n) === i; })]; }),
+    names: stores.map(function (x) { return [normFl(x['층']), x['매장명'], x['es_id'], (by[x['es_id']] || []).map(function (r) { return r['기기명']; }).filter(function (n, i, a) { return n && a.indexOf(n) === i; })]; }),
     empty: !T.dv.rows.length, execUrl: publicUrl_(), dpi: labelSize_().dpi };
 }
 function ehItem_(r) {
@@ -1873,22 +1881,32 @@ function ehStoreSave(token, d) {
     const T = ehTables_();
     const cur = d.id ? T.st.rows.filter(function (r) { return r['es_id'] === d.id && ehLive_(r); })[0] : null;
     if (d.id && !cur) return { ok: false, error: '매장을 찾지 못했습니다. 새로고침해 주세요.' };
-    const floor = cur ? cur['층'] : String(d.floor || '');
+    const floor = cur ? (cur['층'] === '팝업' ? 'POPUP' : cur['층']) : (String(d.floor || '') === '팝업' ? 'POPUP' : String(d.floor || ''));
     if (EH_FLOORS.indexOf(floor) === -1) return { ok: false, error: '층을 골라 주세요.' };
-    if (T.st.rows.some(function (r) { return ehLive_(r) && r['층'] === floor && r['매장명'] === name && r !== cur; })) return { ok: false, error: floor + '에 「' + name + '」 매장이 이미 있습니다.' };
+    let pStart = '', pEnd = '';
+    if (floor === 'POPUP') {
+      pStart = /^\d{4}-\d{2}-\d{2}$/.test(String(d.pStart || '')) ? String(d.pStart) : '';
+      pEnd = /^\d{4}-\d{2}-\d{2}$/.test(String(d.pEnd || '')) ? String(d.pEnd) : '';
+      if (!pEnd) return { ok: false, error: 'POPUP 매장은 사용기한(종료일)을 넣어 주세요.' };
+      if (pStart && pStart > pEnd) return { ok: false, error: '사용 시작일이 종료일보다 늦습니다.' };
+    }
+    if (T.st.rows.some(function (r) { return ehLive_(r) && (r['층'] === '팝업' ? 'POPUP' : r['층']) === floor && r['매장명'] === name && r !== cur; })) return { ok: false, error: floor + '에 「' + name + '」 매장이 이미 있습니다.' };
     if (cur) {
-      if (cur['매장명'] === name) return ehOut_(T, floor);
-      updateRow_('전열매장', cur._row, { '매장명': name });
-      cur['매장명'] = name;
+      if (cur['매장명'] === name && (cur['사용시작일'] || '') === pStart && (cur['사용종료일'] || '') === pEnd) return ehOut_(T, floor);
+      const endChanged = floor === 'POPUP' && (cur['사용종료일'] || '') !== pEnd;
+      const nameChanged = cur['매장명'] !== name;
+      updateRow_('전열매장', cur._row, { '매장명': name, '사용시작일': pStart, '사용종료일': pEnd });
+      cur['매장명'] = name; cur['사용시작일'] = pStart; cur['사용종료일'] = pEnd;
       const mine = T.dv.rows.filter(function (r) { return r['es_id'] === cur['es_id']; });
-      mine.forEach(function (r) { r['매장명'] = name; });
-      if (mine.length) writeBack_(T.dv);
-      log_(me['이름'], '전열 매장 이름', cur['es_id'], floor + ' · ' + name);
+      if (nameChanged) mine.forEach(function (r) { r['매장명'] = name; });
+      if (endChanged) mine.forEach(function (r) { if (ehLive_(r)) r['출력일시'] = ''; });
+      if (mine.length && (nameChanged || endChanged)) writeBack_(T.dv);
+      log_(me['이름'], '전열 매장 수정', cur['es_id'], floor + ' · ' + name + (pEnd ? ' (~' + pEnd + ')' : ''));
     } else {
-      const row = { 'es_id': nextId_('ES', T.st.rows, 'es_id'), '층': floor, '매장번호': String(ehNextStoreNo_(T, floor)), '매장명': name, '사용여부': 'Y', '등록일시': now_(), '등록자': me['이름'], '삭제일시': '' };
+      const row = { 'es_id': nextId_('ES', T.st.rows, 'es_id'), '층': floor, '매장번호': String(ehNextStoreNo_(T, floor)), '매장명': name, '사용시작일': pStart, '사용종료일': pEnd, '사용여부': 'Y', '등록일시': now_(), '등록자': me['이름'], '삭제일시': '' };
       appendRow_('전열매장', row);
       T.st.rows.push(row);
-      log_(me['이름'], '전열 매장 추가', row['es_id'], floor + ' · ' + name + ' (' + row['매장번호'] + ')');
+      log_(me['이름'], '전열 매장 추가', row['es_id'], floor + ' · ' + name + ' (' + row['매장번호'] + ')' + (pEnd ? ' ~' + pEnd : ''));
     }
     return ehOut_(T, floor);
   } finally {
@@ -1932,8 +1950,7 @@ function ehSave(token, d) {
     '용량W': String(d.w == null ? '' : d.w).replace(/[,\sWw]/g, ''), '승인일자': String(d.date || ''),
     '리튬배터리': d.li ? 'Y' : ''
   };
-  if (!v['기기명']) return { ok: false, error: '기기명을 넣어 주세요.' };
-  if (!/^\d{1,5}(\.\d)?$/.test(v['용량W']) || !(Number(v['용량W']) > 0)) return { ok: false, error: '용량은 W 숫자로 넣어 주세요 (예: 1500).' };
+  if (v['용량W'] && (!/^\d{1,5}(\.\d)?$/.test(v['용량W']) || !(Number(v['용량W']) > 0))) return { ok: false, error: '용량은 W 숫자로 넣어 주세요 (예: 1500).' };
   if (!v['책임자정']) return { ok: false, error: '책임자(정)를 넣어 주세요.' };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(v['승인일자'])) return { ok: false, error: '승인일자를 골라 주세요.' };
   ensureTabs_(EH_TABS);
@@ -1951,7 +1968,7 @@ function ehSave(token, d) {
       v['수정일시'] = now_();
       updateRow_('전열기기', r._row, v);
       Object.assign(r, v);
-      log_(me['이름'], '전열기기 편집', r['eh_id'], r['관리번호'] + ' · ' + v['기기명']);
+      log_(me['이름'], '전열기기 편집', r['eh_id'], r['관리번호'] + (v['기기명'] ? ' · ' + v['기기명'] : ''));
       return Object.assign(ehOut_(T, r['층']), { saved: r['관리번호'] });
     }
     const s = T.st.rows.filter(function (x) { return x['es_id'] === d.esId && ehLive_(x); })[0];
@@ -1965,7 +1982,7 @@ function ehSave(token, d) {
       'qr_token': shortToken_(used), '출력일시': '', '사용여부': 'Y', '등록일시': now_(), '등록자': me['이름'], '수정일시': '', '삭제일시': '' }, v);
     appendRow_('전열기기', row);
     T.dv.rows.push(row);
-    log_(me['이름'], '전열기기 추가', row['eh_id'], row['관리번호'] + ' · ' + v['기기명']);
+    log_(me['이름'], '전열기기 추가', row['eh_id'], row['관리번호'] + (v['기기명'] ? ' · ' + v['기기명'] : ''));
     return Object.assign(ehOut_(T, s['층']), { saved: row['관리번호'] });
   } finally {
     lock.releaseLock();
@@ -2002,25 +2019,37 @@ function ehMark_(t, pick, patch) {
   return hit.length;
 }
 
-/** QR 필증 정보 (로그인 없음) */
+/** QR 필증 정보 (로그인 없음). POPUP 사용기한 지나면 사용불가 */
 function ehView_(qr) {
   qr = String(qr || '');
   if (!isQrToken_(qr)) return { ok: false, error: '필증 QR 주소가 올바르지 않습니다.' };
   ensureTabs_(EH_TABS);
-  const r = readTable_('전열기기').rows.filter(function (x) { return x['qr_token'] === qr; })[0];
+  const T = ehTables_();
+  const r = T.dv.rows.filter(function (x) { return x['qr_token'] === qr; })[0];
   if (!r) return { ok: false, error: '등록되지 않은 필증입니다. 시설팀에 알려 주세요.' };
   if (!ehLive_(r)) return { ok: false, error: '삭제된 필증입니다. 시설팀에 알려 주세요.', no: r['관리번호'] };
-  return { ok: true, item: Object.assign(ehItem_(r), { floor: r['층'], store: r['매장명'], token: undefined, printed: undefined }) };
+  const s = T.st.rows.filter(function (x) { return x['es_id'] === r['es_id']; })[0] || {};
+  const pStart = s['사용시작일'] || '', pEnd = s['사용종료일'] || '';
+  const fl = r['층'] === '팝업' ? 'POPUP' : r['층'];
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  if (fl === 'POPUP' && pEnd && today > pEnd) {
+    return { ok: false, expired: true, error: '사용기한이 지나 사용할 수 없는 필증입니다. 전열기기 사용을 중단하고 시설팀에 알려 주세요.',
+      no: r['관리번호'], floor: fl, store: r['매장명'], pStart: pStart, pEnd: pEnd };
+  }
+  return { ok: true, item: Object.assign(ehItem_(r), { floor: fl, store: r['매장명'], pStart: pStart, pEnd: pEnd, token: undefined, printed: undefined }) };
 }
 function ehViewPage_(qr) {
   const v = ehView_(qr), i = v.item || {};
   const esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   const row = function (k, x) { return '<tr><th>' + k + '</th><td>' + esc(x) + '</td></tr>'; };
+  const per = function (a, b) { return (a ? String(a).replace(/-/g, '.') + ' ~ ' : '~ ') + String(b).replace(/-/g, '.'); };
   const body = v.ok
-    ? '<table class="eht">' + row('관리번호', i.no) + row('사용장소', i.floor + ' · ' + i.store) + row('기기명', i.name) + row('용량', i.w ? Number(i.w).toLocaleString() + ' W' : '') +
-      row('제조사', i.maker) + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) +
-      (i.li ? row('배터리', '리튬배터리 사용') : '') + row('승인', '시설소장') + '</table>'
-    : '<div class="banner">' + esc(v.error) + (v.no ? '<br><small>' + esc(v.no) + '</small>' : '') + '</div>';
+    ? '<table class="eht">' + row('관리번호', i.no) + row('사용장소', i.floor + ' · ' + i.store) + row('기기명', i.name || '-') + row('용량', i.w ? Number(i.w).toLocaleString() + ' W' : '-') +
+      row('제조사', i.maker || '-') + row('책임자', i.m1 + (i.m2 ? ' / ' + i.m2 : '')) + row('승인일자', String(i.date).replace(/-/g, '.')) +
+      (i.pEnd ? row('사용기한', per(i.pStart, i.pEnd)) : '') + (i.li ? row('배터리', '리튬배터리 사용') : '') + row('승인', '시설소장') + '</table>'
+    : (v.expired
+      ? '<div class="banner"><b>사용불가 (사용기한 만료)</b><br>' + esc(v.error) + '<br><small>' + esc(v.no) + ' · ' + esc(v.floor + ' ' + v.store) + ' · 사용기한 ' + esc(per(v.pStart, v.pEnd)) + '</small></div>'
+      : '<div class="banner">' + esc(v.error) + (v.no ? '<br><small>' + esc(v.no) + '</small>' : '') + '</div>');
   return include('Styles') + '<style>.w{max-width:520px;margin:0 auto;padding:20px 16px}.eht{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line2);border-radius:12px;overflow:hidden;font-size:16px}' +
     '.eht th{width:96px;text-align:left;background:var(--blue-bg);color:var(--blue-d);padding:12px;font-size:14px;border-top:1px solid var(--line3)}.eht td{padding:12px;border-top:1px solid var(--line3);font-weight:700}' +
     '.banner{background:var(--red-bg);color:var(--red);border-radius:12px;padding:16px;line-height:1.6}h1{font-size:20px;margin:0 0 4px}.s{color:var(--muted);font-size:13px;margin-bottom:14px}</style>' +
@@ -2029,10 +2058,10 @@ function ehViewPage_(qr) {
 
 /* ───── 엑셀 「전열기 관리대장」 가져오기 (처음 한 번, 8장) ───── */
 /** sheets = { 시트이름: [[칸…]…] } (브라우저가 읽은 글자 표). save가 아니면 미리 셈만 */
-function ehImport(token, sheets, save) {
+function ehImport(token, sheets, save, replace, excl) {
   const me = auth_(token);
   ensureTabs_(EH_TABS);
-  const P = ehParse_(sheets || {});
+  const P = ehParse_(sheets || {}, excl);
   if (!P.items.length) return { ok: false, error: '전열기기를 찾지 못했습니다. 「2026년 전열기 관리대장」 엑셀이 맞는지 확인해 주세요.' };
   if (!save) return { ok: true, check: P.check };
   const lock = LockService.getScriptLock();
@@ -2041,7 +2070,7 @@ function ehImport(token, sheets, save) {
     const T = ehTables_();
     if (T.dv.rows.length || T.st.rows.length) return { ok: false, error: '이미 전열기기가 들어 있어 가져오지 않습니다 (처음 한 번만).' };
     const day = Utilities.formatDate(new Date(), TZ, 'yyyyMMdd'), t = now_(), used = {};
-    const st = P.stores.map(function (s, i) { return { 'es_id': 'WS-ES-' + day + '-' + pad3_(i + 1), '층': s.floor, '매장번호': String(s.no), '매장명': s.name, '사용여부': 'Y', '등록일시': t, '등록자': me['이름'], '삭제일시': '' }; });
+    const st = P.stores.map(function (s, i) { return { 'es_id': 'WS-ES-' + day + '-' + pad3_(i + 1), '층': s.floor, '매장번호': String(s.no), '매장명': s.name, '사용시작일': '', '사용종료일': '', '사용여부': 'Y', '등록일시': t, '등록자': me['이름'], '삭제일시': '' }; });
     const dv = P.items.map(function (x, i) {
       const k = shortToken_(used); used[k] = 1;
       return { 'eh_id': 'WS-EH-' + day + '-' + pad3_(i + 1), 'es_id': st[x.store]['es_id'], '층': x.floor, '매장명': st[x.store]['매장명'], '관리번호': x.no, '기기명': x.name, '용량W': x.w, '제조사': x.maker,
@@ -2058,41 +2087,54 @@ function ehImport(token, sheets, save) {
 function pad3_(n) { const s = String(n); return s.length < 3 ? ('00' + s).slice(-3) : s; }
 
 /** 관리대장 시트 → 매장·기기. 시트마다 「층 : n」 다음 줄 = 매장명, `No` 머리줄, 그 아래 기기 줄. 쪽이 나뉘어 같은 매장이 또 나오면 합침 */
-function ehParse_(sheets) {
-  const stores = [], key = {}, items = [];
+function ehParse_(sheets, excl) {
+  let stores = [], items = [];
+  const key = {}, fx = { fixes: [], blank: 0, kw: 0, dateFix: 0 };
   Object.keys(sheets).forEach(function (sn) {
-    const fm = /^(B[1-3])F?$|^([1-6]F)$|^(팝업)$/.exec(String(sn).trim());
+    const fm = /^(B[1-3])F?$|^([1-6]F)$|^(POPUP|팝업)$/i.exec(String(sn).trim());
     if (!fm) return;
-    const floor = fm[1] || fm[2] || fm[3];
+    const floor = fm[1] || fm[2] || 'POPUP';
     const rows = sheets[sn] || [];
     let cur = null, col = null;
     rows.forEach(function (r, i) {
-      const c = (r || []).map(function (x) { return String(x == null ? '' : x).trim(); });
+      const c = ehCells_(r);
       if (c.some(function (x) { return /^층\s*:/.test(x); })) {
-        const nx = (rows[i + 1] || []).map(function (x) { return String(x == null ? '' : x).trim(); }).filter(String);
-        const name = cleanText_(String((/^매장명\s*:?$/.test(nx[0]) ? nx[1] : nx[0]) || '').replace(/^매장명\s*:\s*/, ''), 30);   // 새 양식(11월): 「매장명 :」 옆 칸 · 옛 양식: 칸 서식이 「매장명 : 」을 붙여 읽힘
-        if (!name || name === '0') { cur = null; return; }
+        const nx = ehCells_(rows[i + 1]).filter(String);
+        let name = cleanText_(String((/^매장명\s*:?$/.test(nx[0]) ? nx[1] : nx[0]) || '').replace(/^매장명\s*:\s*/, ''), 30);   // 새 양식(11월): 「매장명 :」 옆 칸 · 옛 양식: 칸 서식이 「매장명 : 」을 붙여 읽힘
+        if (name === '0') name = '';
+        // 매장명 칸이 비었거나 복사 잘못·오타면, 그 칸 기기들의 사용처 이름을 따름
+        const use = ehUseOf_(rows, i);
+        if (use && use.replace(/\s/g, '') !== name.replace(/\s/g, '')) { fx.fixes.push(floor + ' · ' + (name || '(빈칸)') + ' → ' + use); name = cleanText_(use, 30); }
+        if (!name) { cur = null; return; }
         const k = floor + '|' + name;
         if (key[k] === undefined) { key[k] = stores.length; stores.push({ floor: floor, name: name, nos: {} }); }
         cur = key[k];
         return;
       }
-      if (c[0] === 'No') {
-        col = {};
-        c.forEach(function (x, j) { x = x.replace(/\s/g, ''); if (x && col[x] === undefined) col[x] = j; });
-        return;
-      }
-      if (cur === null || !col || !/^\d+$/.test(c[0])) return;
+      if (c[0] === 'No') { col = ehHead_(c); return; }
+      if (cur === null || !col || !ehRow_(c, col)) return;
       const g = function (h) { return col[h] === undefined ? '' : (c[col[h]] || ''); };
       const no = g('관리번호'), name = g('기기명');
       if (!no && !name) return;
+      if (!name && !g('용량(W)') && !g('제조사') && !g('승인일자')) { fx.blank++; return; }   // 번호만 미리 매겨 둔 빈 줄
       const all = c.join(' ');
       items.push({ floor: floor, store: cur, raw: no, name: cleanText_(name.replace(/\n/g, ' '), 40) || '(이름 없음)',
-        w: ehW_(g('용량(W)')), maker: cleanText_(g('제조사').replace(/\(?폐기\)?/g, ''), 40),
+        w: ehW_(g('용량(W)'), fx), maker: cleanText_(g('제조사').replace(/\(?폐기\)?/g, ''), 40),
         m1: cleanText_(g('관리책임자'), 30), m2: col['관리책임자'] === undefined ? '' : cleanText_(c[col['관리책임자'] + 1], 30),
-        date: ehDate_(g('승인일자')), gone: /폐기|매장철수/.test(all) });
+        date: ehDate_(g('승인일자'), fx), gone: /폐기|매장철수/.test(all) });
     });
   });
+  // 기기 없는 매장은 빼고, 사용자가 고른 매장(excl = ['6F|두레', …])은 기기째 뺌
+  const ex = {}; (excl || []).forEach(function (k) { ex[k] = 1; });
+  const cnt = stores.map(function () { return 0; }); items.forEach(function (x) { cnt[x.store]++; });
+  const list = stores.map(function (s, i) { return [s.floor, s.name, cnt[i]]; }).filter(function (a) { return a[2]; });
+  const remap = {}, ns = []; let excluded = 0, emptyStores = 0;
+  stores.forEach(function (s, i) {
+    if (!cnt[i]) { emptyStores++; return; }
+    if (ex[s.floor + '|' + s.name]) { excluded += cnt[i]; return; }
+    remap[i] = ns.length; ns.push(s);
+  });
+  items = items.filter(function (x) { return remap[x.store] !== undefined; }); items.forEach(function (x) { x.store = remap[x.store]; }); stores = ns;
   // 1) 쓸 수 있는 번호(모양 맞고 처음 나온 것)는 그대로, 지하는 B1F- → B1-
   const seen = {};
   let fixed = 0;
@@ -2122,18 +2164,54 @@ function ehParse_(sheets) {
     x.no = head + (n + 1); seen[x.no] = 1; renumbered++;
   });
   const check = { stores: stores.length, items: items.length, renumbered: renumbered, bfix: fixed, gone: items.filter(function (x) { return x.gone; }).length,
-    noDate: items.filter(function (x) { return !x.date; }).length,
+    noDate: items.filter(function (x) { return !x.date; }).length, blank: fx.blank, kw: fx.kw, dateFix: fx.dateFix, fixes: fx.fixes, excluded: excluded, emptyStores: emptyStores, list: list,
     floors: EH_FLOORS.map(function (f) { return [f, stores.filter(function (s) { return s.floor === f; }).length, items.filter(function (x) { return x.floor === f; }).length]; }) };
   return { stores: stores, items: items, check: check };
 }
-function ehW_(s) { const m = /\d+(\.\d+)?/.exec(String(s).replace(/,/g, '')); return m ? m[0] : ''; }
-/* 2014.12.26 · 23.02.01 · 24.08,29 · 2019-11-30 → YYYY-MM-DD */
-function ehDate_(s) {
-  const m = /(\d{2,4})\s*[.,\-\/]\s*(\d{1,2})\s*[.,\-\/]\s*(\d{1,2})/.exec(String(s));
-  if (!m) return '';
-  const y = m[1].length === 2 ? '20' + m[1] : m[1], mo = Number(m[2]), d = Number(m[3]);
-  if (y.length !== 4 || mo < 1 || mo > 12 || d < 1 || d > 31) return '';
-  return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
+/** 용량: 10.1KW → 10100 · 1.200W(천 단위 점) → 1200 · 그냥 숫자는 그대로 */
+function ehW_(s, fx) {
+  s = String(s == null ? '' : s).replace(/,/g, '');
+  const m = /\d+(\.\d+)?/.exec(s); if (!m) return '';
+  if (/kw/i.test(s)) { if (fx) fx.kw++; return String(Math.round(Number(m[0]) * 1000)); }
+  if (/^\d{1,3}\.\d{3}\s*W?$/i.test(s.trim())) { if (fx) fx.kw++; return m[0].replace('.', ''); }
+  return m[0];
+}
+function ehDateOk_(y, mo, d) { return y.length === 4 && mo >= 1 && mo <= 12 && d >= 1 && d <= 31 ? y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2) : ''; }
+/* 2014.12.26 · 23.02.01 · 24.08,29 · 2019-11-30 → YYYY-MM-DD. 오타(2024.0.1.13 · 20.25.09.03 · 20224.08.20)는 숫자만 모아 바로잡음 */
+function ehDate_(s, fx) {
+  s = String(s == null ? '' : s);
+  const m = /(\d{2,5})\s*[.,\-\/]\s*(\d{1,2})\s*[.,\-\/]\s*(\d{1,2})/.exec(s);
+  if (m && m[1].length <= 4) { const r0 = ehDateOk_(m[1].length === 2 ? '20' + m[1] : m[1], Number(m[2]), Number(m[3])); if (r0) return r0; }
+  const t = s.replace(/\D/g, '');
+  let r = '';
+  if (t.length === 8) r = ehDateOk_(t.slice(0, 4), Number(t.slice(4, 6)), Number(t.slice(6)));
+  else if (m && m[1].length === 5 && m[1].slice(0, 2) === '20') r = ehDateOk_('20' + m[1].slice(3), Number(m[2]), Number(m[3]));
+  if (r && fx) fx.dateFix++;
+  return r;
+}
+const EH_NOPAT_ = /^(B[1-3]F?|[1-6]F|POPUP|팝업)-\d+-\d+/;
+/** 머리줄 → 칸 위치. 「관리번호」 머리칸이 빈 쪽은 No 바로 옆 칸을 관리번호로 읽음 */
+function ehHead_(c) {
+  const col = {};
+  c.forEach(function (x, j) { x = x.replace(/\s/g, ''); if (x && col[x] === undefined) col[x] = j; });
+  if (col['관리번호'] === undefined && col['No'] !== undefined && c[col['No'] + 1] === '') col['관리번호'] = col['No'] + 1;
+  return col;
+}
+/** 기기 줄인가: No 가 숫자이거나, No 는 비었어도 관리번호 모양이 맞음 */
+function ehRow_(c, col) { return /^\d+$/.test(c[0]) || (c[0] === '' && col['관리번호'] !== undefined && EH_NOPAT_.test(c[col['관리번호']] || '')); }
+function ehCells_(r) { return (r || []).map(function (x) { return String(x == null ? '' : x).trim(); }); }
+/** 「층 :」 줄 아래 한 매장 칸(다음 「층 :」 전까지)의 사용처가 한 가지뿐이면 그 이름 */
+function ehUseOf_(rows, i) {
+  let col = null; const use = {};
+  for (let k = i + 1; k < rows.length; k++) {
+    const c = ehCells_(rows[k]);
+    if (c.some(function (x) { return /^층\s*:/.test(x); })) break;
+    if (c[0] === 'No') { col = ehHead_(c); continue; }
+    if (!col || col['사용처'] === undefined || !ehRow_(c, col)) continue;
+    const u = c[col['사용처']];
+    if (u && u[0] !== '#' && u !== '0' && u !== '\uc0ac\uc6a9\ucc98') use[u] = 1;
+  }
+  const ks = Object.keys(use); return ks.length === 1 ? ks[0] : '';
 }
 
 /* ID {앱}-{종류}-{YYYYMMDD}-{###} — 오늘 가장 큰 번호 + 1 */
