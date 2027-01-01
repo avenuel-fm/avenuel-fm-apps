@@ -1151,7 +1151,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v1.9</small>
+      <small>에비뉴엘 시설팀 · v1.9.1</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
@@ -4078,12 +4078,15 @@ tr.baek-gray.baek-hidden {
       if (!res.ok || data.status !== 'success') throw new Error(data.message || '상태 변경 실패');
       if (state === 'deleted') {
         LIVE_META.elec = (LIVE_META.elec || []).filter(x => x.row !== item.row);
+        recordStoreChange(item.name, '삭제');
         showTopToast(`'${item.name}' 매장이 삭제되었습니다.`);
       } else if (state === 'hidden') {
         item.user_hidden = true;
+        recordStoreChange(item.name, '숨김');
         showTopToast(`'${item.name}' 매장을 숨겼습니다.`);
       } else {
         item.user_hidden = false;
+        recordStoreChange(item.name, '숨김 해제');
         showTopToast(`'${item.name}' 매장 숨김을 해제했습니다.`);
       }
       closeElecStoreActionModal();
@@ -6190,6 +6193,10 @@ tr.baek-gray.baek-hidden {
           const backupHtml = res.backup_dir
             ? `<div style="color:var(--ink-muted);">• <b>기존 결과물 백업 (${res.backup_count || 0}건)</b>: ${escHtml(res.backup_dir)}</div>`
             : '';
+          const changeLogs = (typeof SESSION_STORE_CHANGES !== 'undefined' && SESSION_STORE_CHANGES.length)
+            ? SESSION_STORE_CHANGES.map(c => `${escHtml(c.store)}(${escHtml(c.action)})`).join(', ')
+            : '없음';
+          const changeSummaryHtml = `<div>• <b>매장 상태·방식 변경 이력</b>: ${changeLogs}</div>`;
           const ccList = Array.isArray(val.unit_crosscheck) ? val.unit_crosscheck : [];
           let ccHtml = '';
           if (ccList.length) {
@@ -6245,6 +6252,7 @@ tr.baek-gray.baek-hidden {
             `<div>• <b>백 검침</b>: 활성 ${bkA.active || 0}개소 (회색음영 제외 ${bkA.gray || 0}개소) · 냉수 합계 ${Number(bkA.cold_sum || 0).toLocaleString()}㎥ · 온수 합계 ${Number(bkA.hot_sum || 0).toLocaleString()}㎥ · 환수 합계 ${Number(bkA.ret_sum || 0).toLocaleString()}㎥</div>` +
             `<div>• <b>F&amp;B 가스 (${fbA.count || 0}개소)</b>: 사용량 합계 ${Number(fbA.usage_sum || 0).toLocaleString(undefined, {maximumFractionDigits:3})}㎥ · 금액 합계 ${Number(fbA.amount_sum || 0).toLocaleString()}원 (직원식당 ${Number(fbA.staff_usage || 0).toLocaleString(undefined, {maximumFractionDigits:3})}㎥ / ${Number(fbA.staff_amount || 0).toLocaleString()}원)</div>` +
             `<div style="margin-top:4px; color:var(--ink-muted);">• <b>생성 파일 (${files.length}종)</b>: ${files.map(escHtml).join(' / ')}</div>` +
+            changeSummaryHtml +
             backupHtml + ccHtml;
         }
 
@@ -6266,14 +6274,7 @@ tr.baek-gray.baek-hidden {
         const mgUrl = res.download_mgmt_url ? (API_BASE + res.download_mgmt_url) : '';
         const elUrl = res.download_elec_url ? (API_BASE + res.download_elec_url) : '';
         if (dlAct) {
-          const escAttr = s => String(s || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
-          const openBtns = [];
-          if (res.out_sugwang_name) openBtns.push(`<button type="button" class="btn-dl" onclick="openResultFile('${escAttr(res.out_sugwang_name)}')">01 수광비 분석 열기</button>`);
-          if (res.out_mgmt_name) openBtns.push(`<button type="button" class="btn-dl" onclick="openResultFile('${escAttr(res.out_mgmt_name)}')">임대업체관리비산정자료 열기</button>`);
-          if (res.out_elec_name) openBtns.push(`<button type="button" class="btn-dl" onclick="openResultFile('${escAttr(res.out_elec_name)}')">전력요금 열기</button>`);
-          if (res.pdf_combined_name) openBtns.push(`<button type="button" class="btn-dl" onclick="openResultFile('${escAttr(res.pdf_combined_name)}')">통합 검침표 PDF 열기</button>`);
-          openBtns.push(`<button type="button" class="btn-dl" onclick="copyClosingReportSummary()">보고 요약 복사</button>`);
-          dlAct.innerHTML = `<button type="button" class="btn-dl pri" id="btnOpenOutputDir" onclick="openOutputFolder()">폴더열기</button>` + openBtns.join('');
+          dlAct.innerHTML = `<button type="button" class="btn-dl pri" id="btnOpenOutputDir" onclick="openOutputFolder()">폴더열기</button>`;
         }
         dlBox.classList.add('show');
         document.getElementById('valBox').classList.add('show');
@@ -6873,13 +6874,62 @@ tr.baek-gray.baek-hidden {
     }
   }
 
-  // 1. 원격 ↔ 수검침 전환
-  async function toggleElecMode(row) {
+  // 1. 원격 ↔ 수검침 전환 (매장 상태 변경 팝업과 동일한 커스텀 모달)
+  let MODE_CHANGE_ROW = null;
+  const SESSION_STORE_CHANGES = [];
+
+  function recordStoreChange(storeName, actionLabel) {
+    SESSION_STORE_CHANGES.push({
+      store: storeName,
+      action: actionLabel,
+      time: formatTimeHHMM(new Date())
+    });
+  }
+
+  function toggleElecMode(row) {
     const item = getElecItem(row);
     if (!item || item.is_multi_meter) return;
+    MODE_CHANGE_ROW = row;
+    let modal = document.getElementById('elecModeChangeModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'elecModeChangeModal';
+      modal.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(30,58,95,0.45); z-index:9999; align-items:center; justify-content:center;';
+      modal.onclick = (e) => { if (e.target === modal) closeElecModeChangeModal(); };
+      modal.innerHTML = `
+        <div style="width:400px; max-width:92vw; background:var(--white); border:1px solid var(--navy); border-radius:var(--radius); overflow:hidden;">
+          <div style="padding:10px 14px; background:var(--navy); color:var(--white); display:flex; align-items:center; justify-content:space-between; font-weight:600; font-size:14px;">
+            <span>검침 방식 변경</span>
+            <button type="button" class="btn-nav" onclick="closeElecModeChangeModal()" style="height:26px; background:var(--white); color:var(--navy); border-color:var(--white);">닫기</button>
+          </div>
+          <div style="padding:16px;">
+            <div id="elecModeChangeName" style="font-size:15px; font-weight:600; color:var(--navy); margin-bottom:6px;"></div>
+            <div style="font-size:12px; color:var(--text-sub); margin-bottom:14px;">원격은 그룹별 기간별(.xls)에서 자동 연동되며, 수검침은 수검침 파일 또는 직접 입력으로 처리합니다.</div>
+            <div id="elecModeChangeBtns" style="display:flex; gap:8px; justify-content:flex-end;"></div>
+          </div>
+        </div>`;
+      document.body.appendChild(modal);
+    }
+    document.getElementById('elecModeChangeName').textContent = `${item.floor ? item.floor + ' · ' : ''}${item.name}`;
+    const isManual = Boolean(item.is_manual);
+    document.getElementById('elecModeChangeBtns').innerHTML = `
+      <button type="button" class="btn-nav" onclick="closeElecModeChangeModal()" style="height:34px;">취소</button>
+      <button type="button" class="btn-nav" onclick="applyElecModeChange('remote')" style="height:34px; background:${!isManual ? 'var(--navy)' : 'var(--white)'}; color:${!isManual ? 'var(--white)' : 'var(--navy)'}; border:1px solid var(--navy); font-weight:600;">원격</button>
+      <button type="button" class="btn-nav" onclick="applyElecModeChange('manual')" style="height:34px; background:${isManual ? 'var(--navy)' : 'var(--white)'}; color:${isManual ? 'var(--white)' : 'var(--navy)'}; border:1px solid var(--navy); font-weight:600;">수검침</button>
+    `;
+    modal.style.display = 'flex';
+  }
+
+  function closeElecModeChangeModal() {
+    const modal = document.getElementById('elecModeChangeModal');
+    if (modal) modal.style.display = 'none';
+    MODE_CHANGE_ROW = null;
+  }
+
+  async function applyElecModeChange(nextMode) {
+    const item = getElecItem(MODE_CHANGE_ROW);
+    if (!item) return;
     const storeKey = item.raw_b || item.name;
-    const nextMode = item.is_manual ? 'remote' : 'manual';
-    if (!confirm(`'${item.name}' 매장을 [${nextMode === 'manual' ? '수검침(직접 입력)' : '원격(.xls 연동)'}] 방식으로 전환할까요?`)) return;
     try {
       const res = await fetch(`${API_BASE}/api/elec_mode_override`, {
         method: 'POST',
@@ -6890,6 +6940,8 @@ tr.baek-gray.baek-hidden {
       if (!res.ok || data.status !== 'success') throw new Error(data.message || '전환 실패');
       item.is_manual = (nextMode === 'manual');
       item.mode_override = nextMode;
+      closeElecModeChangeModal();
+      recordStoreChange(item.name, nextMode === 'manual' ? '수검침 전환' : '원격 전환');
       await refreshMetersPreview(false);
       showTopToast(`'${item.name}' 구분을 ${nextMode === 'manual' ? '수검침' : '원격'}(으)로 변경했습니다.`);
     } catch (e) {
@@ -7062,6 +7114,7 @@ tr.baek-gray.baek-hidden {
     const btn = document.getElementById('btnSplitInspect');
     const wrap = document.getElementById('splitInspectWrap');
     const left = document.getElementById('splitLeftPane');
+    const right = document.getElementById('splitRightPane');
     if (btn) {
       btn.style.background = SPLIT_INSPECT_MODE ? 'var(--navy)' : 'var(--white)';
       btn.style.color = SPLIT_INSPECT_MODE ? 'var(--white)' : 'var(--navy)';
@@ -7069,6 +7122,7 @@ tr.baek-gray.baek-hidden {
     }
     if (wrap) wrap.className = SPLIT_INSPECT_MODE ? 'split-inspect-grid' : '';
     if (left) left.style.display = SPLIT_INSPECT_MODE ? 'block' : 'none';
+    if (right) right.className = SPLIT_INSPECT_MODE ? 'split-right-pane' : '';
     renderElecTable();
     renderBaekTable();
     if (SPLIT_INSPECT_MODE) renderSplitLeftPane();
@@ -7206,24 +7260,29 @@ tr.baek-gray.baek-hidden {
       const maps = data.remote_mappings || {};
       const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-      const stateRows = Object.entries(states).map(([k, v]) =>
-        `<tr><td style="border:1px solid var(--line);padding:6px;">${esc(k)}</td><td style="border:1px solid var(--line);padding:6px;">${v === 'hidden' ? '숨김' : '삭제'}</td><td style="border:1px solid var(--line);padding:6px;text-align:center;"><button type="button" class="btn-nav" style="height:24px;font-size:11px;" onclick="restoreSettingItem('state','${esc(k)}')">복원</button></td></tr>`
-      ).join('');
-      const modeRows = Object.entries(modes).map(([k, v]) =>
-        `<tr><td style="border:1px solid var(--line);padding:6px;">${esc(k)}</td><td style="border:1px solid var(--line);padding:6px;">${v === 'manual' ? '수검침' : '원격'}</td><td style="border:1px solid var(--line);padding:6px;text-align:center;"><button type="button" class="btn-nav" style="height:24px;font-size:11px;" onclick="restoreSettingItem('mode','${esc(k)}')">초기화</button></td></tr>`
-      ).join('');
+      const stateRows = Object.entries(states).map(([k, v]) => {
+        const stVal = (typeof v === 'object' && v) ? v.state : v;
+        const dt = (typeof v === 'object' && v && v.updated_at) ? v.updated_at : '-';
+        return `<tr><td style="border:1px solid var(--line);padding:6px;">${esc(k)}</td><td style="border:1px solid var(--line);padding:6px;">${stVal === 'hidden' ? '숨김' : '삭제'}</td><td style="border:1px solid var(--line);padding:6px;color:var(--text-sub);">${esc(dt)}</td><td style="border:1px solid var(--line);padding:6px;text-align:center;"><button type="button" class="btn-nav" style="height:24px;font-size:11px;" onclick="restoreSettingItem('state','${esc(k)}')">복원</button></td></tr>`;
+      }).join('');
+      const modeRows = Object.entries(modes).map(([k, v]) => {
+        const mVal = (typeof v === 'object' && v) ? v.mode : v;
+        const dt = (typeof v === 'object' && v && v.updated_at) ? v.updated_at : '-';
+        return `<tr><td style="border:1px solid var(--line);padding:6px;">${esc(k)}</td><td style="border:1px solid var(--line);padding:6px;">${mVal === 'manual' ? '수검침' : '원격'}</td><td style="border:1px solid var(--line);padding:6px;color:var(--text-sub);">${esc(dt)}</td><td style="border:1px solid var(--line);padding:6px;text-align:center;"><button type="button" class="btn-nav" style="height:24px;font-size:11px;" onclick="restoreSettingItem('mode','${esc(k)}')">초기화</button></td></tr>`;
+      }).join('');
       const mapRows = Object.entries(maps).map(([k, v]) => {
         const p = (typeof v === 'object' && v) ? `${v.panel || ''} (NO.${v.no || '-'})` : String(v || '');
-        return `<tr><td style="border:1px solid var(--line);padding:6px;">${esc(k)}</td><td style="border:1px solid var(--line);padding:6px;">${esc(p)}</td></tr>`;
+        const dt = (typeof v === 'object' && v && v.updated_at) ? v.updated_at : '-';
+        return `<tr><td style="border:1px solid var(--line);padding:6px;">${esc(k)}</td><td style="border:1px solid var(--line);padding:6px;">${esc(p)}</td><td style="border:1px solid var(--line);padding:6px;color:var(--text-sub);">${esc(dt)}</td></tr>`;
       }).join('');
 
       body.innerHTML = `
         <div style="font-weight:700;margin-bottom:6px;color:var(--navy);">1) 숨김 / 삭제된 매장 (${Object.keys(states).length}건)</div>
-        <table style="width:100%;border-collapse:collapse;margin-bottom:14px;"><thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;">매장키</th><th style="border:1px solid var(--line);padding:6px;">상태</th><th style="border:1px solid var(--line);padding:6px;">복원</th></tr></thead><tbody>${stateRows || '<tr><td colspan="3" style="border:1px solid var(--line);padding:10px;text-align:center;color:var(--text-sub);">없음</td></tr>'}</tbody></table>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:14px;"><thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;">매장키</th><th style="border:1px solid var(--line);padding:6px;">상태</th><th style="border:1px solid var(--line);padding:6px;">변경 일시</th><th style="border:1px solid var(--line);padding:6px;">복원</th></tr></thead><tbody>${stateRows || '<tr><td colspan="4" style="border:1px solid var(--line);padding:10px;text-align:center;color:var(--text-sub);">없음</td></tr>'}</tbody></table>
         <div style="font-weight:700;margin-bottom:6px;color:var(--navy);">2) 원격 ↔ 수검침 수동 전환 매장 (${Object.keys(modes).length}건)</div>
-        <table style="width:100%;border-collapse:collapse;margin-bottom:14px;"><thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;">매장키</th><th style="border:1px solid var(--line);padding:6px;">전환 방식</th><th style="border:1px solid var(--line);padding:6px;">복원</th></tr></thead><tbody>${modeRows || '<tr><td colspan="3" style="border:1px solid var(--line);padding:10px;text-align:center;color:var(--text-sub);">없음</td></tr>'}</tbody></table>
+        <table style="width:100%;border-collapse:collapse;margin-bottom:14px;"><thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;">매장키</th><th style="border:1px solid var(--line);padding:6px;">전환 방식</th><th style="border:1px solid var(--line);padding:6px;">변경 일시</th><th style="border:1px solid var(--line);padding:6px;">복원</th></tr></thead><tbody>${modeRows || '<tr><td colspan="4" style="border:1px solid var(--line);padding:10px;text-align:center;color:var(--text-sub);">없음</td></tr>'}</tbody></table>
         <div style="font-weight:700;margin-bottom:6px;color:var(--navy);">3) 원격검침 수동 재연결 이력 (${Object.keys(maps).length}건)</div>
-        <table style="width:100%;border-collapse:collapse;"><thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;">매장키</th><th style="border:1px solid var(--line);padding:6px;">연결 판넬</th></tr></thead><tbody>${mapRows || '<tr><td colspan="2" style="border:1px solid var(--line);padding:10px;text-align:center;color:var(--text-sub);">없음</td></tr>'}</tbody></table>
+        <table style="width:100%;border-collapse:collapse;"><thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;">매장키</th><th style="border:1px solid var(--line);padding:6px;">연결 판넬</th><th style="border:1px solid var(--line);padding:6px;">변경 일시</th></tr></thead><tbody>${mapRows || '<tr><td colspan="3" style="border:1px solid var(--line);padding:10px;text-align:center;color:var(--text-sub);">없음</td></tr>'}</tbody></table>
       `;
     } catch (e) {
       body.innerHTML = `<div style="color:var(--error);">불러오기 오류: ${e.message}</div>`;
@@ -7236,6 +7295,7 @@ tr.baek-gray.baek-hidden {
     const url = kind === 'state' ? `${API_BASE}/api/elec_store_state` : `${API_BASE}/api/elec_mode_override`;
     const body = kind === 'state' ? { store_key: storeKey, state: '' } : { store_key: storeKey, mode: '' };
     await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    recordStoreChange(storeKey, kind === 'state' ? '상태 복원' : '방식 초기화');
     await refreshMetersPreview(false);
     openSettingsHistoryModal();
   }

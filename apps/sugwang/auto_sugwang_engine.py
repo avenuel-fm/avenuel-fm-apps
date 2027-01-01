@@ -386,7 +386,11 @@ def save_remote_mapping_override(store_key, panel_name, dong="", no=None, base_d
     if not norm_key:
         return data
     if panel_name:
-        entry = {"panel": str(panel_name).strip(), "dong": str(dong or "").strip()}
+        entry = {
+            "panel": str(panel_name).strip(),
+            "dong": str(dong or "").strip(),
+            "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        }
         if no is not None and str(no).strip() != "":
             try:
                 entry["no"] = int(no)
@@ -422,7 +426,7 @@ def save_elec_mode_override(store_key, mode, base_dir=None):
         return data
     m = str(mode or "").strip().lower()
     if m in ("remote", "manual"):
-        data[norm_key] = m
+        data[norm_key] = {"mode": m, "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
     else:
         data.pop(norm_key, None)
     with open(path, "w", encoding="utf-8") as f:
@@ -537,6 +541,18 @@ def load_elec_store_states(base_dir=None):
         return {}
 
 
+def _unwrap_state_val(v):
+    if isinstance(v, dict):
+        return str(v.get("state") or "").strip().lower()
+    return str(v or "").strip().lower()
+
+
+def _unwrap_mode_val(v):
+    if isinstance(v, dict):
+        return str(v.get("mode") or "").strip().lower()
+    return str(v or "").strip().lower()
+
+
 def save_elec_store_state(store_key, state, base_dir=None):
     bdir = base_dir or ENGINE_BASE_DIR
     path = os.path.join(bdir, "elec_store_states.json")
@@ -546,7 +562,7 @@ def save_elec_store_state(store_key, state, base_dir=None):
         return data
     st = str(state or "").strip().lower()
     if st in ("hidden", "deleted"):
-        data[norm_key] = st
+        data[norm_key] = {"state": st, "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
     else:
         data.pop(norm_key, None)
     with open(path, "w", encoding="utf-8") as f:
@@ -576,7 +592,7 @@ def save_elec_mode_override(store_key, mode, base_dir=None):
         return data
     m = str(mode or "").strip().lower()
     if m in ("remote", "manual"):
-        data[norm_key] = m
+        data[norm_key] = {"mode": m, "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M")}
     else:
         data.pop(norm_key, None)
     with open(path, "w", encoding="utf-8") as f:
@@ -1107,11 +1123,11 @@ def extract_meters_preview(config):
             is_hidden = (r in hidden_elec_rows)
             if _is_excluded_elec_row(r, raw_b, b_merged.get(r, ''), type_i, ref_j, is_formula, is_hidden=is_hidden):
                 continue
-            store_state = elec_store_states.get(norm_b, '')
+            store_state = _unwrap_state_val(elec_store_states.get(norm_b, ''))
             if store_state == 'deleted':
                 continue
 
-            mode_ov = elec_mode_overrides.get(norm_b, '')
+            mode_ov = _unwrap_mode_val(elec_mode_overrides.get(norm_b, ''))
             if mode_ov == 'manual':
                 is_manual = True
             elif mode_ov == 'remote':
@@ -1701,7 +1717,7 @@ def process_automation(config):
 
         is_excluded = _is_excluded_elec_row(
             r, store_b, b_merged_rec.get(r, ''), type_i, ref_j, is_c_formula, is_hidden=(r in hidden_rec_rows)
-        ) or (elec_store_states.get(norm_b) in ('deleted', 'hidden'))
+        ) or (_unwrap_state_val(elec_store_states.get(norm_b)) in ('deleted', 'hidden'))
 
         # C열 -> D열 이관 (사용자가 웹 화면에서 전월지침 D를 직접 수정한 경우 수정값 우선)
         if not is_excluded and r in elec_prev_overrides:
