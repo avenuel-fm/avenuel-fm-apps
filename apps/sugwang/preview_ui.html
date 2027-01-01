@@ -1151,7 +1151,7 @@ tr.baek-gray.baek-hidden {
 <header class="top">
   <div class="top-left">
     <div class="top-brand">
-      <small>에비뉴엘 시설팀 · v1.9.1</small>
+      <small>에비뉴엘 시설팀 · v2.0</small>
       <b>수도광열비 산정 및 자동입력</b>
     </div>
   </div>
@@ -1159,6 +1159,7 @@ tr.baek-gray.baek-hidden {
     <span id="serverStatusBadge" class="chip tint" style="border-color:rgba(255,255,255,0.4); color:#FFFFFF; background:transparent;">서버 확인 중</span>
     <span class="chip tint" style="border-color:rgba(255,255,255,0.4); color:#FFFFFF; background:transparent;">2026년 정기</span>
     <button type="button" class="btn-nav" id="btnOpenHistory" onclick="openHistoryModal()" style="background:transparent; color:var(--white); border-color:rgba(255,255,255,0.6);">마감 이력</button>
+    <button type="button" class="btn-nav" id="btnOpenTempCleanup" onclick="openTempCleanupModal()" style="background:transparent; color:var(--white); border-color:rgba(255,255,255,0.6);">임시파일 정리</button>
     <button type="button" class="btn-nav" id="btnUndoDraft" onclick="undoLastDraft()" style="background:transparent; color:var(--white); border-color:rgba(255,255,255,0.6);" title="첨부 파일을 유지한 채 직전 자동저장 시점의 수치로 되돌립니다">직전 되돌리기</button>
     <button type="button" class="btn-nav" id="btnResetAll" onclick="resetAllInputs()" style="background:transparent; color:var(--white); border-color:rgba(255,255,255,0.6);">전체 초기화</button>
     <label style="display:inline-flex; align-items:center; gap:4px; font-size:12px; color:var(--white); cursor:pointer;" title="바탕화면\YYYY년 MM월 수광비 폴더로 묶어 저장합니다">
@@ -1715,6 +1716,17 @@ tr.baek-gray.baek-hidden {
       <button type="button" class="btn-nav" onclick="closeHistoryModal()" style="background:var(--white); color:var(--navy); border-color:var(--white);">닫기 ✕</button>
     </div>
     <div class="pdf-preview-body" id="historyArchiveBody" style="max-height:78vh; overflow-y:auto; text-align:left; font-size:13px;"></div>
+  </div>
+</div>
+
+<!-- 임시저장파일 정리 모달 -->
+<div class="pdf-preview-modal" id="tempCleanupModal" onclick="if(event.target===this) closeTempCleanupModal()">
+  <div class="pdf-preview-box" style="width:min(840px, 95vw);">
+    <div class="pdf-preview-head">
+      <span>임시저장파일 및 캐시 정리</span>
+      <button type="button" class="btn-nav" onclick="closeTempCleanupModal()" style="background:var(--white); color:var(--navy); border-color:var(--white);">닫기 ✕</button>
+    </div>
+    <div class="pdf-preview-body" id="tempCleanupBody" style="max-height:78vh; overflow-y:auto; text-align:left; font-size:13px;"></div>
   </div>
 </div>
 
@@ -7409,6 +7421,170 @@ tr.baek-gray.baek-hidden {
     });
     updateStepProgressBar();
   });
+  // 9. 임시저장파일 삭제 기능 (v2.0)
+  let TEMP_CLEANUP_ITEMS = [];
+
+  function _fmtBytesMB(bytes) {
+    return `${(Number(bytes || 0) / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  async function openTempCleanupModal() {
+    const body = document.getElementById('tempCleanupBody');
+    body.innerHTML = '임시저장파일 목록을 조회하는 중...';
+    document.getElementById('tempCleanupModal').classList.add('active');
+    try {
+      const res = await fetch(`${API_BASE}/api/temp_files_summary`);
+      const data = await res.json();
+      if (!res.ok || data.status !== 'success') throw new Error(data.message || '조회 실패');
+
+      const curPeriod = getCurrentPeriodStr();
+      TEMP_CLEANUP_ITEMS = [];
+      (data.uploads || []).forEach(u => {
+        TEMP_CLEANUP_ITEMS.push({
+          id: u.id, grp: 'up', name: u.name, cnt: u.file_count, bytes: u.size_bytes,
+          note: u.period === curPeriod ? '현재 작업 월' : '지난 달 작업분',
+          isOld: u.period !== curPeriod, checked: false
+        });
+      });
+
+      const lsKeys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('avenuel_sugwang_draft_') && !k.endsWith('_prev_backup') && !k.endsWith('_prev_ts')) {
+          lsKeys.push(k);
+        }
+      }
+      lsKeys.sort().forEach(k => {
+        const p = k.replace('avenuel_sugwang_draft_', '');
+        const raw = localStorage.getItem(k) || '';
+        const bk = localStorage.getItem(k + '_prev_backup') || '';
+        const bytes = (raw.length + bk.length) * 2;
+        let savedAt = '-';
+        try { savedAt = (JSON.parse(raw).savedAt || '').slice(0, 16).replace('T', ' ') || '-'; } catch (e) {}
+        TEMP_CLEANUP_ITEMS.push({
+          id: `ls:${k}`, grp: 'ls', name: `${p} 임시저장${bk ? ' + 되돌리기 백업' : ''}`,
+          cnt: bk ? 2 : 1, bytes, note: savedAt, isOld: p !== curPeriod, checked: false
+        });
+      });
+
+      (data.backups || []).forEach(b => {
+        TEMP_CLEANUP_ITEMS.push({
+          id: b.id, grp: 'bk', name: b.name, cnt: b.file_count, bytes: b.size_bytes,
+          note: '구버전 백업', isOld: true, checked: false
+        });
+      });
+
+      renderTempCleanupBody();
+    } catch (e) {
+      body.innerHTML = `<div style="color:var(--error);">목록 조회 오류: ${e.message}</div>`;
+    }
+  }
+
+  function closeTempCleanupModal() {
+    document.getElementById('tempCleanupModal').classList.remove('active');
+  }
+
+  function toggleTempCleanupItem(id, checked) {
+    const it = TEMP_CLEANUP_ITEMS.find(x => x.id === id);
+    if (it) it.checked = checked;
+    updateTempCleanupSummary();
+  }
+
+  function toggleTempCleanupGroup(grp, checked) {
+    TEMP_CLEANUP_ITEMS.filter(x => x.grp === grp).forEach(x => { x.checked = checked; });
+    renderTempCleanupBody();
+  }
+
+  function selectOldTempCleanupItems() {
+    TEMP_CLEANUP_ITEMS.forEach(x => { x.checked = Boolean(x.isOld); });
+    renderTempCleanupBody();
+  }
+
+  function updateTempCleanupSummary() {
+    const sel = TEMP_CLEANUP_ITEMS.filter(x => x.checked);
+    const bytes = sel.reduce((s, x) => s + (x.bytes || 0), 0);
+    const el = document.getElementById('tempCleanupSummary');
+    if (el) el.textContent = `선택된 항목: ${sel.length}건 (${_fmtBytesMB(bytes)})`;
+  }
+
+  function renderTempCleanupBody() {
+    const body = document.getElementById('tempCleanupBody');
+    const esc = s => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const mkRows = (grp, cols) => {
+      const list = TEMP_CLEANUP_ITEMS.filter(x => x.grp === grp);
+      if (!list.length) return `<tr><td colspan="${cols}" style="border:1px solid var(--line);padding:10px;text-align:center;color:var(--text-sub);">정리할 항목이 없습니다.</td></tr>`;
+      return list.map(x => `
+        <tr>
+          <td style="border:1px solid var(--line);padding:6px;text-align:center;"><input type="checkbox" ${x.checked ? 'checked' : ''} onchange="toggleTempCleanupItem('${esc(x.id)}', this.checked)"></td>
+          <td style="border:1px solid var(--line);padding:6px;font-weight:600;">${esc(x.name)}</td>
+          ${grp === 'ls' ? '' : `<td style="border:1px solid var(--line);padding:6px;text-align:right;">${x.cnt}개</td>`}
+          <td style="border:1px solid var(--line);padding:6px;text-align:right;">${_fmtBytesMB(x.bytes)}</td>
+          <td style="border:1px solid var(--line);padding:6px;color:var(--text-sub);">${esc(x.note)}</td>
+        </tr>`).join('');
+    };
+    body.innerHTML = `
+      <div style="font-weight:700;margin-bottom:6px;color:var(--navy);">1) 서버 업로드 임시 파일 (uploads/)</div>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:12px;font-size:12px;">
+        <thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;width:36px;text-align:center;"><input type="checkbox" onchange="toggleTempCleanupGroup('up', this.checked)"></th><th style="border:1px solid var(--line);padding:6px;">폴더</th><th style="border:1px solid var(--line);padding:6px;text-align:right;">파일 수</th><th style="border:1px solid var(--line);padding:6px;text-align:right;">용량</th><th style="border:1px solid var(--line);padding:6px;">구분</th></tr></thead>
+        <tbody>${mkRows('up', 5)}</tbody>
+      </table>
+      <div style="font-weight:700;margin-bottom:6px;color:var(--navy);">2) 브라우저 임시저장 (localStorage &amp; 되돌리기 백업)</div>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:12px;font-size:12px;">
+        <thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;width:36px;text-align:center;"><input type="checkbox" onchange="toggleTempCleanupGroup('ls', this.checked)"></th><th style="border:1px solid var(--line);padding:6px;">저장 항목</th><th style="border:1px solid var(--line);padding:6px;text-align:right;">크기</th><th style="border:1px solid var(--line);padding:6px;">저장 일시</th></tr></thead>
+        <tbody>${mkRows('ls', 4)}</tbody>
+      </table>
+      <div style="font-weight:700;margin-bottom:6px;color:var(--navy);">3) 생성 시 자동 보존된 구버전 백업 (output/_backup/)</div>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:12px;font-size:12px;">
+        <thead><tr style="background:var(--tint);"><th style="border:1px solid var(--line);padding:6px;width:36px;text-align:center;"><input type="checkbox" onchange="toggleTempCleanupGroup('bk', this.checked)"></th><th style="border:1px solid var(--line);padding:6px;">백업 폴더</th><th style="border:1px solid var(--line);padding:6px;text-align:right;">파일 수</th><th style="border:1px solid var(--line);padding:6px;text-align:right;">용량</th><th style="border:1px solid var(--line);padding:6px;">구분</th></tr></thead>
+        <tbody>${mkRows('bk', 5)}</tbody>
+      </table>
+      <div style="border-left:3px solid var(--navy);background:var(--tint);padding:8px 12px;font-size:12px;margin-bottom:12px;">
+        <b>안전 보호 대상:</b> 월별 마감 아카이브(data/history/), 코원 계정(koone_accounts.json), 매장 설정 이력은 절대 삭제되지 않습니다.
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-top:10px;border-top:1px solid var(--line);">
+        <div id="tempCleanupSummary" style="font-weight:700;color:var(--navy);">선택된 항목: 0건 (0.00 MB)</div>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn-nav" onclick="selectOldTempCleanupItems()" style="height:34px;">지난 달 항목 자동 선택</button>
+          <button type="button" class="btn-nav" onclick="deleteSelectedTempItems()" style="height:34px;background:var(--error);color:var(--white);border-color:var(--error);font-weight:600;">선택 항목 삭제</button>
+        </div>
+      </div>
+    `;
+    updateTempCleanupSummary();
+  }
+
+  async function deleteSelectedTempItems() {
+    const sel = TEMP_CLEANUP_ITEMS.filter(x => x.checked);
+    if (!sel.length) {
+      alert('삭제할 항목을 선택해 주세요.');
+      return;
+    }
+    const bytes = sel.reduce((s, x) => s + (x.bytes || 0), 0);
+    if (!confirm(`선택한 ${sel.length}개 임시저장 항목(${_fmtBytesMB(bytes)})을 삭제할까요?\n(마감 아카이브 및 매장 설정 이력은 보존됩니다)`)) return;
+
+    const serverIds = sel.filter(x => x.grp !== 'ls').map(x => x.id);
+    const lsItems = sel.filter(x => x.grp === 'ls');
+    try {
+      if (serverIds.length) {
+        const res = await fetch(`${API_BASE}/api/temp_files_delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: serverIds })
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'success') throw new Error(data.message || '삭제 실패');
+      }
+      lsItems.forEach(x => {
+        const k = x.id.slice(3);
+        localStorage.removeItem(k);
+        localStorage.removeItem(k + '_prev_backup');
+        localStorage.removeItem(k + '_prev_ts');
+      });
+      await openTempCleanupModal();
+      showTopToast(`임시저장파일 ${sel.length}건(${_fmtBytesMB(bytes)})이 삭제되었습니다.`);
+    } catch (e) {
+      alert('임시파일 삭제 오류: ' + e.message);
+    }
+  }
 </script>
 </body>
 </html>

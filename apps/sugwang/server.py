@@ -1,6 +1,7 @@
 import http.server
 import json
 import os
+import sys
 import re
 import shutil
 import base64
@@ -30,7 +31,9 @@ from auto_sugwang_engine import (
 from koone_gas_fetcher import fetch_koone_bills, get_public_koone_accounts, save_koone_account
 
 PORT = 8089
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+IS_FROZEN = getattr(sys, "frozen", False)
+BASE_DIR = os.path.dirname(os.path.abspath(sys.executable)) if IS_FROZEN else os.path.dirname(os.path.abspath(__file__))
+RESOURCE_DIR = getattr(sys, "_MEIPASS", BASE_DIR) if IS_FROZEN else BASE_DIR
 UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
 OUTPUT_DIR = os.path.join(BASE_DIR, "output")
 DESKTOP_DIR = os.path.join(os.path.expanduser("~"), "Desktop")
@@ -109,6 +112,14 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=BASE_DIR, **kwargs)
 
+    def log_message(self, format, *args):
+        if sys.stderr is None:
+            return
+        try:
+            super().log_message(format, *args)
+        except Exception:
+            pass
+
     def end_headers(self):
         self.send_header("Access-Control-Allow-Origin", "*")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
@@ -131,6 +142,76 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         parsed_url = urllib.parse.urlparse(self.path)
+        if parsed_url.path in ("/", "/preview_ui.html", "/stores_meta.json"):
+            req_name = "preview_ui.html" if parsed_url.path == "/" else os.path.basename(parsed_url.path)
+            target_ui = None
+            for cand_root in (BASE_DIR, RESOURCE_DIR):
+                cand_p = os.path.join(cand_root, req_name)
+                if os.path.isfile(cand_p):
+                    target_ui = cand_p
+                    break
+            if target_ui:
+                ctype, _ = mimetypes.guess_type(target_ui)
+                with open(target_ui, "rb") as f:
+                    data = f.read()
+                self.send_response(200)
+                self.send_header("Content-Type", (ctype or "text/html") + "; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                self.wfile.flush()
+                return
+
+        if parsed_url.path == "/api/temp_files_summary":
+            try:
+                def _dir_stats(dpath):
+                    cnt, tot = 0, 0
+                    for dp, _, fs in os.walk(dpath):
+                        for f in fs:
+                            fp = os.path.join(dp, f)
+                            cnt += 1
+                            try:
+                                tot += os.path.getsize(fp)
+                            except OSError:
+                                pass
+                    return cnt, tot
+
+                upload_items = []
+                if os.path.isdir(UPLOAD_DIR):
+                    for name in sorted(os.listdir(UPLOAD_DIR)):
+                        full = os.path.join(UPLOAD_DIR, name)
+                        if os.path.isdir(full):
+                            cnt, tot = _dir_stats(full)
+                            upload_items.append({
+                                "id": f"upload:{name}",
+                                "name": f"uploads/{name}/",
+                                "period": name,
+                                "file_count": cnt,
+                                "size_bytes": tot,
+                            })
+                backup_root = os.path.join(OUTPUT_DIR, "_backup")
+                backup_items = []
+                if os.path.isdir(backup_root):
+                    for name in sorted(os.listdir(backup_root), reverse=True):
+                        full = os.path.join(backup_root, name)
+                        if os.path.isdir(full):
+                            cnt, tot = _dir_stats(full)
+                            backup_items.append({
+                                "id": f"backup:{name}",
+                                "name": f"output/_backup/{name}/",
+                                "ts": name,
+                                "file_count": cnt,
+                                "size_bytes": tot,
+                            })
+                self._send_json(200, {
+                    "status": "success",
+                    "uploads": upload_items,
+                    "backups": backup_items,
+                })
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
+
         if parsed_url.path == "/api/status":
             qs = urllib.parse.parse_qs(parsed_url.query)
             period = safe_period((qs.get("period") or [""])[0])
@@ -276,6 +357,51 @@ class CustomHandler(http.server.SimpleHTTPRequestHandler):
         global LAST_OUTPUT_DIR
         parsed_url = urllib.parse.urlparse(self.path)
         content_length = int(self.headers.get("Content-Length", 0))
+
+        if parsed_url.path == "/api/temp_files_delete":
+            post_data = self.rfile.read(content_length) if content_length > 0 else b"{}"
+            try:
+                payload = json.loads(post_data.decode("utf-8") or "{}")
+                items = payload.get("items") or []
+                deleted_count = 0
+                freed_bytes = 0
+                backup_root = os.path.abspath(os.path.join(OUTPUT_DIR, "_backup"))
+                upload_root = os.path.abspath(UPLOAD_DIR)
+                for item_id in items:
+                    s = str(item_id or "")
+                    if ":" not in s:
+                        continue
+                    kind, seg = s.split(":", 1)
+                    seg = os.path.basename(seg.strip())
+                    if not seg or seg in (".", ".."):
+                        continue
+                    if kind == "upload":
+                        target = os.path.abspath(os.path.join(upload_root, seg))
+                        if os.path.commonpath([upload_root, target]) != upload_root or target == upload_root:
+                            continue
+                    elif kind == "backup":
+                        target = os.path.abspath(os.path.join(backup_root, seg))
+                        if os.path.commonpath([backup_root, target]) != backup_root or target == backup_root:
+                            continue
+                    else:
+                        continue
+                    if os.path.isdir(target):
+                        for dp, _, fs in os.walk(target):
+                            for f in fs:
+                                try:
+                                    freed_bytes += os.path.getsize(os.path.join(dp, f))
+                                except OSError:
+                                    pass
+                        shutil.rmtree(target, ignore_errors=True)
+                        deleted_count += 1
+                self._send_json(200, {
+                    "status": "success",
+                    "deleted_count": deleted_count,
+                    "freed_bytes": freed_bytes,
+                })
+            except Exception as e:
+                self._send_json(500, {"status": "error", "message": str(e)})
+            return
 
         if parsed_url.path == "/api/verify_files":
             post_data = self.rfile.read(content_length)

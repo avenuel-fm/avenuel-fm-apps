@@ -289,7 +289,10 @@ def fetch_koone_bills(
 
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
+            try:
+                browser = p.chromium.launch(channel="msedge", headless=True)
+            except Exception:
+                browser = p.chromium.launch(headless=True)
             context = browser.new_context(viewport={"width": 1280, "height": 900})
             try:
                 for idx, acc in enumerate(accounts):

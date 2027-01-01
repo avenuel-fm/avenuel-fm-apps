@@ -308,7 +308,12 @@ def parse_remote_meter_xls(xls_path):
     return avenuel_data, all_data
 
 
-ENGINE_BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+import sys
+ENGINE_BASE_DIR = (
+    os.path.dirname(os.path.abspath(sys.executable))
+    if getattr(sys, "frozen", False)
+    else os.path.dirname(os.path.abspath(__file__))
+)
 
 
 def parse_remote_meter_xls_list(xls_path):
@@ -3661,7 +3666,10 @@ def _generate_combined_meter_pdf(html_paths, output_dir, use_year, use_month):
         from playwright.sync_api import sync_playwright
         file_url = "file:///" + os.path.abspath(tmp_html_path).replace("\\", "/")
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(headless=True)
+            try:
+                browser = pw.chromium.launch(channel="msedge", headless=True)
+            except Exception:
+                browser = pw.chromium.launch(headless=True)
             try:
                 page = browser.new_page()
                 page.goto(file_url, wait_until="load", timeout=30000)
