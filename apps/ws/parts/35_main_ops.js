@@ -9,6 +9,8 @@ let opsHoMonths = {};
 let opsHoWeeks = {};
 let opsCalSel = '';
 let opsAnoHist = false;
+let opsFrOpen = {};
+function opsFrToggle(fl) { opsFrOpen[fl] = !opsFrOpen[fl]; render(); }
 
 async function loadOpsSummary(ym) {
   if (!window.WS_API || !S.token || !S.user) return;
@@ -369,12 +371,38 @@ function renderOpsPanel() {
         '<button type="button" class="btn sm" onclick="opsAnoHistToggle()">‹ 미확인 목록</button></div>' +
         (pendingRows || histRows ? pendingRows + histRows : '<div class="strow"><span class="fname"><small>기록된 이상징후가 없습니다.</small></span></div>') + '</div>';
     }
+    const frOrder = ['6F', '5F', '4F', '3F', '2F', '1F', 'B1', 'B2', 'POPUP'];
+    const frGroups = {};
+    radars.forEach(fr => {
+      const fl = String(fr.floor || '기타').trim().toUpperCase() || '기타';
+      (frGroups[fl] = frGroups[fl] || []).push(fr);
+    });
+    const frFloors = Object.keys(frGroups).sort((a, b) => {
+      const ia = frOrder.indexOf(a), ib = frOrder.indexOf(b);
+      if (ia >= 0 && ib >= 0) return ia - ib;
+      if (ia >= 0) return -1;
+      if (ib >= 0) return 1;
+      return a.localeCompare(b, 'ko');
+    });
     const radarCard = radars.length
-      ? '<div class="card fr-card"><div class="card-hd"><span>소화기 1~5일 미완료 · 화재 위험 체크 (' + radars.length + '곳)</span><span class="optag hot">우선 확인</span></div>' +
-        radars.map(fr => '<div class="strow"><span class="fname"><b><span class="fr-lv' + (fr.level === '상' ? ' hi' : '') + '">위험도 ' + h(fr.level) + '</span>' + h(fr.floor) + ' · ' + h(fr.store) + '</b>' +
-          '<small>' + h((fr.reasons || []).join(' · ')) + '</small></span>' +
-          '<button type="button" class="btn sm" onclick="opsOpenMapRisk(\'' + h(fr.floor) + '\',\'' + h(fr.store) + '\',\'' + h((fr.reasons || []).join('|')) + '\')">지도 보기 ›</button>' +
-          '<button type="button" class="btn sm pri" onclick="opsAckAnomaly(\'' + h(fr.key) + '\')">확인함</button></div>').join('') + '</div>'
+      ? '<div class="card fr-card"><div class="card-hd"><span>화재 위험 통합 (' + radars.length + '건)</span><span class="optag hot">우선 확인</span></div>' +
+        frFloors.map(fl => {
+          const items = frGroups[fl];
+          const isOpen = !!opsFrOpen[fl];
+          const hiCnt = items.filter(x => x.level === '상').length;
+          return '<div class="fr-acc' + (isOpen ? ' open' : '') + '">' +
+            '<button type="button" class="fr-acc-hd" onclick="opsFrToggle(\'' + h(fl) + '\')">' +
+              '<span class="fr-acc-l"><span class="fr-acc-arr">' + (isOpen ? '▾' : '▸') + '</span>' +
+              '<span class="fr-acc-fl">' + h(fl) + '</span>' +
+              '<span class="fr-acc-sub">' + (hiCnt ? '위험도 상 ' + hiCnt + '곳 포함' : '소화기 미점검') + '</span></span>' +
+              '<span class="optag' + (hiCnt ? ' err' : '') + '">' + items.length + '건</span></button>' +
+            (isOpen ? '<div class="fr-acc-body">' + items.map(fr =>
+              '<div class="strow"><span class="fname"><b><span class="fr-lv' + (fr.level === '상' ? ' hi' : '') + '">위험도 ' + h(fr.level) + '</span>' + h(fr.store) + '</b>' +
+              '<small>' + h((fr.reasons || []).join(' · ')) + '</small></span>' +
+              '<button type="button" class="btn sm" onclick="opsOpenMapRisk(\'' + h(fr.floor) + '\',\'' + h(fr.store) + '\',\'' + h((fr.reasons || []).join('|')) + '\')">지도 보기 ›</button>' +
+              '<button type="button" class="btn sm pri" onclick="opsAckAnomaly(\'' + h(fr.key) + '\')">확인함</button></div>').join('') + '</div>' : '') +
+            '</div>';
+        }).join('') + '</div>'
       : '';
     return radarCard + '<div class="card"><div class="card-hd"><span>오늘 확인이 필요한 이상 징후 (' + list.length + '건)</span>' +
       '<button type="button" class="btn sm" onclick="opsAnoHistToggle()">이상징후 리스트 보기</button></div>' +
@@ -393,11 +421,12 @@ function renderOpsPanel() {
       '<div class="strow"><span class="fname"><b>월간 안전·예방 성과 보고서 (PDF)</b><small>' + rangeSub + ' · 점검률 · 위험시정 · 종이절감</small></span><button type="button" class="btn sm pri" onclick="openMonthlyReport()">열기 ›</button></div>' +
       '<div class="strow"><span class="fname"><b>수도계량기 검침표 (PDF)</b><small>' + rangeSub + ' · 저장 매장 ' + (mc.water || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'water\')">열기 ›</button></div>' +
       '<div class="strow"><span class="fname"><b>전기계량기 검침 (엑셀)</b><small>' + rangeSub + ' · 저장 매장 ' + (mc.elec || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'elec\')">열기 ›</button></div>' +
-      '<div class="strow"><span class="fname"><b>AHU·온습도·공조기 리포트</b><small>' + rangeSub + ' · AHU 기록 ' + (mc.ahu || 0) + '일</small></span><button type="button" class="btn sm" onclick="openRep(\'hvac\')">열기 ›</button></div></div>';
+      '<div class="strow"><span class="fname"><b>AHU·온습도·공조기 리포트</b><small>' + rangeSub + ' · AHU 기록 ' + (mc.ahu || 0) + '일</small></span><button type="button" class="btn sm" onclick="openRep(\'hvac\')">열기 ›</button></div>' +
+      '<div class="strow"><span class="fname"><b>수광비 자동입력 데이터 연동</b><small>계량기 검침 내보내기 · 정산 결과 저장</small></span><button type="button" class="btn sm pri" onclick="openSugwang()">연동 ›</button></div></div>';
   }
   if (opsActive === 'repeat') {
     const top = o.repeatTop5 || [];
-    return '<div class="card"><div class="card-hd"><span>최근 90일 반복 고장·작업 TOP 5</span></div>' +
+    return '<div class="card"><div class="card-hd"><span>최근 90일 반복 고장·작업 TOP 5</span><button type="button" class="btn sm pri" onclick="openRca()">근본원인(RCA) 관리 ›</button></div>' +
       (top.length ? top.map((x, i) => '<div class="strow" style="align-items:flex-start"><span class="fname"><b>' + (i + 1) + '. ' + h(x.name) + ' (' + x.cnt + '건)</b><small>' + (x.logs || []).map(h).join('<br>') + '</small></span></div>').join('')
       : '<div class="strow"><span class="fname"><small>최근 90일 기록이 없습니다.</small></span></div>') + '</div>';
   }

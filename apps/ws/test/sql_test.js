@@ -1264,6 +1264,19 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(thS.ok && thL.ok && thL.rows.length === 1 && Number(thL.rows[0].delta) === 15.3 && sfL.ok && Array.isArray(sfL.cs), '2단계(6·8번): 열화상 R·S·T·N ΔT 계산 및 매장 통합 폴더 조회 확인');
   ok(/permission denied/.test(await asErr('anon', 'select * from ws_thermal_trend')), '2단계: anon 의 ws_thermal_trend 직접 접근 차단');
 
+  // 48) 3단계(25·27·29번) + 수광비 데이터 연동
+  await db.exec(SQL('48_phase3_and_sugwang.sql')); await db.exec(SQL('48_phase3_and_sugwang.sql'));
+  const nm1 = await call('ws_nearmiss_save', [tk, J({ loc: 'B1F 분전반', title: '박스 적치', before: '차단 지연 우려' })]);
+  const nmL = await call('ws_nearmiss_list', [tk]);
+  const rc1 = await call('ws_rca_save', [tk, J({ target: '6F OO매장', cnt: 4, cause: '트랩 미청소', plan: '월 2회 청소' })]);
+  const rcL = await call('ws_rca_list', [tk]);
+  const eq1 = await call('ws_equip_card_save', [tk, J({ code: 'AHU-08', name: '공조기 8호', floor: 'B2F', spec: '22kW', repair: '필터 교체', thermal: '41.2°C' })]);
+  const eqL = await call('ws_equip_card_list', [tk]);
+  const swS = await call('ws_sugwang_save', [tk, '2026-12', J({ total: 12345 })]);
+  const swE = await call('ws_sugwang_export', [tk, '2026-12']);
+  ok(nm1.ok && nmL.rows.length === 1 && rc1.ok && rcL.rows.length === 1 && eq1.ok && eqL.rows.length === 1 && swS.ok && swE.synced.total === 12345, '3단계(25·27·29번) 및 수광비 연동 RPC 정상 동작');
+  ok(/permission denied/.test(await asErr('anon', 'select * from ws_nearmiss')), '3단계: anon 의 ws_nearmiss 직접 접근 차단');
+
   await db.exec(SQL('44_no_device_reg.sql')); await db.exec(SQL('44_no_device_reg.sql'));
   ok((await as('anon', 'select ws_login_names() r'))[0].r.ok === true, '무메일 접속: anon 으로 ws_login_names 호출 가능');
   ok((await as('anon', 'select ws_bootstrap($1) r', [tk]))[0].r.ok === true, '무메일 접속: anon 으로 ws_bootstrap 호출 가능');

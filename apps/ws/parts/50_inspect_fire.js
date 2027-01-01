@@ -10,6 +10,8 @@ function renderInspect() {
     R('cs', 'openCs()', 'var(--green-bg)', 'var(--green)', ICON.hat, '공사장 점검', '공사 현장 안전 순찰 · 사진 · 날짜별 현장별 PDF') +
     R('defect', 'openDf()', 'var(--green-bg)', 'var(--green)', ICON.file, '매장 하자 점검', '현장·하자내용 · 사진 · 서명 · 인쇄 A4 · PDF') +
     (window.WS_API ? R('cs', 'openStFolder()', 'var(--green-bg)', 'var(--green)', ICON.folder || ICON.file, '매장별 통합 디지털 폴더', '도면협의서 · 공사장 · 하자 · 도면파일 한 곳에 모아보기') : '') +
+    (window.WS_API ? R('cs', 'openNearMiss()', 'var(--orange-bg)', 'var(--orange)', ICON.warn || ICON.file, '아차사고 제보 · 사례집', '현장 위험 10초 제보 · Before/After 개선 사례') : '') +
+    (window.WS_API ? R('eh', 'openEqCard()', 'var(--blue-bg)', 'var(--blue)', ICON.qr || ICON.file, '핵심 설비 QR 이력카드', '공조기 · 펌프 · 변압기 제원·수리·열화상 조회') : '') +
     R('storecmp', 'openScmp()', 'var(--blue-bg)', 'var(--blue)', ICON.search, '매장명 비교·수정', '지도 엑셀 · 전열필증 · 열화상 매장명 대조 및 수정 · PC 전용') +
     '</div>';
 }

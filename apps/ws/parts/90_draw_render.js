@@ -30,6 +30,10 @@ function render() {
   else if (S.view === 'eh') html = renderEh();
   else if (S.view === 'thtrend') html = renderThTrend();
   else if (S.view === 'stfolder') html = renderStFolder();
+  else if (S.view === 'nearmiss') html = renderNearMiss();
+  else if (S.view === 'rca') html = renderRca();
+  else if (S.view === 'eqcard') html = renderEqCard();
+  else if (S.view === 'sugwang') html = renderSugwang();
   else if (S.view === 'cs') html = renderCs();
   else if (S.view === 'csck') html = renderCsCk();
   else if (S.view === 'rw') html = renderRw();
