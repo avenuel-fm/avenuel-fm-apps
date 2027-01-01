@@ -61,9 +61,26 @@ begin
   perform public.dw_set_put('PIN_FAIL', v::text);
 end $$;
 
+/** 사용자 목록 읽기 (없으면 기존 PIN_소장/PIN_부소장에서 시드) */
+create or replace function public.dw_users_raw_() returns jsonb language plpgsql stable as $$
+declare raw jsonb; outv jsonb := '[]'::jsonb; r text; sv text; idx int := 0;
+begin
+  raw := public.dw_json(public.dw_set_get('DW_USERS'), '[]');
+  if jsonb_typeof(raw) = 'array' and jsonb_array_length(raw) > 0 then return raw; end if;
+  foreach r in array array['소장', '부소장'] loop
+    idx := idx + 1;
+    sv := public.dw_set_get('PIN_' || r);
+    if coalesce(sv, '') <> '' then
+      outv := outv || jsonb_build_array(jsonb_build_object('id', 'default-' || idx, 'name', r, 'role', r, 'hash', sv));
+    end if;
+  end loop;
+  return outv;
+end $$;
+
 /** 로그인 확인. 틀리면 role 없이 err (틀린 횟수는 저장해야 해서 여기서는 raise 안 함) */
 create or replace function public.dw_auth_(a jsonb, out role text, out err text) language plpgsql as $$
-declare r text; sv text; anyset boolean := false; h text; roles text[] := array['소장', '부소장'];
+declare r text; sv text; anyset boolean := false; h text; roles text[] := array['소장', '부소장', '담당자'];
+  users jsonb := public.dw_users_raw_(); u jsonb; has_role boolean := false;
 begin
   a := coalesce(a, '{}');
   -- PIN 확인은 한 번에 하나씩: 동시에 보내면 틀린 횟수가 덮어써져 잠금을 피할 수 있음 (결정 157)
@@ -71,6 +88,10 @@ begin
   if coalesce(a->>'role', '') = '' and coalesce(a->>'token', '') = '' and a ? 'pin' and jsonb_typeof(a->'pin') <> 'null' then
     err := public.dw_pin_gate_(); if err is not null then return; end if;
     h := public.dw_h(a->>'pin');
+    if jsonb_array_length(users) > 0 then anyset := true; end if;
+    for u in select value from jsonb_array_elements(users) loop
+      if u->>'hash' = h then role := u->>'role'; return; end if;
+    end loop;
     foreach r in array roles loop
       sv := public.dw_set_get('PIN_' || r);
       if coalesce(sv, '') <> '' then anyset := true; end if;
@@ -82,14 +103,34 @@ begin
   r := a->>'role';
   if r is null or not (r = any (roles)) then err := '로그인이 필요합니다.'; return; end if;
   sv := public.dw_set_get('PIN_' || r);
-  if coalesce(sv, '') = '' then err := r || ' PIN이 아직 설정되지 않았습니다. 시트의 [도면협의] 메뉴에서 PIN을 설정해 주세요.'; return; end if;
+  select exists(select 1 from jsonb_array_elements(users) x where x.value->>'role' = r) into has_role;
+  if coalesce(sv, '') = '' and not has_role then err := r || ' PIN이 아직 설정되지 않았습니다. 시트의 [도면협의] 메뉴에서 PIN을 설정해 주세요.'; return; end if;
   if coalesce(a->>'token', '') <> '' then
-    if a->>'token' <> public.dw_h('token:' || r || ':' || sv) then err := 'PIN이 바뀌었습니다. 새 PIN으로 다시 로그인해 주세요.'; return; end if;
-    role := r; return;
+    if (coalesce(sv, '') <> '' and a->>'token' = public.dw_h('token:' || r || ':' || sv)) or
+       exists(select 1 from jsonb_array_elements(users) x where x.value->>'role' = r and a->>'token' = public.dw_h('token:' || r || ':' || (x.value->>'hash'))) then
+      role := r; return;
+    end if;
+    err := 'PIN이 바뀌었습니다. 새 PIN으로 다시 로그인해 주세요.'; return;
   end if;
   err := public.dw_pin_gate_(); if err is not null then return; end if;
-  if public.dw_h(coalesce(a->>'pin', '')) <> sv then perform public.dw_pin_fail_(); err := 'PIN이 맞지 않습니다.'; return; end if;
-  role := r;
+  h := public.dw_h(coalesce(a->>'pin', ''));
+  if exists(select 1 from jsonb_array_elements(users) x where x.value->>'role' = r and x.value->>'hash' = h) or (coalesce(sv, '') <> '' and h = sv) then
+    role := r; return;
+  end if;
+  perform public.dw_pin_fail_(); err := 'PIN이 맞지 않습니다.';
+end $$;
+
+create or replace function public.dw_token_for_(a jsonb, r text) returns text language plpgsql stable as $$
+declare h text; u jsonb; users jsonb := public.dw_users_raw_();
+begin
+  if coalesce(a->>'token', '') <> '' then return a->>'token'; end if;
+  if a ? 'pin' and jsonb_typeof(a->'pin') <> 'null' then
+    h := public.dw_h(a->>'pin');
+    for u in select value from jsonb_array_elements(users) loop
+      if u->>'role' = r and u->>'hash' = h then return public.dw_h('token:' || r || ':' || (u->>'hash')); end if;
+    end loop;
+  end if;
+  return public.dw_h('token:' || r || ':' || coalesce(public.dw_set_get('PIN_' || r), ''));
 end $$;
 
 /** 로그인 뒤 모든 함수: 기기에 기억한 표(token)만 받음. PIN은 dw_login·dw_start 로만 (틀린 횟수를 세려고) */
@@ -286,7 +327,7 @@ declare x record;
 begin
   select * into x from public.dw_auth_(p_a);
   if x.err is not null then return jsonb_build_object('__err', x.err); end if;
-  return jsonb_build_object('role', x.role, 'token', public.dw_h('token:' || x.role || ':' || public.dw_set_get('PIN_' || x.role)));
+  return jsonb_build_object('role', x.role, 'token', public.dw_token_for_(p_a, x.role));
 end $$;
 
 create or replace function public.dw_start(p_a jsonb) returns jsonb language plpgsql security definer set search_path = public, extensions as $$
@@ -294,8 +335,85 @@ declare x record;
 begin
   select * into x from public.dw_auth_(p_a);
   if x.err is not null then return jsonb_build_object('__err', x.err); end if;
-  return jsonb_build_object('role', x.role, 'token', public.dw_h('token:' || x.role || ':' || public.dw_set_get('PIN_' || x.role)),
+  return jsonb_build_object('role', x.role, 'token', public.dw_token_for_(p_a, x.role),
     'boot', public.dw_bootstrap_(), 'stores', public.dw_stores_list_());
+end $$;
+
+/* ───────── 소장 전용 사용자 관리 ───────── */
+create or replace function public.dw_users_out_(list jsonb) returns jsonb language sql stable as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', x->>'id', 'name', x->>'name', 'role', x->>'role')), '[]'::jsonb)
+  from jsonb_array_elements(list) x $$;
+
+create or replace function public.dw_list_users(p_a jsonb) returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare role text := public.dw_role_(p_a);
+begin
+  if role <> '소장' then raise exception '소장만 사용자를 관리할 수 있습니다.'; end if;
+  return public.dw_users_out_(public.dw_users_raw_());
+end $$;
+
+create or replace function public.dw_save_user(p_a jsonb, p_user jsonb) returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare role text := public.dw_role_(p_a); u jsonb := coalesce(p_user, '{}');
+  nm text; ur text; pin text; h text; list jsonb; outv jsonb := '[]'::jsonb; idx int := -1; i int; cur jsonb;
+  chief_cnt int := 0; r text; first_h text;
+begin
+  if role <> '소장' then raise exception '소장만 사용자를 관리할 수 있습니다.'; end if;
+  perform public.dw_lock();
+  nm := left(btrim(coalesce(u->>'name', '')), 40);
+  ur := btrim(coalesce(u->>'role', ''));
+  pin := btrim(coalesce(u->>'pin', ''));
+  if nm = '' then raise exception '이름을 입력해 주세요.'; end if;
+  if not (ur = any (array['소장', '부소장', '담당자'])) then raise exception '올바른 권한을 선택해 주세요.'; end if;
+  list := public.dw_users_raw_();
+  for i in 0 .. jsonb_array_length(list) - 1 loop
+    if coalesce(u->>'id', '') <> '' and (list->i)->>'id' = u->>'id' then idx := i; exit; end if;
+  end loop;
+  if idx < 0 and pin !~ '^\d{4,}$' then raise exception 'PIN 번호는 숫자 4자리 이상으로 입력해 주세요.'; end if;
+  if pin <> '' and pin !~ '^\d{4,}$' then raise exception 'PIN 번호는 숫자 4자리 이상으로 입력해 주세요.'; end if;
+  h := case when pin <> '' then public.dw_h(pin) else (list->idx)->>'hash' end;
+  for i in 0 .. jsonb_array_length(list) - 1 loop
+    if i <> idx and (list->i)->>'hash' = h then raise exception '이미 다른 사용자가 쓰는 PIN 번호입니다.'; end if;
+    if (list->i)->>'role' = '소장' then chief_cnt := chief_cnt + 1; end if;
+  end loop;
+  if idx >= 0 then
+    if (list->idx)->>'role' = '소장' and ur <> '소장' and chief_cnt <= 1 then raise exception '최소 1명의 소장이 필요합니다.'; end if;
+    for i in 0 .. jsonb_array_length(list) - 1 loop
+      cur := case when i = idx then jsonb_build_object('id', (list->i)->>'id', 'name', nm, 'role', ur, 'hash', h) else list->i end;
+      outv := outv || jsonb_build_array(cur);
+    end loop;
+    perform public.dw_log_(role, '사용자 수정', '', '', nm || ' (' || ur || ')');
+  else
+    outv := list || jsonb_build_array(jsonb_build_object('id', 'u-' || left(gen_random_uuid()::text, 8), 'name', nm, 'role', ur, 'hash', h));
+    perform public.dw_log_(role, '사용자 추가', '', '', nm || ' (' || ur || ')');
+  end if;
+  perform public.dw_set_put('DW_USERS', outv::text);
+  foreach r in array array['소장', '부소장'] loop
+    select x->>'hash' into first_h from jsonb_array_elements(outv) x where x->>'role' = r limit 1;
+    if first_h is not null then perform public.dw_set_put('PIN_' || r, first_h); end if;
+  end loop;
+  return public.dw_users_out_(outv);
+end $$;
+
+create or replace function public.dw_delete_user(p_a jsonb, p_id text) returns jsonb language plpgsql security definer set search_path = public, extensions as $$
+declare role text := public.dw_role_(p_a); list jsonb; outv jsonb := '[]'::jsonb; i int; cur jsonb;
+  target jsonb; chief_cnt int := 0; r text; first_h text;
+begin
+  if role <> '소장' then raise exception '소장만 사용자를 관리할 수 있습니다.'; end if;
+  perform public.dw_lock();
+  list := public.dw_users_raw_();
+  for i in 0 .. jsonb_array_length(list) - 1 loop
+    cur := list->i;
+    if cur->>'id' = p_id then target := cur; else outv := outv || jsonb_build_array(cur); end if;
+    if cur->>'role' = '소장' then chief_cnt := chief_cnt + 1; end if;
+  end loop;
+  if target is null then raise exception '사용자를 찾을 수 없습니다.'; end if;
+  if target->>'role' = '소장' and chief_cnt <= 1 then raise exception '최소 1명의 소장이 필요합니다.'; end if;
+  perform public.dw_set_put('DW_USERS', outv::text);
+  foreach r in array array['소장', '부소장'] loop
+    select x->>'hash' into first_h from jsonb_array_elements(outv) x where x->>'role' = r limit 1;
+    if first_h is not null then perform public.dw_set_put('PIN_' || r, first_h); end if;
+  end loop;
+  perform public.dw_log_(role, '사용자 삭제', '', '', (target->>'name') || ' (' || (target->>'role') || ')');
+  return public.dw_users_out_(outv);
 end $$;
 
 create or replace function public.dw_bootstrap(p_a jsonb) returns jsonb language plpgsql security definer set search_path = public, extensions as $$
@@ -518,7 +636,7 @@ end $$;
 create or replace function public.dw_pdf_in_(s public.dw_stores, p_round int, p_name text, p_file jsonb, who text) returns public.dw_files language plpgsql as $$
 declare nm text; fid uuid; f public.dw_files;
 begin
-  nm := regexp_replace(coalesce(nullif(p_name, ''), (s.data->>'docNo') || '_' || p_round || '차.pdf'), '[\\/:*?"<>|]', '_', 'g');
+  nm := regexp_replace(coalesce(nullif(p_name, ''), (s.data->>'docNo') || '_' || p_round || '차' || case when coalesce(s.data->>'tenant', '') <> '' then '_' || (s.data->>'tenant') else '' end || '.pdf'), '[\\/:*?"<>|]', '_', 'g');
   if nm !~* '\.pdf$' then nm := nm || '.pdf'; end if;
   update public.dw_files set trash = true where kind = 'pdf' and store_id = s.id and file_name = nm and not trash;
   fid := public.dw_file_in_(p_file || jsonb_build_object('mime', 'application/pdf'), array['pdf'], s.id, nm, 'pdf/' || (s.data->>'docNo'), who, 'pdf');
@@ -859,7 +977,8 @@ grant execute on function
   public.dw_guide_index(jsonb), public.dw_guide_page(jsonb, text, int), public.dw_guide_admin(jsonb), public.dw_guide_pdf_add(jsonb, jsonb, text),
   public.dw_guide_pdf_remove(jsonb, text), public.dw_guide_begin(jsonb, jsonb), public.dw_guide_save_pages(jsonb, text, jsonb),
   public.dw_guide_finish(jsonb, text, jsonb, jsonb), public.dw_guide_remove(jsonb, text), public.dw_guide_remove_archived(jsonb, text),
-  public.dw_guide_rename(jsonb, text, jsonb), public.dw_guide_cancel(jsonb)
+  public.dw_guide_rename(jsonb, text, jsonb), public.dw_guide_cancel(jsonb),
+  public.dw_list_users(jsonb), public.dw_save_user(jsonb, jsonb), public.dw_delete_user(jsonb, text)
 to authenticated;
 -- 원격 서명 링크는 로그인 없이 (기기 등록 안 한 사람)
 grant execute on function public.dw_sign_info(text), public.dw_sign_submit(text, jsonb) to anon, authenticated;

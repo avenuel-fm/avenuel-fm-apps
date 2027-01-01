@@ -6,10 +6,10 @@
  */
 
 var APP = {
-  VERSION: '1.9.12',
+  VERSION: '1.9.13',
   STORE_LABEL: '잠실점 에비뉴엘',
   DOC_PREFIX: '에비뉴엘컨펌',
-  ROLES: ['소장', '부소장'],
+  ROLES: ['소장', '부소장', '담당자'],
   SHEETS: {
     STORES: '매장',
     REVIEWS: '검토서',
@@ -523,52 +523,130 @@ function pinFail_(v, msg) {
   return new Error(msg);
 }
 
+function usersRaw_() {
+  var props = PropertiesService.getScriptProperties(), raw = props.getProperty('DW_USERS');
+  if (raw) { try { var arr = JSON.parse(raw); if (Array.isArray(arr) && arr.length) return arr; } catch (e) {} }
+  var out = [];
+  ['소장', '부소장'].forEach(function (r, idx) {
+    var sv = props.getProperty('PIN_' + r);
+    if (sv) out.push({ id: 'default-' + (idx + 1), name: r, role: r, hash: sv });
+  });
+  return out;
+}
+function saveUsers_(list) {
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('DW_USERS', JSON.stringify(list));
+  ['소장', '부소장'].forEach(function (r) {
+    var first = list.filter(function (u) { return u.role === r; })[0];
+    if (first && first.hash) props.setProperty('PIN_' + r, first.hash);
+  });
+}
+
 function auth_(a) {
+  var props = PropertiesService.getScriptProperties(), users = usersRaw_();
   if (a && !a.role && !a.token && a.pin != null) {
-    // 1.7: PIN만 입력 → 맞는 사람(소장/부소장)을 찾음
     var gate = pinGate_();
-    var props = PropertiesService.getScriptProperties(), h = hash_(String(a.pin)), any = false;
+    var h = hash_(String(a.pin)), any = users.length > 0;
+    for (var ui = 0; ui < users.length; ui++) {
+      if (users[ui].hash === h) { a.role = users[ui].role; a._hash = users[ui].hash; return a.role; }
+    }
     for (var i = 0; i < APP.ROLES.length; i++) {
       var sv = props.getProperty('PIN_' + APP.ROLES[i]);
       if (sv) any = true;
-      if (sv && sv === h) { a.role = APP.ROLES[i]; return a.role; }
+      if (sv && sv === h) { a.role = APP.ROLES[i]; a._hash = sv; return a.role; }
     }
     if (any) throw pinFail_(gate, 'PIN이 맞지 않습니다.');
     throw new Error('PIN이 아직 설정되지 않았습니다. 시트의 [도면협의] 메뉴에서 PIN을 설정해 주세요.');
   }
   if (!a || APP.ROLES.indexOf(a.role) < 0) throw new Error('로그인이 필요합니다.');
-  var saved = PropertiesService.getScriptProperties().getProperty('PIN_' + a.role);
-  if (!saved) throw new Error(a.role + ' PIN이 아직 설정되지 않았습니다. 시트의 [도면협의] 메뉴에서 PIN을 설정해 주세요.');
+  var roleUsers = users.filter(function (u) { return u.role === a.role; });
+  var saved = props.getProperty('PIN_' + a.role);
+  if (!saved && !roleUsers.length) throw new Error(a.role + ' PIN이 아직 설정되지 않았습니다. 시트의 [도면협의] 메뉴에서 PIN을 설정해 주세요.');
   if (a.token) {
-    // 기기에 기억한 로그인: PIN을 바꾸면 예전 기억은 더 이상 통하지 않음
-    if (String(a.token) !== loginToken_(a.role, saved)) throw new Error('PIN이 바뀌었습니다. 새 PIN으로 다시 로그인해 주세요.');
+    var okTok = (saved && String(a.token) === loginToken_(a.role, saved)) ||
+      roleUsers.some(function (u) { return String(a.token) === loginToken_(u.role, u.hash); });
+    if (!okTok) throw new Error('PIN이 바뀌었습니다. 새 PIN으로 다시 로그인해 주세요.');
     return a.role;
   }
-  var g = pinGate_();
-  if (hash_(String(a.pin || '')) !== saved) throw pinFail_(g, 'PIN이 맞지 않습니다.');
-  return a.role;
+  var g = pinGate_(), ph = hash_(String(a.pin || ''));
+  for (var j = 0; j < roleUsers.length; j++) {
+    if (roleUsers[j].hash === ph) { a._hash = roleUsers[j].hash; return a.role; }
+  }
+  if (saved && ph === saved) { a._hash = saved; return a.role; }
+  throw pinFail_(g, 'PIN이 맞지 않습니다.');
 }
 
 /** 이 기기 기억용 표: 역할 + 저장된 PIN으로 만듦 (PIN 자체는 기기에 남기지 않음) */
 function loginToken_(role, saved) {
   return hash_('token:' + role + ':' + saved);
 }
-function tokenFor_(role) {
-  return loginToken_(role, PropertiesService.getScriptProperties().getProperty('PIN_' + role));
+function tokenFor_(role, h) {
+  return loginToken_(role, h || PropertiesService.getScriptProperties().getProperty('PIN_' + role));
 }
 
 /* ───────────────────────── 공용 API (웹앱에서 호출) ───────────────────────── */
 
 function apiLogin(a) {
   var role = auth_(a);
-  return { role: role, token: tokenFor_(role) };
+  return { role: role, token: tokenFor_(role, a && a._hash) };
 }
 
 /** 첫 화면에 필요한 것 한 번에: 로그인 확인 + 설정 + 매장 목록 (서버 왕복 3번 → 1번) */
 function apiStart(a) {
   var role = auth_(a);
   var boot = apiBootstrap(a);
-  return { role: role, token: tokenFor_(role), boot: boot, stores: readTable_(APP.SHEETS.STORES, STORE_COLS).map(cleanStore_) };
+  return { role: role, token: tokenFor_(role, a && a._hash), boot: boot, stores: readTable_(APP.SHEETS.STORES, STORE_COLS).map(cleanStore_) };
+}
+
+function apiListUsers(a) {
+  var role = auth_(a);
+  if (role !== '소장') throw new Error('소장만 사용자를 관리할 수 있습니다.');
+  return usersRaw_().map(function (u) { return { id: u.id, name: u.name, role: u.role }; });
+}
+
+function apiSaveUser(a, u) {
+  var role = auth_(a);
+  if (role !== '소장') throw new Error('소장만 사용자를 관리할 수 있습니다.');
+  u = u || {};
+  var name = String(u.name || '').trim().slice(0, 40);
+  var urole = String(u.role || '').trim();
+  var pin = String(u.pin || '').trim();
+  if (!name) throw new Error('이름을 입력해 주세요.');
+  if (APP.ROLES.indexOf(urole) < 0) throw new Error('올바른 권한을 선택해 주세요.');
+  var list = usersRaw_();
+  var idx = -1;
+  for (var i = 0; i < list.length; i++) { if (u.id && list[i].id === u.id) { idx = i; break; } }
+  if (idx < 0 && !/^\d{4,}$/.test(pin)) throw new Error('PIN 번호는 숫자 4자리 이상으로 입력해 주세요.');
+  if (pin && !/^\d{4,}$/.test(pin)) throw new Error('PIN 번호는 숫자 4자리 이상으로 입력해 주세요.');
+  var h = pin ? hash_(pin) : list[idx].hash;
+  if (list.some(function (x, xi) { return xi !== idx && x.hash === h; })) throw new Error('이미 다른 사용자가 쓰는 PIN 번호입니다.');
+  if (idx >= 0) {
+    if (list[idx].role === '소장' && urole !== '소장' && list.filter(function (x) { return x.role === '소장'; }).length <= 1) {
+      throw new Error('최소 1명의 소장이 필요합니다.');
+    }
+    list[idx] = { id: list[idx].id, name: name, role: urole, hash: h };
+    log_(role, '사용자 수정', '', '', name + ' (' + urole + ')');
+  } else {
+    var nid = 'u-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    list.push({ id: nid, name: name, role: urole, hash: h });
+    log_(role, '사용자 추가', '', '', name + ' (' + urole + ')');
+  }
+  saveUsers_(list);
+  return list.map(function (x) { return { id: x.id, name: x.name, role: x.role }; });
+}
+
+function apiDeleteUser(a, id) {
+  var role = auth_(a);
+  if (role !== '소장') throw new Error('소장만 사용자를 관리할 수 있습니다.');
+  var list = usersRaw_(), target = list.filter(function (x) { return x.id === id; })[0];
+  if (!target) throw new Error('사용자를 찾을 수 없습니다.');
+  if (target.role === '소장' && list.filter(function (x) { return x.role === '소장'; }).length <= 1) {
+    throw new Error('최소 1명의 소장이 필요합니다.');
+  }
+  list = list.filter(function (x) { return x.id !== id; });
+  saveUsers_(list);
+  log_(role, '사용자 삭제', '', '', target.name + ' (' + target.role + ')');
+  return list.map(function (x) { return { id: x.id, name: x.name, role: x.role }; });
 }
 
 /** 시트 열 추가·문구 변경 같은 준비 작업은 버전이 바뀔 때 한 번만 */
@@ -1229,7 +1307,7 @@ function savePdfFile_(found, round, name, dataUri) {
   if (!m) throw new Error('PDF 내용이 올바르지 않습니다.');
   var bytes = Utilities.base64Decode(m[1]);
   if (bytes.length > 40 * 1024 * 1024) throw new Error('PDF가 너무 큽니다.');
-  var fname = String(name || found.row.docNo + '_' + round + '차.pdf').replace(/[\\/:*?"<>|]/g, '_');
+  var fname = String(name || found.row.docNo + '_' + round + '차' + (found.row.tenant ? '_' + found.row.tenant : '') + '.pdf').replace(/[\\/:*?"<>|]/g, '_');
   if (!/\.pdf$/i.test(fname)) fname += '.pdf';
   var root = appFolder_('pdf');
   var subIt = root.getFoldersByName(found.row.docNo), sub = subIt.hasNext() ? subIt.next() : root.createFolder(found.row.docNo);

@@ -343,7 +343,7 @@ const ix = run('apiGuideIndex(A)');
 ok(ix.length === 1 && ix[0].d === ctx.BID && ix[0].p === 91, '검색 색인 제공 (항목마다 지침 ID)');
 ok(run(`apiGuidePage(A, "${ctx.BID}", 91)`) === img, '쪽 이미지 data URL');
 ok(run(`apiGuidePage(A, "${ctx.BID}", 999)`) === null, '없는 쪽은 null');
-ok(run('apiBootstrap(A)').version === '1.9.12' && run('apiBootstrap(A)').guides.length === 1, '부트스트랩에 지침 목록');
+ok(run('apiBootstrap(A)').version === '1.9.13' && run('apiBootstrap(A)').guides.length === 1, '부트스트랩에 지침 목록');
 
 // 개정판: 다른 PDF로 같은 지침 바꾸기
 const pdf2 = mkFile('통합안전관리지침_27.pdf', 'application/pdf', Buffer.from('new'), gRoot.id);
@@ -868,6 +868,26 @@ ctx.HtmlService.createTemplateFromFile = () => ({ evaluate: () => { const o = { 
 run('doGet({parameter:{store:"abc"}})'); ok(xf === 'ALLOWALL', 'doGet 화면(?store=) ALLOWALL');
 xf = null; run('doGet({parameter:{sign:"' + 'a'.repeat(40) + '"}})'); ok(xf === 'ALLOWALL', 'doGet 서명 화면(?sign=) ALLOWALL');
 xf = null; run('doGet({parameter:{}})'); ok(xf === 'ALLOWALL', 'doGet 기본 화면 ALLOWALL');
+
+// 1.9.13 소장 전용 사용자 관리 (추가·수정·삭제 · 담당자 로그인)
+{
+  let users = run('apiListUsers(A)');
+  ok(users.length >= 1, '사용자 기본 시드 확인');
+  users = run('apiSaveUser(A, { name: "박주임", role: "담당자", pin: "4321" })');
+  ok(users.some(u => u.name === '박주임' && u.role === '담당자'), '담당자 추가');
+  const staffAuth = run('apiLogin({ pin: "4321" })');
+  ok(staffAuth.role === '담당자' && !!staffAuth.token, '담당자 PIN 로그인');
+  let uErr = false; try { run('apiListUsers(DEP)'); } catch (e) { uErr = /소장만/.test(e.message); }
+  ok(uErr, '부소장은 사용자 관리 차단');
+  let sErr = false; try { run('apiListUsers(' + JSON.stringify(staffAuth) + ')'); } catch (e) { sErr = /소장만/.test(e.message); }
+  ok(sErr, '담당자도 사용자 관리 차단');
+  const staffId = users.filter(u => u.name === '박주임')[0].id;
+  users = run('apiSaveUser(A, { id: ' + JSON.stringify(staffId) + ', name: "박대리", role: "담당자", pin: "" })');
+  ok(users.some(u => u.id === staffId && u.name === '박대리'), '사용자 이름 수정 (PIN 유지)');
+  const beforeLen = users.length;
+  users = run('apiDeleteUser(A, ' + JSON.stringify(staffId) + ')');
+  ok(users.length === beforeLen - 1, '사용자 삭제');
+}
 
 // 1.8.6 (결정 41): 웹앱 화면에서 이름으로 부를 수 있는 함수(이름이 _로 안 끝남)는 정한 것만 — 시트 메뉴 함수는 모두 _
 const pubFns = [...(fs.readFileSync(path.join(src, 'Code.gs'), 'utf8') + fs.readFileSync(path.join(src, 'Supa.gs'), 'utf8')).matchAll(/^function\s+([A-Za-z0-9$]+)\s*\(/gm)].map(m => m[1]).filter(n => !/_$/.test(n));
