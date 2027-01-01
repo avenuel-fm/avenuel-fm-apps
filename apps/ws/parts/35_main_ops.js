@@ -277,7 +277,7 @@ function openLiveBoard() {
     '<div class="lb-body">' +
       '<div class="lb-kpis">' +
         '<div class="lb-kpi"><small>당월 소화기 점검률</small><b>' + firePct + '%</b></div>' +
-        '<div class="lb-kpi"><small>화재 위험 레이더</small><b class="' + (radars.length ? 'err' : '') + '">' + radars.length + '건' + (radars.length ? ' (주의)' : ' (안전)') + '</b></div>' +
+        '<div class="lb-kpi"><small>화재 위험</small><b class="' + (radars.length ? 'err' : '') + '">' + radars.length + '건' + (radars.length ? ' (주의)' : ' (안전)') + '</b></div>' +
         '<div class="lb-kpi"><small>금일 미확인 이상징후</small><b class="' + ((lb.anoCnt || 0) ? 'err' : '') + '">' + (lb.anoCnt || 0) + '건</b></div>' +
         '<div class="lb-kpi"><small>월 종이 서류 절감</small><b>약 ' + (lb.paperSaved || 0) + '장</b></div>' +
       '</div>' +
@@ -285,7 +285,7 @@ function openLiveBoard() {
         '<div class="lb-sum-hd"><b>핵심 안전 지표 3대 요약</b><span class="optag">자동 요약</span></div>' +
         '<div class="lb-sum-grid">' +
           '<div class="lb-sum-item"><small>① 당월 소화기 점검률</small><b>' + fireDone + ' / ' + fireTot + '대 완료 (' + firePct + '%)</b><span class="' + (fireRemain ? 'err' : '') + '">' + (fireRemain ? '미점검·이상 ' + fireRemain + '대 확인 필요' : '전 대수 점검 완료') + '</span></div>' +
-          '<div class="lb-sum-item"><small>② 화재 위험 레이더</small><b>' + flKeys.length + '개 층 · 총 ' + radars.length + '건 감지</b><span class="' + (radars.length ? 'err' : '') + '">' + (radars.length ? '위험도 상 ' + hiCnt + '건 · 중 ' + midCnt + '건' : '중첩 위험 매장 없음') + '</span></div>' +
+          '<div class="lb-sum-item"><small>② 화재 위험</small><b>' + flKeys.length + '개 층 · 총 ' + radars.length + '건 감지</b><span class="' + (radars.length ? 'err' : '') + '">' + (radars.length ? '위험도 상 ' + hiCnt + '건 · 중 ' + midCnt + '건' : '중첩 위험 매장 없음') + '</span></div>' +
           '<div class="lb-sum-item"><small>③ 금일 미확인 이상징후</small><b>총 ' + (lb.anoCnt || 0) + '건 ' + ((lb.anoCnt || 0) ? '확인 대기' : '완료') + '</b><span>' + h(anoDesc) + '</span></div>' +
         '</div>' +
       '</div>' +

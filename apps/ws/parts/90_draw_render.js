@@ -90,10 +90,14 @@ function wsVerLt(a, b) {
   return false;
 }
 let wsVerLastChk = 0, wsVerReloading = false;
-async function wsCheckVersion() {
+function wsLocalDay() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+async function wsCheckVersion(force) {
   if (!window.WS_API || !window.WS_VERSION || wsVerReloading) return;
   const now = Date.now();
-  if (now - wsVerLastChk < 30000) return;
+  if (!force && now - wsVerLastChk < 30000) return;
   wsVerLastChk = now;
   try {
     const res = await fetch('version.json?t=' + now, { cache: 'no-store' });
@@ -111,8 +115,22 @@ async function wsCheckVersion() {
     setTimeout(() => location.reload(), 2000);
   } catch (e) {}
 }
+function wsCheckVersionOnLogin() {
+  if (!window.WS_API || !window.WS_VERSION) return;
+  const today = wsLocalDay();
+  let need = false;
+  if (store('ws_ver_chk_day') !== today) {
+    store('ws_ver_chk_day', today);
+    need = true;
+  }
+  if (typeof isPcIdleTarget === 'function' && isPcIdleTarget() && store('ws_idle_logout') === '1') {
+    store('ws_idle_logout', null);
+    need = true;
+  }
+  if (need) wsCheckVersion(true);
+}
 if (window.WS_API && window.WS_VERSION) {
-  setTimeout(wsCheckVersion, 3000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) wsCheckVersion(); });
-  setInterval(wsCheckVersion, 30 * 60 * 1000);
+  setInterval(() => {
+    if (typeof isPcIdleTarget === 'function' && !isPcIdleTarget()) wsCheckVersion();
+  }, 30 * 60 * 1000);
 }

@@ -155,11 +155,11 @@ function afterLogin() {
   try { const u = new URL(a, location.href); if (u.origin === location.origin && /\/eq\.html$/.test(u.pathname) && /^[2-9a-km-np-z]{12}$/.test(u.searchParams.get('eq') || '')) { location.href = u.href; return true; } } catch (e) {}
   return false;
 }
-function loggedIn(r, via) { S.token = r.token; store('ws_token', r.token); SHELL.set(r.token); S.user = r.user; S.bioAutoSkip = false; S.bioAutoTried = false; if (r.user && r.user.staff_id) { S.loginStaff = r.user.staff_id; store('ws_last_staff', r.user.staff_id); S.bioPrompt = (via !== 'bio') && isMobileBioCapable() && !bioHasLocal(r.user.staff_id) && !store('ws_bio_dismiss_' + r.user.staff_id); } S.pin = ''; S.sign = null; idleStart(); }
+function loggedIn(r, via) { S.token = r.token; store('ws_token', r.token); SHELL.set(r.token); S.user = r.user; S.bioAutoSkip = false; S.bioAutoTried = false; if (r.user && r.user.staff_id) { S.loginStaff = r.user.staff_id; store('ws_last_staff', r.user.staff_id); S.bioPrompt = (via !== 'bio') && isMobileBioCapable() && !bioHasLocal(r.user.staff_id) && !store('ws_bio_dismiss_' + r.user.staff_id); } S.pin = ''; S.sign = null; idleStart(); if (typeof wsCheckVersionOnLogin === 'function') wsCheckVersionOnLogin(); }
 const OFFMSG = '이 기기에 저장했습니다. 신호가 잡히면 자동으로 보냅니다';   // 서버에 들어가기 전에는 「저장되었습니다」라고 하지 않음 (결정 222)
 function logoutAsk() { if (window.WS_OFFLINE && WS_OFFLINE.count() && !confirm('아직 전송되지 않은 저장 대기 ' + WS_OFFLINE.count() + '건이 있습니다. 로그아웃해도 이 기기에 남아 있다가, 본인이 다시 로그인하면 보냅니다. 로그아웃할까요?')) return; logout(); }
 if (window.WS_OFFLINE) { WS_OFFLINE.tokenFn = () => S.token; WS_OFFLINE.onSent = n => toast('저장 대기 ' + n + '건을 전송했습니다'); }
-function logout(expired) { idleStop(); arcStop(); const last = store('ws_last_staff') || (S.user && S.user.staff_id) || S.loginStaff || ''; if (last) store('ws_last_staff', last); S.loginStaff = last; S.bioAutoSkip = expired === undefined; S.bioAutoTried = false; store('ws_token', null); store('ws_main', null); SHELL.set(''); bootSeq++; S.token = ''; S.user = null; S.sign = null; S.pin = ''; S.view = 'login'; histReset(); render(); if (expired === 'idle') { const m = '10분간 입력이 없어 자동 로그아웃되었습니다.'; if ($('pinMsg')) $('pinMsg').textContent = m; toast(m); } else if (expired === true) toast('다시 로그인해 주세요.'); }
+function logout(expired) { idleStop(); arcStop(); if (expired === 'idle') store('ws_idle_logout', '1'); const last = store('ws_last_staff') || (S.user && S.user.staff_id) || S.loginStaff || ''; if (last) store('ws_last_staff', last); S.loginStaff = last; S.bioAutoSkip = expired === undefined; S.bioAutoTried = false; store('ws_token', null); store('ws_main', null); SHELL.set(''); bootSeq++; S.token = ''; S.user = null; S.sign = null; S.pin = ''; S.view = 'login'; histReset(); render(); if (expired === 'idle') { const m = '10분간 입력이 없어 자동 로그아웃되었습니다.'; if ($('pinMsg')) $('pinMsg').textContent = m; toast(m); } else if (expired === true) toast('다시 로그인해 주세요.'); }
 
 /* ── PC 10분 무입력 자동 로그아웃 (결정 482) — 마우스 PC 화면에서만 동작, 휴대폰·태블릿은 미적용 ── */
 const IDLE_DEFAULT_MS = 10 * 60 * 1000;
@@ -284,6 +284,7 @@ async function boot(fromStart) {
   if (!r.needSign) setTimeout(prefetch, 0);   // 메인이 뜬 뒤 TBM·명일 작업을 뒤에서 미리 받음
   if (!r.needSign) store('ws_main', JSON.stringify({ sid: r.user.staff_id, user: r.user, fire: r.fire, docs: r.docs, menuOff: S.menuOff }));   // 다음 접속 때 먼저 보여 줄 메인 화면
   if (r.needSign) { S.sign = { mode: 'token', name: r.user.name, part: r.user.part, busy: false, msg: '' }; S.view = 'sign'; render(); return; }   // 표는 있는데 오늘 서명이 없음
+  if (typeof wsCheckVersionOnLogin === 'function') wsCheckVersionOnLogin();
   if (afterLogin()) return;
   idleStart();
   arcStart();
