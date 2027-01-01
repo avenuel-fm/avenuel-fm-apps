@@ -60,7 +60,9 @@ app = app.replace('<?!= JSON.stringify(execUrl) ?>', "''").replace('<?!= JSON.st
 assert '<?' not in app, '남은 템플릿 태그'
 app = '<!-- 자동 생성: tools/build_fm.py (src/Index.html). 직접 고치지 마세요. -->\n' + app
 open(os.path.join(ROOT, '..', '..', 'fm', 'ws', 'app.html'), 'w', encoding='utf-8').write(app)
+open(os.path.join(ROOT, '..', '..', 'fm', 'ws', 'version.json'), 'w', encoding='utf-8').write('{"version":"' + ver + '"}\n')
 print('../../fm/ws/app.html', len(app), 'bytes · v' + ver)
+print('../../fm/ws/version.json · v' + ver)
 
 # ── 외부용 시방서 검색 단독 페이지 (결정 142·146): 시방서 코드만 떼어 담은 가벼운 파일 → 업무지원 앱의 다른 코드·통로는 안 들어감 ──
 #    서버 함수는 로그인 없는 ws_spec_pub_* 3개만 (14_spec.sql). 검색은 서버에서, 색인 전체는 내려주지 않음

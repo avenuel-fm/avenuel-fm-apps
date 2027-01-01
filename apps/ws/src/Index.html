@@ -9673,6 +9673,44 @@ function render() {
   if (m && m.user && m.sid === String(S.token).split('.')[0]) { S.user = m.user; S.fire = m.fire; S.docs = m.docs; S.menuOff = m.menuOff || []; S.cached = true; S.view = 'main'; render(); }
   await boot(true);
 })();
+
+function wsVerLt(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    if ((pa[i] || 0) < (pb[i] || 0)) return true;
+    if ((pa[i] || 0) > (pb[i] || 0)) return false;
+  }
+  return false;
+}
+let wsVerLastChk = 0, wsVerReloading = false;
+async function wsCheckVersion() {
+  if (!window.WS_API || !window.WS_VERSION || wsVerReloading) return;
+  const now = Date.now();
+  if (now - wsVerLastChk < 30000) return;
+  wsVerLastChk = now;
+  try {
+    const res = await fetch('version.json?t=' + now, { cache: 'no-store' });
+    if (!res.ok) return;
+    const j = await res.json();
+    const latest = j && j.version ? String(j.version).trim() : '';
+    if (!latest || !wsVerLt(window.WS_VERSION, latest)) return;
+    try {
+      const prev = JSON.parse(sessionStorage.getItem('ws_ver_reloaded') || 'null');
+      if (prev && prev.v === latest && now - prev.at < 30000) return;
+      sessionStorage.setItem('ws_ver_reloaded', JSON.stringify({ v: latest, at: now }));
+    } catch (e) {}
+    wsVerReloading = true;
+    toast('새 버전(v' + latest + ')으로 업데이트되었습니다. 2초 후 자동으로 새로고침합니다…');
+    setTimeout(() => location.reload(), 2000);
+  } catch (e) {}
+}
+if (window.WS_API && window.WS_VERSION) {
+  setTimeout(wsCheckVersion, 3000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) wsCheckVersion(); });
+  setInterval(wsCheckVersion, 30 * 60 * 1000);
+}
 </script>
 </body>
 </html>
