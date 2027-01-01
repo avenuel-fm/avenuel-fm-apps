@@ -228,9 +228,10 @@ alter default privileges in schema public grant all on sequences to anon, authen
 
   // 종합업무일지
   const prevY = (Number(D.slice(0, 4)) - 1) + D.slice(4);
-  await q('insert into daily_log (log_date, electricity, business_hours) values ($1, 100, 10), ($2, 50, 12)', [prevY, yest]);   // 과거자료 (updated_at 없음)
+  const usePrevY = (Number(yest.slice(0, 4)) - 1) + (yest.slice(4) === '-02-29' ? '-02-28' : yest.slice(4));
+  await q('insert into daily_log (log_date, electricity, business_hours) values ($1, 999, 10), ($2, 100, 9), ($3, 50, 12)', [prevY, usePrevY, yest]);   // 과거자료 (updated_at 없음): prevY = 영업·날씨 전년, usePrevY = 전기·에너지 전년 전날
   let lg = await call('ws_log_get', [tk, '']);
-  ok(lg.ok && lg.day === D && lg.prevDay === prevY && lg.cur === null && lg.ver === '' && lg.vals.y['전기'] === 50 && lg.vals.p['전기'] === 100, '일지: 빈 날, 어제·전년 같은 날 값');
+  ok(lg.ok && lg.day === D && lg.prevDay === prevY && lg.useDay === yest && lg.usePrevDay === usePrevY && lg.cur === null && lg.ver === '' && lg.vals.y['전기'] === 50 && lg.vals.p['전기'] === 100 && lg.prev['영업시간'] === '10', '일지: 빈 날, 어제·전년 전날 전기값(' + usePrevY + ') · 전년 영업시간(' + prevY + ')');
   ok(lg.tbm['전기방재'].length === 0 && lg.tbm['기계건축'].length === 0, '일지: TBM 작업 표·명일 작업 일정은 금일작업에 안 가져옴 (결정 268)');
   ok((await call('ws_log_get', [tk, '2099-01-01'])).day === D, '일지: 앞날 → 오늘');
   const base = { 영업시간: '11', 전기: '1,234.5', 날씨: '맑음', 미세먼지등급: '보통', 비고: '줄1\n줄2<x>', works: { 전기방재: ['a', ' ', 'b'], 기계건축: [] } };
@@ -242,8 +243,8 @@ alter default privileges in schema public grant all on sequences to anon, authen
   ok(lg.ok === false && /일자/.test(lg.error), '일지: 앞날 저장 → 안내');
   lg = await call('ws_log_save', [tk, D, J(base), '', J({ night: F('log_night', 'n1') })]);
   ok(lg.ok && lg.cur['전기'] === '1234.5' && lg.cur['영업시간'] === '11' && lg.cur.works['전기방재'].join() === 'a,b' && lg.cur['비고'] === '줄1\n줄2x' && lg.cur['작성자'] === '홍길동' && /n1\.jpg$/.test(lg.night) && lg.ver && lg.by === '홍길동', '일지 저장: 숫자·금일작업·비고(줄바꿈 둠)·야간 그림');
-  const sameM = D.slice(0, 7) === yest.slice(0, 7), sameY = D.slice(0, 4) === yest.slice(0, 4);
-  ok(lg.month.c['전기'] === (sameM ? 1284.5 : 1234.5) && lg.year.c['전기'] === (sameY ? 1284.5 : 1234.5) && lg.year.p['전기'] === 100, '일지: 월·년 누계 ' + lg.month.c['전기'] + ' · 전년 ' + lg.year.p['전기']);
+  const incM = Number(yest.slice(8)) >= 2, incY = yest.slice(5) !== '01-01';
+  ok(lg.month.c['전기'] === (incM ? 1284.5 : 1234.5) && lg.year.c['전기'] === (incY ? 1284.5 : 1234.5) && lg.year.p['전기'] === 100, '일지: 월·년 누계(사용 기준일 ' + yest + ') ' + lg.month.c['전기'] + ' · 전년 ' + lg.year.p['전기']);
   const lv = lg.ver;
   lg = await call('ws_log_save', [tk, D, J(base), '', '{}']);
   ok(lg.ok === false && lg.conflict && /홍길동님이 먼저/.test(lg.error) && lg.cur, '일지: 옛 ver → 겹침 안내 + 새 내용');

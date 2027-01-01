@@ -1180,12 +1180,17 @@ function logOut_(r) {
 }
 function logData_(day) {
   const map = logMap_(), prev = logPrevYear_(day), cur = map[day] || null;
+  const useDay = logAddDay_(day, -1), usePrev = logPrevYear_(useDay);
+  const mc = logSum_(map, logAddDay_(useDay.slice(0, 8) + '01', 1), day);
+  mc['영업시간'] = logSum_(map, day.slice(0, 8) + '01', day)['영업시간'];
+  const mp = logSum_(map, usePrev.slice(0, 8) + '01', usePrev);
+  mp['영업시간'] = logSum_(map, prev.slice(0, 8) + '01', prev)['영업시간'];
   return {
-    ok: true, day: day, prevDay: prev, workDay: workDay_(Date.now()),
+    ok: true, day: day, prevDay: prev, useDay: useDay, usePrevDay: usePrev, workDay: workDay_(Date.now()),
     cur: logOut_(cur), prev: logOut_(map[prev] || null),
-    vals: { c: logVals_(cur), p: logVals_(map[prev]), y: logVals_(map[logAddDay_(day, -1)]) },
-    month: { c: logSum_(map, day.slice(0, 8) + '01', day), p: logSum_(map, prev.slice(0, 8) + '01', prev) },
-    year: { c: logSum_(map, day.slice(0, 5) + '01-01', day), p: logSum_(map, prev.slice(0, 5) + '01-01', prev) },
+    vals: { c: logVals_(cur), p: logVals_(map[usePrev]), y: logVals_(map[useDay]) },
+    month: { c: mc, p: mp },
+    year: { c: logSum_(map, logAddDay_(useDay.slice(0, 5) + '01-01', 1), day), p: logSum_(map, usePrev.slice(0, 5) + '01-01', usePrev) },
     ver: cur && cur._new ? cur['수정시각'] : '', by: cur && cur._new ? cur['수정자'] : '',
     pdf: cur && cur._new && cur['pdf_id'] ? { id: cur['pdf_id'], at: cur['PDF만든시각'], url: driveUrl_(cur['pdf_id']) } : null,
     night: cur ? fileB64_(cur['야간그림_id']) : '', tbm: logTbm_(day), ac: logAc_(day)

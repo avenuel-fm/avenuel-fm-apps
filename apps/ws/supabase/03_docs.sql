@@ -396,18 +396,26 @@ revoke all on function public.ws_log_signs(date) from public, anon, authenticate
 create or replace function public.ws_log_data(p_day date)
 returns jsonb language plpgsql stable security definer set search_path = public as $$
 declare
-  prev date := (p_day - interval '1 year')::date;   -- 2월 29일 → 전년 2월 28일
-  c public.daily_log; p public.daily_log; y public.daily_log;
+  prev date := (p_day - interval '1 year')::date;   -- 영업·날씨 전년 같은 날 (2월 29일 → 전년 2월 28일)
+  use_day date := p_day - 1;                         -- 전기·에너지 사용 기준일 = 작성일 전날 (27-01-01 일지 → 26-12-31 사용량)
+  use_prev date := (use_day - interval '1 year')::date;   -- 전기·에너지 전년 사용 기준일 (26-12-31 → 25-12-31)
+  c public.daily_log; p public.daily_log; pu public.daily_log; y public.daily_log;
+  mc jsonb; mp jsonb;
 begin
   select * into c from public.daily_log where log_date = p_day and not deleted;
   select * into p from public.daily_log where log_date = prev and not deleted;
+  select * into pu from public.daily_log where log_date = use_prev and not deleted;
   select * into y from public.daily_log where log_date = p_day - 1 and not deleted;
+  mc := public.ws_log_sum((date_trunc('month', use_day)::date + 1), p_day)
+        || jsonb_build_object('영업시간', public.ws_log_sum(date_trunc('month', p_day)::date, p_day)->'영업시간');
+  mp := public.ws_log_sum(date_trunc('month', use_prev)::date, use_prev)
+        || jsonb_build_object('영업시간', public.ws_log_sum(date_trunc('month', prev)::date, prev)->'영업시간');
   return jsonb_build_object(
-    'ok', true, 'day', p_day, 'prevDay', prev, 'workDay', public.ws_work_day(),
+    'ok', true, 'day', p_day, 'prevDay', prev, 'useDay', use_day, 'usePrevDay', use_prev, 'workDay', public.ws_work_day(),
     'cur', public.ws_log_out(c), 'prev', public.ws_log_out(p),
-    'vals', jsonb_build_object('c', public.ws_log_vals(c), 'p', public.ws_log_vals(p), 'y', public.ws_log_vals(y)),
-    'month', jsonb_build_object('c', public.ws_log_sum(date_trunc('month', p_day)::date, p_day), 'p', public.ws_log_sum(date_trunc('month', prev)::date, prev)),
-    'year', jsonb_build_object('c', public.ws_log_sum(date_trunc('year', p_day)::date, p_day), 'p', public.ws_log_sum(date_trunc('year', prev)::date, prev)),
+    'vals', jsonb_build_object('c', public.ws_log_vals(c), 'p', public.ws_log_vals(pu), 'y', public.ws_log_vals(y)),
+    'month', jsonb_build_object('c', mc, 'p', mp),
+    'year', jsonb_build_object('c', public.ws_log_sum((date_trunc('year', use_day)::date + 1), p_day), 'p', public.ws_log_sum(date_trunc('year', use_prev)::date, use_prev)),
     'ver', public.ws_ver(c.updated_at), 'by', case when c.updated_at is not null then coalesce(c.editor, '') else '' end,   -- 과거자료(고친 적 없음)는 ''
     'pdf', case when c.pdf_file_id is not null then jsonb_build_object('id', c.pdf_file_id, 'at', public.ws_ver(c.pdf_at), 'url', public.ws_file_url(c.pdf_file_id)) end,
     'night', public.ws_file_url(c.night_file_id), 'tbm', public.ws_log_tbm(p_day), 'signs', public.ws_log_signs(p_day));

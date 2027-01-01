@@ -29,6 +29,10 @@ async function open(b, opt) {
   const day = await p.getAttribute('.nwdate', 'data-date');
   const today = new Date(Date.now() + 9 * 3600e3 - 6 * 3600e3).toISOString().slice(0, 10);
   ok(day === today, '오늘 근무일로 열림 ' + day);
+  const eTh = await p.locator('.lgtop > div:nth-child(2) thead th').allInnerTexts();
+  const uDay = new Date(Date.parse(day + 'T00:00:00Z') - 86400e3).toISOString().slice(0, 10);
+  const uPrev = (Number(uDay.slice(0, 4)) - 1) + (uDay.slice(4) === '-02-29' ? '-02-28' : uDay.slice(4));
+  ok(eTh[0] === uPrev.slice(2) && eTh[1] === uDay.slice(2), '전기 일일사용량 표 머리글 = 전날 기준 (' + eTh[0] + ' | ' + eTh[1] + ')');
   ok(await p.locator('.lgs h1').innerText() === '에비뉴엘 종합업무일지' && await p.locator('.lgsign th').count() === 4, '제목 · 서명란 4칸');
   ok(await p.locator('.lgmc').count() === 8 && await p.locator('.lgmh .lgin').count() === 8 && !(await p.locator('[data-bars="급탕"],[data-bars="실온수"]').count()), '에너지 막대 칸 8개 (급탕·환탕·급탕탱크·실온수 뺌)');
   ok(await p.locator('.lgwork li').count() === 20 && !(await p.locator('textarea[data-k="비고"]').count()), '금일작업 10줄씩 · 비고 칸 없음');

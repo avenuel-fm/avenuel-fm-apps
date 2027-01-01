@@ -140,7 +140,10 @@ function lgSheet(edit) {
   };
   const grade = edit ? '<select class="lgin" data-k="미세먼지등급" onchange="lgIn(this)" aria-label="미세먼지 등급">' + LG_GRADES.map(x => '<option' + (x === f['미세먼지등급'] ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' : h(f['미세먼지등급']);
   const dd = s.day, wd = '일월화수목금토'[new Date(dd + 'T12:00:00+09:00').getDay()], pwd = '일월화수목금토'[new Date(s.prevDay + 'T12:00:00+09:00').getDay()];
+  const uDay = s.useDay || lgAddDays(dd, -1);
+  const uPrev = s.usePrevDay || (function (d) { const y = Number(d.slice(0, 4)) - 1, md = d.slice(5), lp = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; return y + '-' + (md === '02-29' && !lp ? '02-28' : md); })(uDay);
   const ko = d => Number(d.slice(0, 4)) + '년 ' + Number(d.slice(5, 7)) + '월 ' + Number(d.slice(8, 10)) + '일';
+  const yy = d => d.slice(2);
   const pE = s.vals.p['전기'], cE = lgCur('전기'), yE = yv['전기'], r1 = lgRate(cE, pE), r2 = lgRate(cE, yE);
   // 10줄 넘으면 줄 높이를 줄여 B4 한 장에 그대로 들어가게 함
   const lh = n => n > LG_LINES ? Math.max(18, Math.floor(LG_LINES * 28 / n)) : 28;
@@ -158,9 +161,9 @@ function lgSheet(edit) {
     '<table class="lgt"><thead><tr><th style="width:96px">구분</th><th>영업시간</th><th>월누계</th><th>월영업일수</th><th>날씨</th><th>최저 (℃)</th><th>최고 (℃)</th><th>최고풍속 (m/s)</th><th>미세먼지 (㎍/㎥)</th><th>미세먼지 등급</th></tr></thead>' +
     '<tr><th class="rh">' + s.prevDay.slice(0, 4) + '</th><td class="p">' + h(pv['영업시간'] || '') + '</td><td class="p">' + lgF(s.month.p['영업시간']) + '</td><td class="p">' + Number(s.prevDay.slice(8)) + '</td><td class="p ctr">' + h(pv['날씨'] || '') + '</td><td class="p">' + h(pv['최저'] || '') + '</td><td class="p">' + h(pv['최고'] || '') + '</td><td class="p">' + (pv['최고풍속'] ? h(pv['최고풍속']) : '—') + '</td><td class="p">' + h(pv['미세먼지'] || '') + '</td><td class="p ctr">' + h(pv['미세먼지등급'] || '') + '</td></tr>' +
     '<tr><th class="rh">' + dd.slice(0, 4) + '</th><td class="c">' + inp('영업시간') + '</td><td class="c" id="lgHours">' + lgF(lgSum('month', '영업시간')) + '</td><td class="c">' + Number(dd.slice(8)) + '</td><td class="c ctr">' + inp('날씨', 1) + '</td><td class="c">' + inp('최저') + '</td><td class="c">' + inp('최고') + '</td><td class="c">' + inp('최고풍속') + '</td><td class="c">' + inp('미세먼지') + '</td><td class="c ctr">' + grade + '</td></tr></table></div>' +
-    '<div><div class="lgsec">전기 일일사용량 <small>kWh</small></div><table class="lgt"><thead><tr><th>' + s.prevDay.slice(0, 4) + '</th><th>' + dd.slice(0, 4) + '</th><th>전년대비</th><th>전일대비</th></tr></thead>' +
+    '<div><div class="lgsec">전기 일일사용량 <small>kWh</small></div><table class="lgt"><thead><tr><th>' + yy(uPrev) + '</th><th>' + yy(uDay) + '</th><th>전년대비</th><th>전일대비</th></tr></thead>' +
     '<tr><td class="p">' + lgF(pE) + '</td><td class="c">' + inp('전기') + '</td><td id="lgE1" class="' + r1[1] + '">' + r1[0] + '</td><td id="lgE2" class="' + r2[1] + '">' + r2[0] + '</td></tr></table></div></div>' +
-    '<div><div class="lgsec">에너지 사용량 <small>막대 = 같은 줄 안에서 전년과 비교<span class="lglg"><i style="background:#CBD2DB"></i>' + s.prevDay.slice(0, 4) + '</span><span class="lglg"><i style="background:#1F5FA8"></i>' + dd.slice(0, 4) + '</span> · 증감율 빨강 = 늘어남</small></div>' +
+    '<div><div class="lgsec">에너지 사용량 <small>막대 = 같은 줄 안에서 전년과 비교<span class="lglg"><i style="background:#CBD2DB"></i>' + yy(uPrev) + '</span><span class="lglg"><i style="background:#1F5FA8"></i>' + yy(uDay) + '</span> · 증감율 빨강 = 늘어남</small></div>' +
     '<div class="lgegrid">' + LG_METERS.map(([k, nm]) => '<div class="lgmc"><div class="lgmh"><b>' + nm + '</b>' + (edit ? '<span class="lgmh-r">' + (yv[k] != null ? '<span class="lgprev">전일 ' + lgF(yv[k]) + '</span>' : '') + inp(k) + '</span>' : '') + '</div><div data-bars="' + k + '">' + lgBars(k) + '</div></div>').join('') + '</div></div>' +
     lgAc(s.ac, edit) +
     '<div class="lgworks"><div class="lgwk2">' + work('전기방재') + work('기계건축') + '</div></div>' +
