@@ -1,16 +1,33 @@
-// 메인 「지도-테스트」 버튼 및 신규 도형·연결선 엔진 통합 시험
+// 복사된 실제 지도 기반 「지도-테스트」(fm/map-test) 통합 검증 시험
 // 실행: node test/sb_map_test_engine_test.js
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
 let fail = 0;
 const ok = (c, m) => { console.log((c ? 'ok   ' : 'FAIL ') + m); if (!c) fail++; };
 const FM = path.join(__dirname, '..', '..', '..', 'fm');
-const PORT = 8155;
+const PORT = 8156;
 const exp = Date.now() + 3600e3, TOK = 'S001.' + exp + '.boss';
+
+const room = (id, name, x, y) => `<path id="${id}" d="M${x - 100} ${y - 60}h200v120h-200z" fill="#e6f0fc" ds-x="${x}" ds-y="${y}" ds-width="200" ds-height="120"/><text x="${x}" y="${y}" text-anchor="middle"><tspan>${name}</tspan></text>`;
+const SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="9280 3880 1950 2080" width="1950" height="2080"><g>${room('s1', '샤넬', 9600, 4200)}${room('s2', '에르메스', 9800, 4200)}${room('s3', '디올', 9600, 4600)}</g></svg>`;
+
+const WALL_PTS = [
+  { x: 9400, y: 4000 }, { x: 10500, y: 4000 }, { x: 10500, y: 4900 },
+  { x: 9400, y: 4900 }, { x: 9400, y: 4000 }
+];
+const KV = {
+  lotte_floor_zones_1F: JSON.stringify([{ id: 'w1', category: 'wall', name: '외벽', points: WALL_PTS, closed: true }]),
+  // 운영 지도의 기존 연결선 (지도-테스트에서는 불러오지 않고 0건으로 시작해야 함)
+  lotte_util_lines_1F: JSON.stringify([{ id: 'old_prod_line', subType: 'power', sourceName: '샤넬', targetName: 'EPS-1', points: [{ x: 9500, y: 4200 }, { x: 9600, y: 4200 }] }])
+};
+const SAVED_KEYS = [];
 
 const RPC = {
   ws_bootstrap() { return { ok: true, user: { staff_id: 'S001', name: '홍길동', part: '전방파트', role: '소장' }, toastSec: 2.6, needSign: false, docs: { signs: 0 }, fire: { counts: { ok: 0, bad: 0, wait: 0, miss: 0, total: 0 } } }; },
-  ws_ops_summary() { return { ok: true, day: '2027-01-02', ym: '2027-01', csCount: 0, csBad: 0, handover: { cfg: [], stats: {}, day: {}, night: {}, history: [] }, anomalies: [], anomalyHistory: [], fireRadar: [], monthlyReport: {}, liveBoard: {}, monthClose: { isOpen: true }, repeatTop5: [], calendar: [], dwSchedules: [] }; }
+  ws_ops_summary() { return { ok: true, day: '2027-01-02', ym: '2027-01', csCount: 0, csBad: 0, handover: { cfg: [], stats: {}, day: {}, night: {}, history: [] }, anomalies: [], anomalyHistory: [], fireRadar: [], monthlyReport: {}, liveBoard: {}, monthClose: { isOpen: true }, repeatTop5: [], calendar: [], dwSchedules: [] }; },
+  ws_map_load() { return { ok: true, kv: KV, vers: {}, bases: {}, canEdit: true, isBoss: true, canRestore: true, urls: { avenuel: Object.fromEntries(['6F', '5F', '4F', '3F', '2F', '1F', 'B1'].map(f => [f, 'http://localhost:' + PORT + '/floor.svg'])), dept: {}, castle: {} } }; },
+  ws_map_save(a) { SAVED_KEYS.push(a.p_k); KV[a.p_k] = a.p_v; return { ok: true, ver: 'v' + Date.now() }; },
+  ws_map_base() { return { ok: true, sha: 'x' }; }
 };
 const FAKE = `window.supabase = { createClient() {
   const post = (u, b) => fetch(u, { method: 'POST', body: JSON.stringify(b) }).then(r => r.json());
@@ -23,6 +40,7 @@ const srv = http.createServer((req, res) => {
   let body = ''; req.on('data', d => body += d); req.on('end', () => {
     const u = new URL(req.url, 'http://x');
     if (u.pathname.startsWith('/rpc/')) { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ data: (RPC[u.pathname.slice(5)] || (() => ({ ok: true })))(JSON.parse(body || '{}')) })); }
+    if (u.pathname === '/floor.svg') { res.setHeader('content-type', 'image/svg+xml'); return res.end(SVG); }
     const f = path.join(FM, decodeURIComponent(u.pathname));
     if (!f.startsWith(FM) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.statusCode = 404; return res.end(); }
     res.setHeader('content-type', /\.html$/.test(f) ? 'text/html; charset=utf-8' : /\.js$/.test(f) ? 'application/javascript' : /\.css$/.test(f) ? 'text/css' : 'application/octet-stream');
@@ -44,106 +62,73 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
 
   await p.goto('http://localhost:' + PORT + '/ws/app.html');
   await p.locator('#btnMapTest').waitFor({ timeout: 15000 });
-  ok(await p.locator('.grid6 .tile:has-text("지도")').count() === 1, '기존 메인 「지도」 버튼 그대로 유지됨');
+  ok(await p.locator('.grid6 .tile:has-text("지도")').count() === 1, '기존 메인 「지도」 타일 유지됨');
   await p.click('#btnMapTest');
-  await p.frameLocator('iframe.mapframe').locator('#mt-svg').waitFor({ timeout: 15000 });
-  await p.waitForTimeout(400);
-
+  await p.frameLocator('iframe.mapframe').locator('#map-container svg').waitFor({ timeout: 15000 });
+  await p.waitForTimeout(700);
   const f = p.frames().find(x => /\/map-test\/index\.html(\?.*)?$/.test(x.url()));
-  ok(!!f, '「지도-테스트」 버튼으로 독립 테스트 지도(fm/map-test) 열림');
+  ok(!!f, '「지도-테스트」 버튼으로 복사된 실제 지도(fm/map-test) 열림');
 
-  // 1. 공유 경계선 1줄 중복 제거 확인 (샤넬 340..540 ↔ 에르메스 540..740)
+  // 1. 기존 운영 연결선 제외 + 후방복도/바닥 메뉴 숨김 + 테스트 배지
+  const initCheck = await f.evaluate(() => ({
+    oldLines: (getFloorUtilityLines('1F') || []).length,
+    hasTestPill: !!document.querySelector('.mt-test-pill'),
+    corridorHidden: getComputedStyle(document.getElementById('menu-item-corridor')).display === 'none',
+    floorBtnHidden: getComputedStyle(document.getElementById('btn-zone-cat-floor')).display === 'none',
+    hasWallClip: !!document.querySelector('#mt-outer-wall-clip')
+  }));
+  ok(initCheck.oldLines === 0 && initCheck.hasTestPill, '기존 운영 연결선 제외(0건 시작) · 테스트 모드 배지 표시');
+  ok(initCheck.corridorHidden && initCheck.floorBtnHidden, '후방복도 및 바닥 구역 메뉴 숨김 처리됨');
+  ok(initCheck.hasWallClip, '외벽 밖 자동 가림 클리핑(#mt-outer-wall-clip) 적용됨');
+
+  // 2. 공유 경계선 1줄 렌더링 (샤넬 9500..9700 ↔ 에르메스 9700..9900 at x=9700)
   const shared = await f.evaluate(() => {
-    const segs = Array.from(document.querySelectorAll('#mt-shapes-stroke line'));
-    const at540 = segs.filter(l => Math.abs(Number(l.getAttribute('x1')) - 540) < 1 && Math.abs(Number(l.getAttribute('x2')) - 540) < 1 && Number(l.getAttribute('y1')) < 300);
-    return { total: segs.length, at540: at540.length };
+    const segs = Array.from(document.querySelectorAll('#mt-shared-borders-layer line'));
+    const at9700 = segs.filter(l => Math.abs(Number(l.getAttribute('x1')) - 9700) < 1 && Math.abs(Number(l.getAttribute('x2')) - 9700) < 1 && Number(l.getAttribute('y1')) < 4300).length;
+    return { total: segs.length, at9700 };
   });
-  ok(shared.at540 === 1, '맞닿은 매장(샤넬·에르메스) 경계선이 겹치지 않고 1줄로만 그려짐 ' + JSON.stringify(shared));
+  ok(shared.at9700 === 1, '맞닿은 매장(샤넬·에르메스) 경계선이 1줄로만 그려짐 ' + JSON.stringify(shared));
 
-  // 2. 외벽 밖 자동 가림 (원본 좌표 유지 + 이름표 안쪽 표시)
-  const maskCheck = await f.evaluate(() => {
-    const eps = mtState.data.floors['1F'].shapes.find(s => s.id === 'u_1f_eps1');
-    const origMinX = Math.min(...eps.points.map(q => q.x));
-    const hasClip = !!document.querySelector('#mt-outer-wall-clip polygon');
-    const lbl = Array.from(document.querySelectorAll('.mt-shape-label')).find(t => t.textContent === '1F EPS-1');
-    return { origMinX, hasClip, lblX: lbl ? Number(lbl.getAttribute('x')) : 0 };
-  });
-  ok(maskCheck.origMinX === 55 && maskCheck.hasClip && maskCheck.lblX > 100, '외벽 밖 가림: 원본 좌표(x=55) 보존, 클리핑 적용, 이름표 건물 안쪽(x=' + maskCheck.lblX + ')');
-
-  // 3. 마우스 휠 클릭(가운데 버튼, button===1) 드래그 도면 이동 (도형 그리기 모드 중에도 작동)
+  // 3. 마우스 휠 클릭(button===1) 드래그 도면 이동
   const panRes = await f.evaluate(() => {
-    mtSetMode('shape');
-    const x0 = mtState.panX, y0 = mtState.panY;
-    const vp = document.getElementById('mt-viewport');
-    vp.dispatchEvent(new MouseEvent('mousedown', { button: 1, clientX: 300, clientY: 300, bubbles: true }));
-    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 380, clientY: 350, bubbles: true }));
+    const x0 = panX, y0 = panY;
+    viewport.dispatchEvent(new MouseEvent('mousedown', { button: 1, clientX: 400, clientY: 400, bubbles: true }));
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 470, clientY: 440, bubbles: true }));
     window.dispatchEvent(new MouseEvent('mouseup', { button: 1, bubbles: true }));
-    const dx = mtState.panX - x0, dy = mtState.panY - y0;
-    mtSetMode('view');
-    return { dx, dy };
+    return { dx: panX - x0, dy: panY - y0 };
   });
-  ok(panRes.dx === 80 && panRes.dy === 50, '마우스 휠 클릭 드래그로 도면 이동됨 ' + JSON.stringify(panRes));
+  ok(panRes.dx === 70 && panRes.dy === 40, '마우스 휠 클릭 드래그로 도면 이동됨 ' + JSON.stringify(panRes));
 
-  // 4. 겹침 자동 보정: 에르메스(540..740) 안쪽(x=700)까지 찍어 그려도 x=740 벽면에 자동 밀착
-  const ovRes = await f.evaluate(() => {
-    mtSetMode('shape');
-    document.getElementById('sel-shape-kind').value = 'store';
-    document.getElementById('inp-shape-name').value = '프라다';
-    mtState.drawingPts = [{ x: 700, y: 110 }, { x: 900, y: 110 }, { x: 900, y: 270 }, { x: 700, y: 270 }];
-    mtFinishPolygon();
-    const pr = mtState.data.floors['1F'].shapes.find(s => s.name === '프라다');
-    const minX = pr ? Math.min(...pr.points.map(q => q.x)) : 0;
-    const segsAt740 = Array.from(document.querySelectorAll('#mt-shapes-stroke line')).filter(l => Math.abs(Number(l.getAttribute('x1')) - 740) < 1 && Math.abs(Number(l.getAttribute('x2')) - 740) < 1 && Number(l.getAttribute('y1')) < 300).length;
-    mtSetMode('view');
-    return { minX, segsAt740 };
+  // 4. 새 복도 기준(외벽 안 빈 공간) 길찾기 + 서버 별도 키(lotte_test_*) 저장 검증
+  const routeRes = await f.evaluate(async () => {
+    // 기능실 1개 추가
+    toggleAddStoreMode();
+    drawingPoints = [{ x: 10050, y: 4550 }, { x: 10250, y: 4550 }, { x: 10250, y: 4700 }, { x: 10050, y: 4700 }];
+    finishDrawingPolygon();
+    setEditType('utility');
+    document.querySelector('input[name="util-type-opt"][value="EPS"]').click();
+    saveStoreEdit();
+    const u = currentStores.find(s => s.type === 'utility');
+    const st = currentStores.find(s => s.name === '샤넬');
+    const r = routeBetweenStores(u, st);
+    await mapStore.flush();
+    return { ok: r.ok, pts: r.points ? r.points.length : 0 };
   });
-  ok(ovRes.minX === 740 && ovRes.segsAt740 === 1, '겹침 자동 보정(x=740 밀착) + 공유 경계선 1줄 유지 ' + JSON.stringify(ovRes));
+  ok(routeRes.ok && routeRes.pts >= 2, '확정 외벽 안 빈 공간(복도)으로 길찾기 성공 ' + JSON.stringify(routeRes));
+  ok(SAVED_KEYS.length > 0 && SAVED_KEYS.every(k => k.startsWith('lotte_test_')), '서버 저장 시 모든 키가 lotte_test_* 별도 키로 저장됨 (운영 키 보호): ' + JSON.stringify(SAVED_KEYS));
 
-  // 5. 층간 배지(▲ 2F) 클릭 이동 · 레이어 유지 · 미연결 매장 강조
-  const flowRes = await f.evaluate(() => {
-    const badge = document.querySelector('.mt-inter-badge');
-    const badgeTxt = badge ? badge.textContent : '';
-    mtToggleMissingHighlight();
-    const missCount = document.querySelectorAll('.mt-missing-outline').length;
-    if (badge) badge.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    const movedFl = mtState.floor;
-    const conn2F = document.querySelectorAll('#mt-conn-layer .mt-conn-path').length;
-    mtSelectFloor('1F');
-    return { badgeTxt, missCount, movedFl, conn2F };
+  // 5. 미연결 매장 강조 + 요약 카드 동작 확인
+  const uiRes = await f.evaluate(() => {
+    mtToggleMissingStores();
+    const miss = document.querySelectorAll('.mt-missing-outline').length;
+    selectAndHighlightStore(currentStores.find(s => s.name === '샤넬'));
+    const sumVis = getComputedStyle(document.getElementById('mt-summary-card')).display !== 'none';
+    const sumCnt = document.getElementById('mt-sum-cnt').textContent;
+    return { miss, sumVis, sumCnt };
   });
-  ok(/▲ 2F/.test(flowRes.badgeTxt) && flowRes.movedFl === '2F' && flowRes.conn2F >= 1, '층간 배지(▲ 2F) 클릭 시 2F 이동 및 점선 경로 표시 ' + JSON.stringify(flowRes));
-  ok(flowRes.missCount >= 1, '미연결 매장 자동 강조 표시됨 (' + flowRes.missCount + '곳)');
+  ok(uiRes.miss >= 1 && uiRes.sumVis && /\/6개/.test(uiRes.sumCnt), '미연결 매장 강조 및 6개 제한 요약 카드 표시됨 ' + JSON.stringify(uiRes));
 
-  // 6. 위층(2F) 복사 시 기존 데이터 덮어쓰기 확인창 표시
-  const copyModalOpen = await f.evaluate(() => {
-    mtCopyFloor(-1);
-    const open = document.getElementById('mt-confirm-modal').classList.contains('open');
-    mtCloseConfirmModal();
-    return open;
-  });
-  ok(copyModalOpen, '위층(2F) 복사 시 기존 외벽·기능실 존재 → 덮어쓰기 확인창 표시됨');
-
-  // 7. 최대 연결 6개 제한 확인 (샤넬에 6개까지 채운 뒤 7번째 차단)
-  const limRes = await f.evaluate(() => {
-    const baseLen = mtState.data.connections.length;
-    while (mtState.data.connections.filter(c => c.toFloor === '1F' && c.toId === 's_1f_chanel').length < 6) {
-      mtState.data.connections.push({ id: 'c_lim_' + Math.random(), utilType: 'power', specVal: '30', powerKind: '일반', fromFloor: '1F', fromId: 'u_1f_eps1', toFloor: '1F', toId: 's_1f_chanel', relayId: null, segments: {}, blocked: false });
-    }
-    mtRecalcAll(false);
-    mtSetMode('connect');
-    const eps = mtState.data.floors['1F'].shapes.find(s => s.id === 'u_1f_eps1');
-    const ch = mtState.data.floors['1F'].shapes.find(s => s.id === 's_1f_chanel');
-    mtState.connPick = { fromId: eps.id, fromFloor: '1F' };
-    const beforeTry = mtState.data.connections.length;
-    document.querySelector('.mt-shape-fill[data-id="s_1f_chanel"]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    const afterTry = mtState.data.connections.length;
-    const toast = document.getElementById('mt-toast').textContent;
-    mtSetMode('view');
-    return { beforeTry, afterTry, toast };
-  });
-  ok(limRes.afterTry === limRes.beforeTry && /6\/6/.test(limRes.toast), '매장당 최대 6개 제한: 7번째 추가 차단됨 (' + limRes.toast + ')');
-
-  await shot(p, 'shot_map_test_engine.png');
+  await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));
 
   await b.close();
