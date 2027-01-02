@@ -420,6 +420,28 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
   ok(v8.btnBg === 'rgb(220, 38, 38)' && v8.confirmAsked && v8.deletedCnt === v8.beforeCnt && v8.afterDelCnt === 0 && v8.hasUndoBar && v8.afterUndoCnt === v8.beforeCnt,
     '매장·기능실 모두 삭제(붉은 버튼·확인팝업·전체삭제·되돌리기 복구) 동작 ' + JSON.stringify(v8));
 
+  // 12. 지우개로 매장/후방복도 도형 클릭 삭제 동작 검증
+  const v9 = await f.evaluate(() => {
+    const svg = document.querySelector('#map-container svg');
+    let corLayer = svg.querySelector('#corridor-layer');
+    if (!corLayer) {
+      corLayer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      corLayer.setAttribute('id', 'corridor-layer');
+      svg.appendChild(corLayer);
+    }
+    const corShape = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    corShape.setAttribute('d', 'M 9550,4350 L 9620,4350 L 9620,4420 L 9550,4420 Z');
+    corShape.setAttribute('fill', '#e4e6eb');
+    corLayer.appendChild(corShape);
+    const erasedCor = mtEraseBgElement(corShape);
+    const corHidden = corShape.style.display === 'none';
+    mtUndoCorridorEraser();
+    const corRestored = corShape.style.display !== 'none';
+    corShape.remove();
+    return { erasedCor, corHidden, corRestored };
+  });
+  ok(v9.erasedCor && v9.corHidden && v9.corRestored, '지우개로 후방복도·도형 클릭 삭제 및 되돌리기 동작');
+
   await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));
 
