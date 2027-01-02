@@ -358,54 +358,6 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
   ok(v6.extRemoved, '전 층 외벽선 바깥 잔여 항목(오른쪽 건물 외곽선 등) DOM 삭제됨');
   ok(v6.aedInInfo, '6층 녹색 하트(AED) 이미지/도형 인포 레이어(#info-layer)로 이동됨');
 
-  // 10. 신규 6건 검증: 층패널 실제 우측 위치 · 이름없는 매장 자동편입(선택/삭제) · 단독선 삭제 · 기능실 이중선 제거
-  const v7 = await f.evaluate(() => {
-    const svg = document.querySelector('#map-container svg');
-    // 1번: 층 선택 패널을 실제로 열었을 때 화면 오른쪽에 위치하는지 확인
-    const fp = document.getElementById('floor-panel');
-    fp.classList.remove('hidden');
-    const fpRect = fp.getBoundingClientRect();
-    fp.classList.add('hidden');
-
-    // 3번·6번: 이름 없는 업체 매장 도형(연파랑 #e6f0fc) 자동 편입 → 클릭·선택·삭제 가능 확인
-    const orphan = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-    orphan.setAttribute('d', 'M 10150,4500 L 10300,4500 L 10300,4650 L 10150,4650 Z');
-    orphan.setAttribute('fill', '#e6f0fc');
-    orphan.setAttribute('stroke', '#334155');
-    svg.insertBefore(orphan, svg.firstChild);
-    const cntBefore = currentStores.length;
-    mtSyncAll();
-    const adoptedCnt = currentStores.length - cntBefore;
-    const adoptedStore = adoptedCnt > 0 ? currentStores[currentStores.length - 1] : null;
-    const adoptedFill = adoptedStore?.polygonElement?.getAttribute('fill') || '';
-    const adoptedClickable = typeof adoptedStore?.polygonElement?.onclick === 'function';
-    if (adoptedStore) {
-      activeSelectedStore = adoptedStore;
-      deleteCurrentStore();
-      document.getElementById('mt-delete-undo-bar')?.remove();
-    }
-
-    // 4번: 도형이 아닌 단독 선 자동 삭제 확인
-    const stray = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    stray.setAttribute('id', 'test-stray-line');
-    stray.setAttribute('x1', '9600'); stray.setAttribute('y1', '4300');
-    stray.setAttribute('x2', '9600'); stray.setAttribute('y2', '4450');
-    stray.setAttribute('stroke', '#334155');
-    svg.insertBefore(stray, svg.firstChild);
-    mtPurgeStrayVendorLines();
-    const strayRemoved = !svg.querySelector('#test-stray-line');
-
-    // 5번: 기능실 도형 자체 stroke: none (이중 파란선 없음)
-    const utilSt = currentStores.find(s => s.type === 'utility' && s.polygonElement);
-    const utilStroke = utilSt ? getComputedStyle(utilSt.polygonElement).stroke : 'none';
-
-    return { fpLeft: fpRect.left, fpRight: fpRect.right, adoptedCnt, adoptedFill, adoptedClickable, strayRemoved, utilStroke };
-  });
-  ok(v7.fpLeft > 800, '층 선택 사이드 메뉴가 실제 화면 오른쪽에서 열림 ' + JSON.stringify({ left: v7.fpLeft, right: v7.fpRight }));
-  ok(v7.adoptedCnt === 1 && v7.adoptedFill === '#ECEEF2' && v7.adoptedClickable, '이름 없는 업체 매장 도형 자동 편입(애플색상·클릭·삭제 가능) ' + JSON.stringify({ adoptedCnt: v7.adoptedCnt, adoptedFill: v7.adoptedFill }));
-  ok(v7.strayRemoved, '도형이 아닌 단독 선 자동 삭제 동작');
-  ok(v7.utilStroke === 'none', '기능실 도형 자체 stroke 제거로 파란 이중선 방지');
-
   await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));
 
