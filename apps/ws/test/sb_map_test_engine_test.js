@@ -361,10 +361,13 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
   // 10. 신규 검증: 층패널 우측 고정 · 매장 추가/삭제 시 그리드 숨김 · 도형 맞춤 시 기능실 우선(기존 잔여 선 제거) · 장식 도형 미훼손
   const v7 = await f.evaluate(() => {
     const svg = document.querySelector('#map-container svg');
-    // 1번: 층 선택 패널이 화면 오른쪽에서 열림
+    // 1번: 층 선택 패널이 화면 오른쪽에서 열리며, 우측 버튼(.mt-top-right-dock)이 가려지지 않고 왼쪽으로 함께 이동
     const fp = document.getElementById('floor-panel');
+    const dock = document.querySelector('.mt-top-right-dock');
+    const dockRightClosed = dock.getBoundingClientRect().right;
     fp.classList.remove('hidden');
     const fpRect = fp.getBoundingClientRect();
+    const dockRightOpen = dock.getBoundingClientRect().right;
     fp.classList.add('hidden');
 
     // 3번: 매장 추가 모드 진입 시에도 그리드(#cad-floor-grid-rect) 숨김 확인
@@ -388,12 +391,37 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
     const utilSt = currentStores.find(s => s.type === 'utility' && s.polygonElement);
     const utilStroke = utilSt ? getComputedStyle(utilSt.polygonElement).stroke : 'none';
 
-    return { fpLeft: fpRect.left, fpRight: fpRect.right, gridDisp, decorUntouched, utilStroke };
+    return { fpLeft: fpRect.left, fpRight: fpRect.right, dockRightClosed, dockRightOpen, gridDisp, decorUntouched, utilStroke };
   });
-  ok(v7.fpLeft > 800, '층 선택 사이드 메뉴가 실제 화면 오른쪽에서 열림 ' + JSON.stringify({ left: v7.fpLeft, right: v7.fpRight }));
+  ok(v7.fpLeft > 800 && v7.dockRightOpen <= v7.fpLeft + 1 && v7.dockRightOpen < v7.dockRightClosed - 200, '층 선택 패널 오른쪽 열림 + 우측 버튼 가림 없이 함께 왼쪽 이동 ' + JSON.stringify({ fpLeft: v7.fpLeft, dockRightOpen: v7.dockRightOpen, dockRightClosed: v7.dockRightClosed }));
   ok(v7.gridDisp === 'none', '매장 추가/삭제 시 화면 그리드(#cad-floor-grid-rect) 숨김됨');
   ok(v7.decorUntouched, '에스컬레이터·아트리움 등 장식 도형이 매장으로 오인 편입되지 않음');
   ok(v7.utilStroke === 'none', '기능실 도형 자체 stroke 제거로 이중선 방지');
+
+  // 11. 매장·기능실 모두 삭제(붉은 버튼 + 확인 팝업 + 되돌리기 복구) 검증
+  const v8 = await f.evaluate(async () => {
+    const btn = document.getElementById('btn-delete-all-shapes');
+    const btnBg = btn ? getComputedStyle(btn).backgroundColor : '';
+    const beforeCnt = currentStores.filter(s => !isImmutableStore(s.name)).length;
+    const origConfirm = window.confirm;
+    let confirmAsked = false;
+    window.confirm = () => { confirmAsked = true; return true; };
+    const deletedCnt = mtDeleteAllStoresAndUtils();
+    window.confirm = origConfirm;
+    const afterDelCnt = currentStores.filter(s => !isImmutableStore(s.name)).length;
+    const hasUndoBar = !!document.getElementById('mt-delete-undo-bar');
+    document.getElementById('mt-delete-undo-bar')?.remove();
+    // 되돌리기 실행 시 복구 확인 (selectFloor 비동기 리로드 대기)
+    handleUndo();
+    for (let i = 0; i < 30; i++) {
+      await new Promise(r => setTimeout(r, 80));
+      if (currentStores.filter(s => !isImmutableStore(s.name)).length === beforeCnt) break;
+    }
+    const afterUndoCnt = currentStores.filter(s => !isImmutableStore(s.name)).length;
+    return { btnBg, confirmAsked, beforeCnt, deletedCnt, afterDelCnt, hasUndoBar, afterUndoCnt };
+  });
+  ok(v8.btnBg === 'rgb(220, 38, 38)' && v8.confirmAsked && v8.deletedCnt === v8.beforeCnt && v8.afterDelCnt === 0 && v8.hasUndoBar && v8.afterUndoCnt === v8.beforeCnt,
+    '매장·기능실 모두 삭제(붉은 버튼·확인팝업·전체삭제·되돌리기 복구) 동작 ' + JSON.stringify(v8));
 
   await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));
