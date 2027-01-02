@@ -1042,6 +1042,10 @@ body.map-full .mt-top-right-dock .mt-floor-col { display: none !important; }
     display: none !important;
     margin-left: 0 !important;
 }
+/* 3번: 매장 추가·편집·삭제 시 화면 그리드 숨김 */
+#cad-floor-grid-rect {
+    display: none !important;
+}
 /* 5번: 모든 매장·기능실 도형 자체 stroke 제거 → #mt-shared-borders-layer 1줄 경계선만 표시 (기능실 파란 이중선 완전 제거) */
 #vendor-stores-layer .store-polygon,
 #custom-stores-top-layer .store-polygon,

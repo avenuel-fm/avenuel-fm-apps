@@ -127,16 +127,39 @@
             .filter(p => !(typeof isCorridorEl === 'function' && isCorridorEl(p)));
         if (!polys.length) return;
 
-        // 공유 경계선 중복 제거 (같은 선분 + 일직선상 겹치는 부분 선분까지 1줄로 통합)
-        const rawSegs = [];
+        // 공유 경계선 중복 제거 (같은 선분 + 일직선상 겹치는 부분 선분까지 1줄로 통합 + 상위 도형 내부에 가려진 기존 선 제외)
+        const polyData = [];
         polys.forEach(p => {
             const pts = mtGetWorldPoints(p);
             if (!pts || pts.length < 3) return;
             p.setAttribute('stroke', 'none');
+            const ring = pts.map(q => [q.x, q.y]);
+            const isTop = !!p.closest('#custom-stores-top-layer');
+            polyData.push({ p, pts, ring, isTop });
+        });
+        const rawSegs = [];
+        polyData.forEach((pd, idx) => {
+            const pts = pd.pts;
             for (let i = 0; i < pts.length; i++) {
                 const a = pts[i], b = pts[(i + 1) % pts.length];
                 if (Math.hypot(a.x - b.x, a.y - b.y) < 0.8) continue;
-                rawSegs.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+                const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+                // 더 위에 그려진 다른 도형(예: 공조실) 내부에 완전히 들어간 기존 선분은 그리지 않음
+                let coveredByUpper = false;
+                for (let j = idx + 1; j < polyData.length; j++) {
+                    const up = polyData[j];
+                    if (mtPointInRing(mid.x, mid.y, up.ring)) {
+                        // 경계선 위에 딱 붙어 있는 경우는 공유 경계이므로 유지, 내부로 2px 이상 들어간 선만 제외
+                        let onEdge = false;
+                        for (let k = 0; k < up.pts.length; k++) {
+                            const ua = up.pts[k], ub = up.pts[(k + 1) % up.pts.length];
+                            const q = typeof projectPointToSegment === 'function' ? projectPointToSegment(mid, ua, ub) : ua;
+                            if (Math.hypot(mid.x - q.x, mid.y - q.y) <= 2.2) { onEdge = true; break; }
+                        }
+                        if (!onEdge) { coveredByUpper = true; break; }
+                    }
+                }
+                if (!coveredByUpper) rawSegs.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
             }
         });
         const mergedSegs = mtMergeCollinearSegs(rawSegs);
@@ -529,7 +552,8 @@
             return;
         }
         const wallSegs = mtCollectWallSegs();
-        const rank = s => (s.type === 'utility' ? 2 : 0) + (s.isCustom ? 1 : 0);
+        // 기능실(0) 최우선 보존 → 직접 그린 매장(1) → 업체 원본 매장(2) 순으로 정렬해 공조실/EPS 안쪽에 겹친 매장 선이 깔끔히 잘리도록 함
+        const rank = s => (s.type === 'utility' ? 0 : (s.isCustom ? 1 : 2));
         const list = (currentStores || [])
             .filter(s => s && s.polygonElement && !(typeof isCorridorEl === 'function' && isCorridorEl(s.polygonElement)) && !(typeof isImmutableStore === 'function' && isImmutableStore(s.name)))
             .sort((a, b) => rank(a) - rank(b));
@@ -1385,137 +1409,10 @@
         return healedCnt;
     }
 
-        // 3번·6번(신규): 이름 없는 업체 매장 도형(자딕앤볼테르 왼쪽·6F 4번 EPS 오른쪽·발렌티노 왼쪽 등)을 자동 등록해 선택·수정·삭제 가능하게 함
-    function mtAdoptUnnamedVendorStores() {
-        const svgEl = document.querySelector('#map-container svg');
-        if (!svgEl || typeof currentStores === 'undefined') return 0;
-        const area = typeof wallArea === 'function' ? wallArea(0) : null;
-        let vendorLayer = svgEl.querySelector('#vendor-stores-layer');
-        if (!vendorLayer) {
-            vendorLayer = document.createElementNS(SVG_NS, 'g');
-            vendorLayer.setAttribute('id', 'vendor-stores-layer');
-            svgEl.appendChild(vendorLayer);
-        }
-        const protectedSel = '#vendor-stores-layer, #custom-stores-top-layer, #corridor-layer, #safety-zones-layer, #info-layer, #map-symbols-layer, #utility-lines-layer, #hvac-zones-layer, #temp-drawing-layer, #temp-zone-drawing-layer, #mt-shared-borders-layer, #mt-badges-layer, #mt-exterior-cover-layer, #mt-first-pt-guide, #mt-shift-guide, #shape-edit-handles, #eraser-defs, defs, clipPath, mask';
-        let adopted = 0;
-
-        svgEl.querySelectorAll('path, polygon').forEach(el => {
-            if (el.closest(protectedSel)) return;
-            if (el.classList.contains('store-polygon') || el.classList.contains('building-exterior-wall')) return;
-            const fill = (el.getAttribute('fill') || getComputedStyle(el).fill || '').trim().toLowerCase();
-            if (!mtIsNonWhiteColor(fill)) return;
-            const stroke = (el.getAttribute('stroke') || getComputedStyle(el).stroke || '').trim().toLowerCase();
-            // 테두리 없는 장식용 연한 타원/보이드(에스컬레이터·아트리움 등)는 제외하고, 매장 형태(테두리 있음 or 직선 다각형)만 편입
-            const hasStroke = stroke && stroke !== 'none' && stroke !== 'transparent';
-            const dStr = el.getAttribute('d') || '';
-            const isCurvedDecor = !hasStroke && /[CcSsQqAa]/.test(dStr);
-            if (isCurvedDecor) return;
-            try {
-                const bb = el.getBBox();
-                if (!bb || bb.width < 18 || bb.height < 18) return;
-                if (bb.width > 3000 || bb.height > 3000) return;
-                const center = { x: bb.x + bb.width / 2, y: bb.y + bb.height / 2 };
-                if (area && area.length && !mtPointInWallArea(center, area)) return;
-                const pts = mtGetWorldPoints(el);
-                if (!pts || pts.length < 3) return;
-                const ring = pts.map(p => [p.x, p.y]); ring.push(ring[0]);
-                const polyA = typeof ringArea === 'function' ? ringArea(ring) : (bb.width * bb.height);
-                if (polyA < 800 || polyA > 2000000) return;
-
-                const sId = currentStores.length > 0 ? Math.max(...currentStores.map(s => Number(s.id) || 0)) + 1 : 0;
-                const g = document.createElementNS(SVG_NS, 'g');
-                g.setAttribute('class', 'store-group');
-                g.setAttribute('data-store-id', sId);
-                g.setAttribute('data-store-name', '미지정 매장');
-                g.setAttribute('data-store-type', 'store');
-
-                // 월드 좌표 기준 <path>로 정규화해 #vendor-stores-layer로 이동
-                const newPath = document.createElementNS(SVG_NS, 'path');
-                const dNorm = 'M ' + pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' L ') + ' Z';
-                newPath.setAttribute('d', dNorm);
-                newPath.setAttribute('class', 'store-polygon');
-                newPath.setAttribute('data-store-id', sId);
-                newPath.setAttribute('fill', MT_APPLE_THEME.store);
-                newPath.setAttribute('stroke', 'none');
-                newPath.style.cursor = 'pointer';
-
-                const newText = document.createElementNS(SVG_NS, 'text');
-                newText.setAttribute('x', center.x.toFixed(1));
-                newText.setAttribute('y', center.y.toFixed(1));
-                newText.setAttribute('text-anchor', 'middle');
-                newText.setAttribute('font-size', '18');
-                newText.setAttribute('fill', MT_APPLE_THEME.text);
-                newText.setAttribute('data-store-id', sId);
-                const ts = document.createElementNS(SVG_NS, 'tspan');
-                ts.textContent = '';
-                newText.appendChild(ts);
-
-                g.appendChild(newPath);
-                g.appendChild(newText);
-                vendorLayer.appendChild(g);
-                el.remove();
-
-                const storeItem = {
-                    id: sId,
-                    name: '미지정 매장',
-                    type: 'store',
-                    fillColor: MT_APPLE_THEME.store,
-                    fields: [],
-                    x: center.x,
-                    y: center.y,
-                    pathData: dNorm,
-                    isCustom: false,
-                    textElement: newText,
-                    polygonElement: newPath,
-                    groupElement: g
-                };
-                const clickHandler = (e) => {
-                    if (typeof isSymbolMode !== 'undefined' && isSymbolMode) return;
-                    if (typeof isDrawingMode !== 'undefined' && isDrawingMode) return;
-                    if (typeof isZoneDrawingMode !== 'undefined' && isZoneDrawingMode) return;
-                    e.stopPropagation();
-                    if (typeof selectAndHighlightStore === 'function') selectAndHighlightStore(storeItem);
-                };
-                newPath.onclick = clickHandler;
-                newText.onclick = clickHandler;
-                currentStores.push(storeItem);
-                adopted++;
-            } catch (e) {}
-        });
-        return adopted;
-    }
-
-    // 4번(신규): 도형이 아닌 단독 선(1F 2번 AV 옆 세로선, 브레게-로저드뷔 사이 가로선 등) 자동 삭제
-    function mtPurgeStrayVendorLines() {
-        const svgEl = document.querySelector('#map-container svg');
-        if (!svgEl) return 0;
-        const protectedSel = '#vendor-stores-layer, #custom-stores-top-layer, #corridor-layer, #safety-zones-layer, #info-layer, #map-symbols-layer, #utility-lines-layer, #hvac-zones-layer, #temp-drawing-layer, #temp-zone-drawing-layer, #mt-shared-borders-layer, #mt-badges-layer, #mt-exterior-cover-layer, #mt-first-pt-guide, #mt-shift-guide, #shape-edit-handles, #eraser-defs, defs, clipPath, mask';
-        let removed = 0;
-        svgEl.querySelectorAll('line, polyline, path').forEach(el => {
-            if (el.closest(protectedSel)) return;
-            if (el.classList.contains('store-polygon') || el.classList.contains('building-exterior-wall')) return;
-            const tag = el.tagName.toLowerCase();
-            if (tag === 'line' || tag === 'polyline') {
-                el.remove();
-                removed++;
-                return;
-            }
-            const fill = (el.getAttribute('fill') || getComputedStyle(el).fill || '').trim().toLowerCase();
-            const isUnfilled = !fill || fill === 'none' || fill === 'transparent' || /^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*0(\.0+)?\s*\)$/.test(fill);
-            if (isUnfilled) {
-                el.remove();
-                removed++;
-            }
-        });
-        return removed;
-    }
-
     function mtSyncAll() {
         mtUpdateFloorBigLabel();
         mtTagUtilCorridors();
         mtPurgeFloorZones();
-        mtAdoptUnnamedVendorStores();
-        mtPurgeStrayVendorLines();
         mtApplyOuterWallMask();
         mtRenderSharedBorders();
         mtApplyAppleTheme();
@@ -1625,8 +1522,6 @@
         MT_APPLE_THEME,
         mtApplyAppleTheme,
         mtHideWorldTower,
-        mtAdoptUnnamedVendorStores,
-        mtPurgeStrayVendorLines,
         mtHealStoresAfterUtilMove,
         mtShowDeleteUndoBar,
         mtApplyOuterWallMask,
