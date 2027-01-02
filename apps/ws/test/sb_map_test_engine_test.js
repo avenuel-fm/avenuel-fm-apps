@@ -117,16 +117,47 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
   ok(routeRes.ok && routeRes.pts >= 2, '확정 외벽 안 빈 공간(복도)으로 길찾기 성공 ' + JSON.stringify(routeRes));
   ok(SAVED_KEYS.length > 0 && SAVED_KEYS.every(k => k.startsWith('lotte_test_')), '서버 저장 시 모든 키가 lotte_test_* 별도 키로 저장됨 (운영 키 보호): ' + JSON.stringify(SAVED_KEYS));
 
-  // 5. 미연결 매장 강조 + 요약 카드 동작 확인
-  const uiRes = await f.evaluate(() => {
-    mtToggleMissingStores();
-    const miss = document.querySelectorAll('.mt-missing-outline').length;
-    selectAndHighlightStore(currentStores.find(s => s.name === '샤넬'));
-    const sumVis = getComputedStyle(document.getElementById('mt-summary-card')).display !== 'none';
-    const sumCnt = document.getElementById('mt-sum-cnt').textContent;
-    return { miss, sumVis, sumCnt };
+  // 5. 신규 수정사항 6건 검증:
+  //    ① 연결 요약 삭제 ② 외벽 밖 새 도형 즉시 클리핑 ③ 도형 전부 숨기기 토글+층이동 복구
+  //    ④ 외벽 맞춤정리 삭제 + 도형 맞춤정리 ⑤ 기능실 후방복도(평소 클릭불가·편집클릭·연결선 통과) ⑥ 우측 상단 빨간 층표시(1층)
+  const v2 = await f.evaluate(async () => {
+    const noSummary = !document.getElementById('mt-summary-card');
+    const noWallFix = !document.getElementById('btn-wall-fix');
+    const bigLbl = document.getElementById('mt-floor-big-label')?.textContent;
+    const dockRect = document.querySelector('.mt-top-right-dock')?.getBoundingClientRect().toJSON();
+    const hasBackCorRadio = !!document.querySelector('input[name="util-type-opt"][value="후방복도"]') && !document.querySelector('input[name="util-type-opt"][value="영업창고"]');
+
+    // 외벽(x=9400) 바깥(x=9320)까지 그린 새 매장 → 즉시 #custom-stores-top-layer에 #mt-outer-wall-clip 적용됨
+    toggleAddStoreMode();
+    drawingPoints = [{ x: 9320, y: 4140 }, { x: 9480, y: 4140 }, { x: 9480, y: 4260 }, { x: 9320, y: 4260 }];
+    finishDrawingPolygon();
+    setEditType('utility');
+    document.querySelector('input[name="util-type-opt"][value="후방복도"]').click();
+    saveStoreEdit();
+    exitAddStoreMode();
+
+    const customClip = document.querySelector('#custom-stores-top-layer')?.getAttribute('clip-path') === 'url(#mt-outer-wall-clip)';
+    const corEl = document.querySelector('.mt-util-corridor');
+    const corPeView = corEl ? getComputedStyle(corEl).pointerEvents : '';
+    toggleAddStoreMode();
+    const corPeEdit = corEl ? getComputedStyle(corEl).pointerEvents : '';
+    exitAddStoreMode();
+
+    // 도형 전부 숨기기 토글 + 층 이동 시 자동 복구
+    mtToggleHideAllShapes();
+    const hiddenOn = document.body.classList.contains('mt-hide-all-shapes');
+    await selectFloor(FLOORS.findIndex(fl => fl.code === '2F'));
+    const hiddenAfterFl = document.body.classList.contains('mt-hide-all-shapes');
+    const bigLbl2F = document.getElementById('mt-floor-big-label')?.textContent;
+    await selectFloor(FLOORS.findIndex(fl => fl.code === '1F'));
+
+    return { noSummary, noWallFix, bigLbl, bigLbl2F, dockRight: dockRect ? dockRect.right : 0, hasBackCorRadio, customClip, corPeView, corPeEdit, hiddenOn, hiddenAfterFl };
   });
-  ok(uiRes.miss >= 1 && uiRes.sumVis && /\/6개/.test(uiRes.sumCnt), '미연결 매장 강조 및 6개 제한 요약 카드 표시됨 ' + JSON.stringify(uiRes));
+  ok(v2.noSummary && v2.noWallFix, '연결 요약 카드 삭제 · 외벽 맞춤 정리 버튼 삭제됨');
+  ok(v2.bigLbl === '1층' && v2.bigLbl2F === '2층' && v2.dockRight > 1200, '우측 상단 2열 빨간 층 표시(1층→2층) 적용됨 ' + JSON.stringify({ bigLbl: v2.bigLbl, bigLbl2F: v2.bigLbl2F }));
+  ok(v2.customClip, '외벽 바깥까지 그린 새 도형에 즉시 외벽 가림 클리핑 적용됨');
+  ok(v2.hasBackCorRadio && v2.corPeView === 'none' && v2.corPeEdit !== 'none', '기능실 영업창고→후방복도 변경 · 평소 클릭불가 / 편집모드 클릭가능 ' + JSON.stringify({ corPeView: v2.corPeView, corPeEdit: v2.corPeEdit }));
+  ok(v2.hiddenOn && !v2.hiddenAfterFl, '도형 전부 숨기기 토글 동작 및 층 이동 시 자동 다시 보이기');
 
   await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));
