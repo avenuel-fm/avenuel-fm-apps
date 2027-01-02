@@ -10,9 +10,10 @@ const menuCanOpen = () => isBoss();
 function subRow(key, fn, bg, col, ico, name, sm, dis) {
   if (menuOff(key) || menuOff(key.split('.')[0])) return '';
   const st = 'background:' + bg + ';color:' + col;
+  const offCls = (menuRawOff(key) || menuRawOff(key.split('.')[0])) ? ' menu-off' : '';
   const grip = '<span class="sub-grip" aria-label="순서 이동" title="드래그하여 순서 변경">⋮⋮</span>';
-  if (dis) return '<button class="row" data-sub-key="' + h(key) + '" disabled style="opacity:.5;cursor:default">' + grip + '<span class="ico" style="' + st + '">' + ico + '</span><span class="fname"><b style="font-size:var(--size-m)">' + name + '</b></span></button>';
-  return '<button class="row" data-sub-key="' + h(key) + '" onclick="if(window.__subDragStop)return;' + fn + '">' + grip + '<span class="ico" style="' + st + '">' + ico + '</span><span class="fname"><b style="font-size:var(--size-m)">' + name + '</b><small>' + sm + '</small></span>' + ICON.chev + '</button>';
+  if (dis) return '<button class="row' + offCls + '" data-sub-key="' + h(key) + '" disabled style="opacity:.5;cursor:default">' + grip + '<span class="ico" style="' + st + '">' + ico + '</span><span class="fname"><b style="font-size:var(--size-m)">' + name + '</b></span></button>';
+  return '<button class="row' + offCls + '" data-sub-key="' + h(key) + '" onclick="if(window.__subDragStop)return;' + fn + '">' + grip + '<span class="ico" style="' + st + '">' + ico + '</span><span class="fname"><b style="font-size:var(--size-m)">' + name + '</b><small>' + sm + '</small></span>' + ICON.chev + '</button>';
 }
 function subOrderRows(group, items) {
   const valid = (items || []).filter(x => x && x[1]);

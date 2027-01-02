@@ -4,8 +4,9 @@ function renderMain() {
   const today = new Date().toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' });
   const c = S.fire ? S.fire.counts : null;
   const soon = (b = '작업중', sm = '준비 중', ico = ICON.soon) => '<button class="tile soon" disabled><span class="ico">' + ico + '</span><span class="ttx"><b>' + b + '</b><small>' + sm + '</small></span></button>';
-  // 노출현황에서 끈 칸: 소장 포함 모든 인원의 메인 화면에서 숨김
-  const t = (key, label, sub, ico) => menuOff(key) ? '' : '<button class="tile" onclick="tile(\'' + key + '\')"><span class="ico">' + ico + '</span><span class="ttx"><b>' + label + '</b><small>' + sub + '</small></span></button>';
+  const isOff = k => typeof menuRawOff === 'function' && menuRawOff(k);
+  // 노출현황에서 끈 칸: 소장 포함 모든 인원의 메인 화면에서 숨김 (소장은 점선으로 구분 표시)
+  const t = (key, label, sub, ico) => menuOff(key) ? '' : '<button class="tile' + (isOff(key) ? ' menu-off' : '') + '" onclick="tile(\'' + key + '\')"><span class="ico">' + ico + '</span><span class="ttx"><b>' + label + '</b><small>' + sub + '</small></span></button>';
   const bioCard = (typeof isMobileBioCapable === 'function' && isMobileBioCapable() && S.bioPrompt && u && !bioHasLocal(u.staff_id))
     ? '<div class="card strow" id="bioPromptCard" style="border:1px solid var(--blue)"><span class="fname"><b>이 휴대폰에 지문 로그인 등록</b><small>다음부터 PIN 대신 지문으로 바로 로그인할 수 있습니다.</small></span>' +
       '<button type="button" class="btn sm pri" id="btnBioPromptReg" onclick="bioRegisterNow()">지문 등록</button>' +
@@ -32,12 +33,12 @@ function renderMain() {
         '<span class="cs-alert-go">' + a.go + '</span></button>').join('') + '</div>'
     : '';
   const csBtn = (menuOff('inspect') || menuOff('inspect.cs')) ? '' :
-    '<div class="cs-quick-row"><button type="button" class="cs-quick" onclick="openCs()"><span class="cs-quick-l"><span class="cs-ico">⛑️</span>금일 공사장 점검</span>' +
+    '<div class="cs-quick-row"><button type="button" class="cs-quick' + ((isOff('inspect') || isOff('inspect.cs')) ? ' menu-off' : '') + '" onclick="openCs()"><span class="cs-quick-l"><span class="cs-ico">⛑️</span>금일 공사장 점검</span>' +
     '<span class="cs-quick-r">' + (csBad > 0 ? '<span class="optag hot">미흡 ' + csBad + '</span>' : '') + '<span class="optag">' + (csN != null ? csN + '곳 ›' : '바로가기 ›') + '</span></span></button>' +
     csAlertBox + '</div>';
   const gearSvg = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.86 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
   return topbar('잠실점 에비뉴엘 · ' + today, '업무지원') + '<div class="wrap" style="display:flex;flex-direction:column;gap:var(--sp-3)">' +
-    '<div class="verbar"><span class="verbar-r">' + (menuOff('liveboard') ? '' : '<button type="button" class="verbar-live" id="btnLiveBoard" onclick="openLiveBoard()">안전 현황판</button>') + '<button type="button" class="verbar-gear" id="btnOpenSet" onclick="openSet()" title="환경설정" aria-label="환경설정">' + gearSvg + '</button></span></div>' +
+    '<div class="verbar"><span class="verbar-r">' + (menuOff('liveboard') ? '' : '<button type="button" class="verbar-live' + (isOff('liveboard') ? ' menu-off' : '') + '" id="btnLiveBoard" onclick="openLiveBoard()">안전 현황판</button>') + '<button type="button" class="verbar-gear" id="btnOpenSet" onclick="openSet()" title="환경설정" aria-label="환경설정">' + gearSvg + '</button></span></div>' +
     bioCard +
     '<div class="grid6">' +
     t('docs', '서류작업', 'TBM' + (S.docs ? ' · 오늘 서명 ' + S.docs.signs + '명' : ' · 명일 작업 예정'), '📄') +
@@ -47,8 +48,8 @@ function renderMain() {
     t('cad', 'CAD', '도면 보기 · 올리기', '📐') +   // CAD (WS_CAD.md): 전 직원 열람·업로드. 환경설정에서 끄기 가능 (결정 210)
     (menuOff('mat') ? '' : soon('자재현황', '준비중', '📦')) +
     (menuOff('sugwang') ? '' : ((typeof isPcIdleTarget === 'function' ? isPcIdleTarget() : window.innerWidth >= 769)
-      ? '<button type="button" class="tile" onclick="openSugwang()"><span class="ico">⚡</span><span class="ttx"><b>수광비 자동입력</b><small>자동화 웹화면 연동</small></span></button>'
-      : '<button type="button" class="tile soon" style="opacity:.6;cursor:pointer" onclick="toast(\'수광비 자동입력은 PC에서 실행해 주세요.\')"><span class="ico">⚡</span><span class="ttx"><b>수광비 자동입력</b><small>PC 전용</small></span></button>')) +
+      ? '<button type="button" class="tile' + (isOff('sugwang') ? ' menu-off' : '') + '" onclick="openSugwang()"><span class="ico">⚡</span><span class="ttx"><b>수광비 자동입력</b><small>자동화 웹화면 연동</small></span></button>'
+      : '<button type="button" class="tile soon' + (isOff('sugwang') ? ' menu-off' : '') + '" style="opacity:.6;cursor:pointer" onclick="toast(\'수광비 자동입력은 PC에서 실행해 주세요.\')"><span class="ico">⚡</span><span class="ttx"><b>수광비 자동입력</b><small>PC 전용</small></span></button>')) +
     '</div>' + csBtn + mainTodo() + (typeof renderMainOps === 'function' ? renderMainOps() : '') +
     '</div>';
 }

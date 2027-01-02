@@ -104,7 +104,7 @@ declare
   ho_night record;
   cnt_day int := 0; cnt_night int := 0; cnt_risk int := 0; cnt_df int := 0; cnt_pop int := 0;
   anomalies jsonb := '[]'::jsonb;
-  a1 jsonb; a2 jsonb; a3 jsonb; a4 jsonb;
+  a1 jsonb; a2 jsonb; a3 jsonb; a4 jsonb; a5 jsonb := '[]'::jsonb;
   m_water int := 0; m_elec int := 0; m_ahu int := 0; m_eh int := 0;
   top5 jsonb := '[]'::jsonb;
   cal jsonb := '[]'::jsonb;
@@ -192,7 +192,30 @@ begin
    where not deleted and due_day between wd and wd + 2
      and not exists (select 1 from public.ws_anomaly_ack a where a.item_key = 'df:' || hj_id);
 
-  anomalies := a1 || a2 || a3 || a4;
+  begin
+    select coalesce(jsonb_agg(jsonb_build_object(
+      'key', 'th:' || t.id,
+      'cat', '열화상',
+      'txt', trim(coalesce(t.floor, '') || ' ' || t.panel_name) || ' 이상온도 (ΔT ' || to_char(round((greatest(t.r_temp, t.s_temp, t.t_temp, t.n_temp) - least(t.r_temp, t.s_temp, t.t_temp, t.n_temp))::numeric, 1), 'FM990.0') || '℃ · 최고 ' || to_char(round(greatest(t.r_temp, t.s_temp, t.t_temp, t.n_temp)::numeric, 1), 'FM990.0') || '℃)',
+      'go', 'thtrend',
+      'err', true
+    )), '[]'::jsonb) into a5
+      from (
+        select distinct on (panel_name)
+               id, floor, panel_name, r_temp, s_temp, t_temp, n_temp
+          from public.ws_thermal_trend
+         order by panel_name, check_ym desc, id desc
+      ) t
+     where (
+       (greatest(t.r_temp, t.s_temp, t.t_temp, t.n_temp) - least(t.r_temp, t.s_temp, t.t_temp, t.n_temp)) >= 5.0
+       or greatest(t.r_temp, t.s_temp, t.t_temp, t.n_temp) >= 60.0
+     )
+       and not exists (select 1 from public.ws_anomaly_ack a where a.item_key = 'th:' || t.id);
+  exception when undefined_table then
+    a5 := '[]'::jsonb;
+  end;
+
+  anomalies := a1 || a2 || a3 || a4 || a5;
 
   -- 6번 월말 결산 (상시 열람 · 매월 마지막 날 1일 전 기준 수집)
   select coalesce((select jsonb_array_length(mr2.stores) from public.meter_reads mr2 where mr2.kind = 'water' and mr2.ym = mc_ym), 0) into m_water;

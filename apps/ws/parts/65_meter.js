@@ -153,15 +153,19 @@ function mtMul(m) {
 }
 function mtLow(m) { return !m.broken && m.v !== '' && m.prev !== '' && mtNum(m.v) < mtNum(m.prev); }   // 계량기 교체일 수 있어 알리기만 함
 function mtEq(m) { return !m.broken && m.v !== '' && m.prev !== '' && mtNum(m.v) === mtNum(m.prev); }
-function mtDrop(m) {
-  if (m.broken || m.v === '' || m.prev === '' || mtLow(m) || mtEq(m)) return false;
-  const vs = String(m.v).replace(/,/g, ''), ps = String(m.prev).replace(/,/g, '');
-  if (!MT_NUM.test(vs) || !MT_NUM.test(ps)) return false;
+function mtAnomaly(m) {
+  if (m.broken) return '';
+  const u = mtUsage(m);
+  if (u.val === null || u.val <= 0) return '';
   const avg = Number((S.mt && S.mt.avg3 && S.mt.avg3[m.k]) || 0);
-  const use = (Number(vs) - Number(ps)) * mtMul(m);
-  return avg > 0 && use <= avg * 0.7;
+  if (!(avg > 0)) return '';
+  const pct = Math.round(((u.val - avg) / avg) * 100);
+  const avgTxt = Number.isInteger(avg) ? avg.toLocaleString('ko-KR') : Number(avg.toFixed(1)).toLocaleString('ko-KR');
+  if (pct >= 20) return '3개월 평균(' + avgTxt + ') 대비 +' + pct + '% 급증 (누수·오입력 확인)';
+  if (pct <= -20) return '3개월 평균(' + avgTxt + ') 대비 ' + pct + '% 급감 (계량기 이상·오입력 확인)';
+  return '';
 }
-function mtWarn(m) { return mtLow(m) ? '전월보다 적은 값입니다' : mtEq(m) ? '전월과 같은 값입니다' : mtDrop(m) ? '사용량이 줄었으니 계량기 이상 확인바람' : ''; }
+function mtWarn(m) { return mtLow(m) ? '전월보다 적은 값입니다' : mtEq(m) ? '전월과 같은 값입니다' : mtAnomaly(m); }
 function mtUsage(m) {
   const us = String((m && m.use) || '').replace(/,/g, '').trim();
   if (us !== '' && MT_SNUM.test(us) && us !== '-') {
@@ -199,11 +203,13 @@ function mtUseIn(i, j, el) {
   const m = S.mt.stores[i].meters[j];
   m.use = el.value.trim();
   mtUnsign(i); mtTouch(i);
-  const u = mtUsage(m), ue = el.closest('.mtuse');
+  const u = mtUsage(m), ue = el.closest('.mtuse'), c = el.closest('.mtc'), w = mtWarn(m);
   if (ue) ue.className = 'mtuse' + (u.bad ? ' bad' : '');
+  if (c) { c.classList.toggle('low', !!w); const lo = c.querySelector('.mtlow'); if (lo) lo.textContent = w; }
 }
 function mtUseBlur(i, j, el) {
   const m = S.mt.stores[i].meters[j];
+  const w = mtWarn(m); if (w) toast(w);
   if (m.use) return;
   const u = mtUsage(m);
   el.value = u.val !== null ? u.txt : '';
@@ -650,8 +656,8 @@ function mtExcelModel() {
   });
   return { title: y + '년 수검침 매장 전력사용량', prevLbl: pm + '월지침', curLbl: m + '월지침', ym: g.ym, items };
 }
-async function mtExcel() {
-  if (!await mtSave(true)) return;
+async function mtExcel(skipSave) {
+  if (!skipSave && !await mtSave(true)) return;
   const md = mtExcelModel();
   if (!md.items.length) return toast('매장과 검침값을 먼저 넣어 주세요');
   try { await loadExcelJs(); } catch (e) { return toast(e.message); }
@@ -799,4 +805,29 @@ async function mtPdf() {
   if (g.pdfUrl) return show();
   if (!await mtSave(true)) return;
   if (await mtBuildPdf(false)) show();
+}
+async function openMtLastMonthFile(kind) {
+  if (!window.WS_API) return toast('계량기 검침은 바로가기 앱(Supabase)에서만 열립니다');
+  const td = rwToday();
+  const [yy, mm] = td.slice(0, 7).split('-').map(Number);
+  const d = new Date(Date.UTC(yy, mm - 2, 1));
+  const prevYm = d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+  let r;
+  try { r = await call('mtGet', kind, prevYm); } catch (e) { return; }
+  if (!r || !r.ok || !Array.isArray(r.stores) || !r.stores.length || !r.saved) {
+    return toast(prevYm + ' 저장된 ' + (kind === 'water' ? '수도' : '전기') + ' 검침 데이터가 없습니다');
+  }
+  mtClear();
+  S.mt = { kind, ym: prevYm, stores: null, ph: {}, avg3: {}, mgr: false, list: false, fromList: false, idx: 0, removed: [], reordered: false };
+  mtSet(r);
+  if (kind === 'water') {
+    if (await mtBuildPdf(false) && S.mt && S.mt.pdfUrl) {
+      const a = document.createElement('a');
+      a.href = S.mt.pdfUrl;
+      a.dataset.pv = JSON.stringify({ name: prevYm + '_수도계량기_검침표.pdf', sub: prevYm });
+      pdfOpen(a);
+    }
+  } else {
+    await mtExcel(true);
+  }
 }

@@ -317,6 +317,7 @@ function opsGo(go) {
   else if (go === 'eh') openEh();
   else if (go === 'df') openDf();
   else if (go === 'ahu') openAhu();
+  else if (go === 'thtrend') openThTrend();
   else if (go === 'fire') window.go('fire');
 }
 
@@ -495,12 +496,15 @@ function renderOpsPanel() {
     const start = mc.startDate || mc.openDate || '';
     const mcRange = cutoff ? ('수집 기준일: ' + h(cutoff) + ' (말일 1일 전)') : '매월 말일 1일 전 기준 수집';
     const rangeSub = (start && cutoff) ? (h(start) + ' ~ ' + h(cutoff) + ' 기준') : '말일 1일 전 기준';
+    const td = rwToday();
+    const [ty, tm] = td.slice(0, 7).split('-').map(Number);
+    const pd = new Date(Date.UTC(ty, tm - 2, 1));
+    const prevYm = pd.getUTCFullYear() + '-' + String(pd.getUTCMonth() + 1).padStart(2, '0');
     return '<div class="card"><div class="card-hd"><span>' + h(mc.ym || '') + ' 월말 결산 보고서</span><span class="optag">' + mcRange + '</span></div>' +
       '<div class="strow"><span class="fname"><b>월간 안전·예방 성과 보고서 (PDF)</b><small>' + rangeSub + ' · 점검률 · 위험시정 · 종이절감</small></span><button type="button" class="btn sm pri" onclick="openMonthlyReport()">열기 ›</button></div>' +
-      '<div class="strow"><span class="fname"><b>수도계량기 검침표 (PDF)</b><small>' + rangeSub + ' · 저장 매장 ' + (mc.water || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'water\')">열기 ›</button></div>' +
-      '<div class="strow"><span class="fname"><b>전기계량기 검침 (엑셀)</b><small>' + rangeSub + ' · 저장 매장 ' + (mc.elec || 0) + '곳</small></span><button type="button" class="btn sm" onclick="openMt(\'elec\')">열기 ›</button></div>' +
-      '<div class="strow"><span class="fname"><b>AHU·온습도·공조기 리포트</b><small>' + rangeSub + ' · AHU 기록 ' + (mc.ahu || 0) + '일</small></span><button type="button" class="btn sm" onclick="openRep(\'hvac\')">열기 ›</button></div>' +
-      '<div class="strow"><span class="fname"><b>수광비 자동입력 데이터 연동</b><small>계량기 검침 내보내기 · 정산 결과 저장</small></span><button type="button" class="btn sm pri" onclick="openSugwang()">연동 ›</button></div></div>';
+      '<div class="strow"><span class="fname"><b>수도계량기 검침표 (PDF)</b><small>지난달(' + h(prevYm) + ') 월말 검침표 PDF 바로 열기</small></span><button type="button" class="btn sm" onclick="openMtLastMonthFile(\'water\')">열기 ›</button></div>' +
+      '<div class="strow"><span class="fname"><b>전기계량기 검침 (엑셀)</b><small>지난달(' + h(prevYm) + ') 월말 검침표 엑셀 바로 받기</small></span><button type="button" class="btn sm" onclick="openMtLastMonthFile(\'elec\')">열기 ›</button></div>' +
+      '<div class="strow"><span class="fname"><b>AHU·온습도·공조기 리포트</b><small>' + rangeSub + ' · AHU 기록 ' + (mc.ahu || 0) + '일</small></span><button type="button" class="btn sm" onclick="openRep(\'hvac\')">열기 ›</button></div></div>';
   }
   if (opsActive === 'repeat') {
     const top = o.repeatTop5 || [];
