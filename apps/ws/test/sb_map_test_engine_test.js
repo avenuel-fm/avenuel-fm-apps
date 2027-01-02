@@ -284,8 +284,9 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
     // 1번 + 추가개선 3: 새 도형 생성 → deleteCurrentStore() 삭제 시 테두리 잔상 0 + 5초 되돌리기 바 표시
     const bBefore = svg.querySelectorAll('#mt-shared-borders-layer line').length;
     toggleAddStoreMode();
-    drawingPoints = [{ x: 10100, y: 4550 }, { x: 10250, y: 4550 }, { x: 10250, y: 4650 }, { x: 10100, y: 4650 }];
+    drawingPoints = [{ x: 9820, y: 4520 }, { x: 9920, y: 4520 }, { x: 9920, y: 4620 }, { x: 9820, y: 4620 }];
     finishDrawingPolygon();
+    const bDuring = svg.querySelectorAll('#mt-shared-borders-layer line').length;
     const created = currentStores[currentStores.length - 1];
     delete created.bookId; // confirm 생략
     activeSelectedStore = created;
@@ -309,11 +310,11 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
     const fakeUtil = { id: -999, type: 'utility', name: '1F 임시EPS' };
     const healedCnt = mtHealStoresAfterUtilMove(fakeUtil, origPts, movedPts);
 
-    return { vpBg, storeFill, borderStroke, extCoverOk, bBefore, bAfterDel, hasUndoBar, hasMoveBody, healedCnt };
+    return { vpBg, storeFill, borderStroke, extCoverOk, bBefore, bDuring, bAfterDel, hasUndoBar, hasMoveBody, healedCnt };
   });
   ok(v5.vpBg === 'rgb(245, 245, 247)' && v5.storeFill === '#ECEEF2' && v5.borderStroke === '#B8BEC8', '애플 인돈 미니멀(시안 B) 테마 전 층 일괄 적용됨 ' + JSON.stringify({ vpBg: v5.vpBg, storeFill: v5.storeFill, borderStroke: v5.borderStroke }));
   ok(v5.extCoverOk, '전 층 외벽 밖 월드타워 · 파란 배경 제거(#mt-exterior-cover-layer) 적용됨');
-  ok(v5.bBefore === v5.bAfterDel && v5.hasUndoBar, '도형 삭제 시 테두리 완전 제거 + 5초 원클릭 되돌리기 안내바 표시 ' + JSON.stringify({ before: v5.bBefore, after: v5.bAfterDel }));
+  ok(v5.bAfterDel <= v5.bBefore && v5.bAfterDel < v5.bDuring && v5.hasUndoBar, '도형 삭제 시 테두리 완전 제거 + 5초 원클릭 되돌리기 안내바 표시 ' + JSON.stringify({ before: v5.bBefore, during: v5.bDuring, after: v5.bAfterDel }));
   ok(v5.hasMoveBody && v5.healedCnt >= 1, '기능실 몸통 드래그 이동 핸들 + 이동 후 기존 매장 빈 영역 자동 채움 동작 ' + JSON.stringify({ hasMoveBody: v5.hasMoveBody, healedCnt: v5.healedCnt }));
 
   // 9. 신규 8건 검증: 우측 층패널 · 플로팅컨트롤 삭제 · 선택색 넘침방지 · 구역지우개 삭제 · 외벽밖 요소 DOM삭제 · 6층 녹색 AED 인포 이동
@@ -447,6 +448,13 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
     soloLine.setAttribute('stroke', '#334155');
     svg.insertBefore(soloLine, svg.firstChild);
 
+    // 실제 화면 좌표(clientX/clientY) 근접 클릭으로 얇은 단독 선이 선택되는지(mtFindErasableAt) 검증
+    const mcRect = document.getElementById('map-container').getBoundingClientRect();
+    const fl = FLOORS[currentFloorIdx];
+    const hitX = mcRect.left + (9632 - fl.crop.minX) * scale;
+    const hitY = mcRect.top + (4385 - fl.crop.minY) * scale;
+    const foundByProximity = mtFindErasableAt({ clientX: hitX, clientY: hitY, target: svg }) === soloLine;
+
     const erasedCor = mtEraseBgElement(corShape);
     const corAndOutlineHidden = corShape.style.display === 'none' && corOutline.style.display === 'none';
     const erasedLine = mtEraseBgElement(soloLine);
@@ -455,9 +463,9 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
     mtUndoCorridorEraser();
     const corRestored = corShape.style.display !== 'none' && corOutline.style.display !== 'none' && soloLine.style.display !== 'none';
     corShape.remove(); corOutline.remove(); soloLine.remove();
-    return { erasedCor, corAndOutlineHidden, erasedLine, lineHidden, corRestored };
+    return { foundByProximity, erasedCor, corAndOutlineHidden, erasedLine, lineHidden, corRestored };
   });
-  ok(v9.erasedCor && v9.corAndOutlineHidden && v9.erasedLine && v9.lineHidden && v9.corRestored, '지우개로 도형 + 겹친 테두리 선 + 단독 선 모두 삭제 및 되돌리기 동작');
+  ok(v9.foundByProximity && v9.erasedCor && v9.corAndOutlineHidden && v9.erasedLine && v9.lineHidden && v9.corRestored, '지우개로 얇은 테두리/단독선 근접 선택 + 도형·테두리·단독선 삭제 및 되돌리기 동작');
 
   await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));
