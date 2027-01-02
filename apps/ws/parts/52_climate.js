@@ -647,7 +647,7 @@ async function kwSave() {
 /* ── 메인 「온습도 · 공조기 · 에어커튼 미입력」 (결정 194 확장): 4개 항목 중 1건이라도 미입력이면 완료 전까지 계속 표시 ── */
 function mainTodo() {
   const t = S.acTodo;
-  if (!t || !t.ok || menuOff('docs') || menuOff('docs.ahu')) return '';
+  if (!t || !t.ok || t.closed || menuOff('docs') || menuOff('docs.ahu')) return '';
   const ahuN = Number(t.ahu) || 0, climN = Number(t.clim) || 0, hvacN = Number(t.hvac) || 0, curN = Number(t.curtain) || 0;
   if (!ahuN && !climN && !hvacN && !curN) return '';
   const b = (fn, lbl, n, unit) => n ? '<button class="btn" onclick="' + fn + '">' + lbl + ' <b>' + n + unit + '</b>' + ICON.next + '</button>' : '';

@@ -207,7 +207,12 @@ begin
   else d := wd - 1; lbl := '어제'; end if;
 
   is_closed := exists (select 1 from public.roster_closed_days c where c.closed_date = d)
-               or exists (select 1 from public.ahu_temp t where t.log_date = d and t.closed);
+               or exists (select 1 from public.ahu_temp t where t.log_date = d and t.closed)
+               or exists (
+                 select 1 from public.roster r
+                  where r.ym = to_char(d, 'YYYY-MM') and not r.deleted
+                    and btrim(coalesce(r.days ->> (extract(day from d)::int - 1), '')) in ('점휴', '휴점')
+               );
 
   if not is_closed then
     select count(*)::int into miss_ahu
@@ -228,8 +233,8 @@ begin
     'ok', true, 'day', d, 'when', lbl, 'closed', is_closed,
     'ahu', miss_ahu,
     'clim', miss_clim,
-    'hvac', public.ws_usage_missing('hvac', d),
-    'curtain', public.ws_usage_missing('curtain', d)
+    'hvac', case when is_closed then 0 else public.ws_usage_missing('hvac', d) end,
+    'curtain', case when is_closed then 0 else public.ws_usage_missing('curtain', d) end
   );
 end $$;
 
@@ -238,3 +243,29 @@ revoke all on function public.ws_att_data(public.staff, text), public.ws_att_put
   from public, anon, authenticated;
 grant execute on function public.ws_att_put(text, text, jsonb, jsonb, jsonb),
   public.ws_climate_get(text), public.ws_usage_todo(text) to authenticated, anon;
+
+-- 이미 등록된 점휴일(roster_closed_days)에 대해 미가동 기본 행이 비어 있으면 보충
+do $$
+declare
+  cd date;
+begin
+  for cd in select closed_date from public.roster_closed_days loop
+    if to_regclass('public.ahu_temp') is not null then
+      insert into public.ahu_temp (log_date, closed, authors, editor, updated_at)
+      values (cd, true, array['시스템'], '시스템', now())
+      on conflict (log_date) do nothing;
+    end if;
+    if to_regclass('public.equip_usage') is not null and to_regclass('public.ahu_unit') is not null then
+      insert into public.equip_usage (kind, log_date, unit, start_min, end_min, off, editor, updated_at, src)
+      select 'hvac', cd, u.no, null, null, true, '시스템', now(), 'closed'
+      from public.ahu_unit u where u.active
+      on conflict (kind, log_date, unit) do nothing;
+    end if;
+    if to_regclass('public.equip_usage') is not null and to_regclass('public.curtain_unit') is not null then
+      insert into public.equip_usage (kind, log_date, unit, start_min, end_min, off, editor, updated_at, src)
+      select 'curtain', cd, c.key, null, null, true, '시스템', now(), 'closed'
+      from public.curtain_unit c where c.active
+      on conflict (kind, log_date, unit) do nothing;
+    end if;
+  end loop;
+end $$;
