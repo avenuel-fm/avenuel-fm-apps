@@ -159,6 +159,45 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
   ok(v2.hasBackCorRadio && v2.corPeView === 'none' && v2.corPeEdit !== 'none', '기능실 영업창고→후방복도 변경 · 평소 클릭불가 / 편집모드 클릭가능 ' + JSON.stringify({ corPeView: v2.corPeView, corPeEdit: v2.corPeEdit }));
   ok(v2.hiddenOn && !v2.hiddenAfterFl, '도형 전부 숨기기 토글 동작 및 층 이동 시 자동 다시 보이기');
 
+  // 6. 신규 5건 검증: ① 남색 층표시·40px 버튼 ② 시작 시 층선택 패널 기본 숨김 ③ 외벽 곡선 도형 직선화 ④ 매장명 이동 가능 ⑤ 첫 점 수직/수평/45° 가이드·스냅
+  const v3 = await f.evaluate(() => {
+    const floorHidden = document.getElementById('floor-panel').classList.contains('hidden');
+    const bigBtnCs = getComputedStyle(document.getElementById('btn-map-floor'));
+    const upBtnCs = getComputedStyle(document.getElementById('btn-floor-up'));
+    // 첫 점(10000, 4400) 기준 수직·수평·45도 자석 스냅 + 가이드라인 확인
+    drawingPoints = [{ x: 10000, y: 4400 }];
+    const sV = mtSnapToFirstPoint({ x: 10005, y: 4600 }, true);
+    const hasGuide = !!document.querySelector('#mt-first-pt-guide line');
+    const sH = mtSnapToFirstPoint({ x: 10200, y: 4404 }, false);
+    const s45 = mtSnapToFirstPoint({ x: 10102, y: 4498 }, false);
+    mtClearFirstPtGuide();
+    drawingPoints = [];
+    // 곡선 외벽 점 5개 → 외벽 바깥 직선 모서리로 단순화 확인
+    const wallSegs = [[{ x: 10500, y: 4000 }, { x: 10500, y: 4900 }]];
+    const curved = [{ x: 10300, y: 4200 }, { x: 10500, y: 4200 }, { x: 10498, y: 4300 }, { x: 10497, y: 4400 }, { x: 10500, y: 4500 }, { x: 10300, y: 4500 }];
+    const sq = mtSquareOuterWallRun(curved, wallSegs);
+    // 매장 도형 편집 진입 시 매장명 이동 가능(lbl-movable + pointerEvents auto)
+    const ch = currentStores.find(s => s.name === '샤넬');
+    startShapeEdit(ch);
+    const lblMovable = ch.textElement.classList.contains('lbl-movable') && getComputedStyle(ch.textElement).pointerEvents !== 'none';
+    endShapeEdit();
+    return {
+      floorHidden,
+      bigBg: bigBtnCs.backgroundColor,
+      bigH: parseFloat(bigBtnCs.height),
+      upH: parseFloat(upBtnCs.height),
+      sV, sH, s45, hasGuide,
+      sqLen: sq ? sq.length : 0,
+      sqMaxX: sq ? Math.max(...sq.map(q => q.x)) : 0,
+      lblMovable
+    };
+  });
+  ok(v3.floorHidden, '지도 시작 시 층 선택 화면(#floor-panel) 기본 숨김');
+  ok(v3.bigBg === 'rgb(30, 58, 95)' && v3.bigH === 40 && v3.upH === 40, '층표시 디자인 가이드 남색(#1E3A5F) · 위아래 버튼 40px 맞춤 ' + JSON.stringify({ bigBg: v3.bigBg, bigH: v3.bigH, upH: v3.upH }));
+  ok(v3.sqLen > 0 && v3.sqLen < 6 && v3.sqMaxX > 10500, '곡선 외벽 매장 도형 → 외벽 바깥쪽 직선 사각형 모서리로 단순화됨 ' + JSON.stringify({ sqLen: v3.sqLen, sqMaxX: v3.sqMaxX }));
+  ok(v3.lblMovable, '매장 도형 편집 시 매장명 드래그 이동 활성화됨');
+  ok(v3.hasGuide && v3.sV.x === 10000 && v3.sH.y === 4400 && Math.abs((v3.s45.x - 10000) - (v3.s45.y - 4400)) < 0.2, '첫 점 기준 수직·수평·45° 가이드라인 및 자석 스냅 동작');
+
   await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));
 

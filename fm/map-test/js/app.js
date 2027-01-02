@@ -407,6 +407,10 @@
                         return;
                     }
                 }
+                if (drawingPoints.length > 0 && typeof mtSnapToFirstPoint === 'function') {
+                    const snapped0 = mtSnapToFirstPoint({ x: ptX, y: ptY }, false);
+                    ptX = snapped0.x; ptY = snapped0.y;
+                }
                 drawingPoints.push({ x: ptX, y: ptY });
                 updateDrawingPreview(ptX, ptY);
                 return;

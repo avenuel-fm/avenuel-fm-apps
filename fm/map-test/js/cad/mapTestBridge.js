@@ -80,10 +80,11 @@
 
         targets.forEach(g => g.setAttribute('clip-path', 'url(#mt-outer-wall-clip)'));
 
-        // 외벽 밖까지 그려진 매장·기능실의 이름표를 보이는 안쪽 영역 중심으로 보정
+        // 외벽 밖까지 그려진 매장·기능실의 이름표를 보이는 안쪽 영역 중심으로 보정 (사용자가 직접 끌어 옮긴 매장명은 유지!)
         if (typeof polygonClipping !== 'undefined' && typeof rtPathPoints === 'function') {
             (currentStores || []).forEach(s => {
                 if (!s || !s.polygonElement || !s.textElement) return;
+                if ((+s.textElement.dataset.lblDx || 0) !== 0 || (+s.textElement.dataset.lblDy || 0) !== 0) return;
                 const pts = rtPathPoints(s.polygonElement);
                 if (!pts || pts.length < 3) return;
                 const ring = pts.map(p => [p.x, p.y]);
@@ -182,12 +183,152 @@
         }
     }
 
-    // 4. 도형 맞춤 정리 개편: 기존 도형 유지 + 겹쳐 들어간 도형 겹침 제거(벽면 밀착) + 공유 경계선 1줄 정리 (외벽 자르기 X)
+    // 3번(신규): 외벽 곡선을 따라 수많은 점으로 그려진 매장 도형을 외벽 바깥쪽 직선 사각형 모서리로 단순화 (바깥 부분은 외벽 클리핑으로 숨김)
+    function mtSquareOuterWallRun(pts, wallSegs) {
+        if (!pts || pts.length < 5 || !wallSegs || !wallSegs.length) return null;
+        const distToWall = p => {
+            let best = Infinity;
+            for (const [a, b] of wallSegs) {
+                const q = typeof projectPointToSegment === 'function' ? projectPointToSegment(p, a, b) : a;
+                const d = Math.hypot(p.x - q.x, p.y - q.y);
+                if (d < best) best = d;
+            }
+            return best;
+        };
+        const onWall = pts.map(p => distToWall(p) <= 10);
+        const firstOff = onWall.indexOf(false);
+        if (firstOff < 0) return null;
+
+        // 비-외벽 점에서 시작하도록 회전해 곡선 구간이 끊기지 않게 함
+        const n = pts.length;
+        const rotPts = pts.slice(firstOff).concat(pts.slice(0, firstOff));
+        const rotOn = onWall.slice(firstOff).concat(onWall.slice(0, firstOff));
+
+        const interiorPts = rotPts.filter((_, i) => !rotOn[i]);
+        const icx = interiorPts.reduce((s, p) => s + p.x, 0) / interiorPts.length;
+        const icy = interiorPts.reduce((s, p) => s + p.y, 0) / interiorPts.length;
+
+        let changed = false;
+        const out = [];
+        for (let i = 0; i < n;) {
+            if (!rotOn[i]) { out.push(rotPts[i]); i++; continue; }
+            let j = i;
+            while (j + 1 < n && rotOn[j + 1]) j++;
+            const runLen = j - i + 1;
+            if (runLen >= 3) {
+                // 외벽 곡선 구간(runLen >= 3) → 양 끝점 + 외벽 바깥쪽 직각 모서리 1~2개로 교체
+                const pStart = rotPts[i], pEnd = rotPts[j];
+                const runPts = rotPts.slice(i, j + 1);
+                let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+                runPts.forEach(q => {
+                    if (q.x < minX) minX = q.x; if (q.x > maxX) maxX = q.x;
+                    if (q.y < minY) minY = q.y; if (q.y > maxY) maxY = q.y;
+                });
+                const midX = (minX + maxX) / 2, midY = (minY + maxY) / 2;
+                const pad = 22;
+                const outX = midX >= icx ? (maxX + pad) : (minX - pad);
+                const outY = midY >= icy ? (maxY + pad) : (minY - pad);
+                out.push(pStart, { x: Math.round(outX * 10) / 10, y: Math.round(outY * 10) / 10 }, pEnd);
+                changed = true;
+            } else {
+                for (let k = i; k <= j; k++) out.push(rotPts[k]);
+            }
+            i = j + 1;
+        }
+        return changed && out.length >= 3 ? out : null;
+    }
+
+    function mtCollectWallSegs() {
+        const area = typeof wallArea === 'function' ? wallArea(0) : null;
+        if (!area || !area.length) return [];
+        const segs = [];
+        area.forEach(poly => poly.forEach(ring => {
+            for (let i = 0; i < ring.length - 1; i++) {
+                segs.push([{ x: ring[i][0], y: ring[i][1] }, { x: ring[i + 1][0], y: ring[i + 1][1] }]);
+            }
+        }));
+        return segs;
+    }
+
+    // 5번(신규): 도형 그리기 시 첫 번째 찍은 점(drawingPoints[0]) 기준 수직 / 수평 / 45° 가이드라인 & 자석 스냅
+    function mtClearFirstPtGuide() {
+        const svgEl = (typeof mapContainer !== 'undefined' && mapContainer) ? mapContainer.querySelector('svg') : document.querySelector('#map-container svg');
+        svgEl?.querySelector('#mt-first-pt-guide')?.remove();
+    }
+
+    function mtSnapToFirstPoint(pt, drawGuide) {
+        if (!pt || typeof drawingPoints === 'undefined' || !drawingPoints || drawingPoints.length < 1) {
+            if (drawGuide) mtClearFirstPtGuide();
+            return pt;
+        }
+        const p0 = drawingPoints[0];
+        const sc = (typeof scale !== 'undefined' && scale > 0) ? scale : 1;
+        const tol = 14 / sc;
+        const dx = pt.x - p0.x, dy = pt.y - p0.y;
+        let out = { x: pt.x, y: pt.y };
+        let label = '';
+
+        if (Math.hypot(dx, dy) > tol) {
+            if (Math.abs(dx) <= tol) {
+                out.x = p0.x;
+                label = '수직';
+            } else if (Math.abs(dy) <= tol) {
+                out.y = p0.y;
+                label = '수평';
+            } else if (Math.abs(Math.abs(dx) - Math.abs(dy)) / Math.SQRT2 <= tol) {
+                const avg = (Math.abs(dx) + Math.abs(dy)) / 2;
+                out.x = p0.x + (dx >= 0 ? avg : -avg);
+                out.y = p0.y + (dy >= 0 ? avg : -avg);
+                label = '45°';
+            }
+        }
+
+        if (drawGuide) {
+            mtClearFirstPtGuide();
+            if (label) {
+                const svgEl = (typeof mapContainer !== 'undefined' && mapContainer) ? mapContainer.querySelector('svg') : document.querySelector('#map-container svg');
+                if (svgEl) {
+                    const g = document.createElementNS(SVG_NS, 'g');
+                    g.setAttribute('id', 'mt-first-pt-guide');
+                    g.setAttribute('style', 'pointer-events:none;');
+                    const ln = document.createElementNS(SVG_NS, 'line');
+                    ln.setAttribute('x1', p0.x.toFixed(1));
+                    ln.setAttribute('y1', p0.y.toFixed(1));
+                    ln.setAttribute('x2', out.x.toFixed(1));
+                    ln.setAttribute('y2', out.y.toFixed(1));
+                    ln.setAttribute('stroke', '#1E3A5F');
+                    ln.setAttribute('stroke-width', (1.8 / sc).toFixed(2));
+                    ln.setAttribute('stroke-dasharray', `${(6 / sc).toFixed(1)},${(4 / sc).toFixed(1)}`);
+                    g.appendChild(ln);
+                    const dot = document.createElementNS(SVG_NS, 'circle');
+                    dot.setAttribute('cx', out.x.toFixed(1));
+                    dot.setAttribute('cy', out.y.toFixed(1));
+                    dot.setAttribute('r', (5 / sc).toFixed(2));
+                    dot.setAttribute('fill', '#1E3A5F');
+                    g.appendChild(dot);
+                    const tx = document.createElementNS(SVG_NS, 'text');
+                    tx.setAttribute('x', ((p0.x + out.x) / 2).toFixed(1));
+                    tx.setAttribute('y', ((p0.y + out.y) / 2 - 8 / sc).toFixed(1));
+                    tx.setAttribute('text-anchor', 'middle');
+                    tx.setAttribute('fill', '#1E3A5F');
+                    tx.setAttribute('font-size', (12 / sc).toFixed(1));
+                    tx.setAttribute('font-weight', '700');
+                    tx.textContent = label;
+                    g.appendChild(tx);
+                    svgEl.appendChild(g);
+                }
+            }
+        }
+        return out;
+    }
+
+    // 4. 도형 맞춤 정리 개편: 외벽 곡선 도형 직선화 + 겹침 자동 제거 + 공유 경계선 1줄 정리 (외벽 자르기 X)
     function mtRunShapeNormalize() {
         if (typeof polygonClipping === 'undefined' || typeof rtPathPoints !== 'function') {
             mtSyncAll();
             return;
         }
+        const wallSegs = mtCollectWallSegs();
         const rank = s => (s.type === 'utility' ? 2 : 0) + (s.isCustom ? 1 : 0);
         const list = (currentStores || [])
             .filter(s => s && s.polygonElement && !(typeof isCorridorEl === 'function' && isCorridorEl(s.polygonElement)) && !(typeof isImmutableStore === 'function' && isImmutableStore(s.name)))
@@ -205,8 +346,17 @@
         if (typeof pushUndoState === 'function') pushUndoState('도형 맞춤 정리');
 
         list.forEach(s => {
-            const origPts = rtPathPoints(s.polygonElement);
+            let origPts = rtPathPoints(s.polygonElement);
             if (!origPts || origPts.length < 3) return;
+            let modified = false;
+
+            // (1) 외벽 곡선을 따라 수많은 점이 찍힌 도형 → 외벽 바깥쪽 직선 모서리로 단순화
+            const squared = mtSquareOuterWallRun(origPts, wallSegs);
+            if (squared) {
+                origPts = squared;
+                modified = true;
+            }
+
             let cur = toRing(origPts);
             let subtracted = false;
 
@@ -224,24 +374,27 @@
                 } catch (e) {}
             }
 
-            if (subtracted) {
-                let best = null, bestA = 0;
-                cur.forEach(poly => {
-                    if (!poly || !poly[0] || poly[0].length < 4) return;
-                    const a = ringArea(poly[0]);
-                    if (a > bestA) { bestA = a; best = poly[0]; }
-                });
-                if (best && bestA > 20) {
-                    const nextPts = best.slice(0, -1).map(q => ({ x: Math.round(q[0] * 10) / 10, y: Math.round(q[1] * 10) / 10 }));
-                    if (nextPts.length >= 3) {
-                        const d = 'M ' + nextPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' L ') + ' Z';
-                        s.polygonElement.setAttribute('d', d);
-                        if (s.isCustom && typeof persistCustomShape === 'function') persistCustomShape(s.polygonElement);
-                        if (typeof shapeRelabel === 'function') shapeRelabel(s, true);
-                        fixedPolys.push(toRing(nextPts));
-                        changedCnt++;
-                        return;
+            if (subtracted || modified) {
+                let nextPts = origPts;
+                if (subtracted) {
+                    let best = null, bestA = 0;
+                    cur.forEach(poly => {
+                        if (!poly || !poly[0] || poly[0].length < 4) return;
+                        const a = ringArea(poly[0]);
+                        if (a > bestA) { bestA = a; best = poly[0]; }
+                    });
+                    if (best && bestA > 20) {
+                        nextPts = best.slice(0, -1).map(q => ({ x: Math.round(q[0] * 10) / 10, y: Math.round(q[1] * 10) / 10 }));
                     }
+                }
+                if (nextPts.length >= 3) {
+                    const d = 'M ' + nextPts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' L ') + ' Z';
+                    s.polygonElement.setAttribute('d', d);
+                    if (s.isCustom && typeof persistCustomShape === 'function') persistCustomShape(s.polygonElement);
+                    if (typeof shapeRelabel === 'function') shapeRelabel(s, true);
+                    fixedPolys.push(toRing(nextPts));
+                    changedCnt++;
+                    return;
                 }
             }
             fixedPolys.push(toRing(origPts));
@@ -251,7 +404,7 @@
         mtSyncAll();
         if (typeof showToast === 'function') {
             showToast(changedCnt > 0
-                ? `도형 맞춤 정리 완료: 겹침 ${changedCnt}건 보정 및 공유 경계선 1줄 정리`
+                ? `도형 맞춤 정리 완료: ${changedCnt}건 보정 및 공유 경계선 1줄 정리`
                 : '공유 경계선을 1줄로 정리했습니다. (겹침 없음)', 2200);
         }
     }
@@ -383,22 +536,35 @@
 
         wrap('renderFloorZones', mtSyncAll);
         wrap('bringZoneLayersToFront', mtSyncAll);
-        wrap('finishDrawingPolygon', mtSyncAll);
+        wrap('finishDrawingPolygon', () => { mtClearFirstPtGuide(); mtSyncAll(); });
         wrap('saveStoreEdit', mtSyncAll);
         wrap('renderFloorUtilityLines', mtRenderBadgesAndMissing);
 
-        // 층 이동 시 「도형 전부 숨기기」 자동 해제 + 빨간 층 표시 갱신
+        // 4번(신규): 매장 도형 편집 진입 시 매장명 드래그 이동 보장
+        wrap('startShapeEdit', () => {
+            if (typeof shapeEdit !== 'undefined' && shapeEdit && shapeEdit.store && shapeEdit.store.textElement) {
+                const te = shapeEdit.store.textElement;
+                te.classList.add('lbl-movable');
+                te.style.pointerEvents = 'auto';
+                te.style.cursor = 'move';
+            }
+        });
+
+        // 층 이동 시 「도형 전부 숨기기」 자동 해제 + 층 표시 갱신
         wrap('selectFloor', () => {
             if (mtHideAllShapes) mtSetHideAllShapes(false);
+            mtClearFirstPtGuide();
             mtSyncAll();
         });
 
         // 매장 추가/편집 모드 진입·종료 시 body.mt-shape-edit-mode 토글 (후방복도 편집 전용 클릭 허용)
         wrap('toggleAddStoreMode', () => {
             document.body.classList.toggle('mt-shape-edit-mode', typeof isDrawingMode !== 'undefined' && !!isDrawingMode);
+            if (typeof isDrawingMode === 'undefined' || !isDrawingMode) mtClearFirstPtGuide();
         });
         wrap('exitAddStoreMode', () => {
             document.body.classList.remove('mt-shape-edit-mode');
+            mtClearFirstPtGuide();
         });
     }
 
@@ -410,6 +576,9 @@
         mtToggleHideAllShapes,
         mtSetHideAllShapes,
         mtRunShapeNormalize,
+        mtSquareOuterWallRun,
+        mtSnapToFirstPoint,
+        mtClearFirstPtGuide,
         mtCopyWallAndUtils,
         mtSyncAll
     });
