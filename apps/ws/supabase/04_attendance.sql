@@ -79,6 +79,7 @@ begin
         'sec', coalesce(r.section, ''), 'role', coalesce(r.role, ''), 'name', coalesce(r.name, ''),
         'v', case when coalesce(r.name, '') <> '' then public.ws_at_value(r.name, r.days, d) else '' end,
         'raw', coalesce(r.days ->> (extract(day from d)::int - 1), ''),
+        'days', coalesce(r.days, '[]'::jsonb),
         'fix', (select case when c.new_value <> '(되돌림)' then jsonb_build_object('by', coalesce(c.changed_by, ''),
                        'at', to_char(c.changed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS')) end
                 from public.roster_changes c where c.day = d and c.name = r.name and not c.deleted and coalesce(r.name, '') <> ''

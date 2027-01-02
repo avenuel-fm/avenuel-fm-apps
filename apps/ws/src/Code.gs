@@ -1504,20 +1504,22 @@ function attGet(token, date) {
     const di = ym + '-' + (i < 10 ? '0' : '') + i;
     ju.push(rows.filter(function (p) { return p.name && atIsDay_(atValue_(p, di, fixes, hol)); }).length);
   }
+  const closedRaw = String(setting_('점휴_' + ym) || '');
+  const closedDays = closedRaw ? closedRaw.split(',').map(Number).filter(function (x) { return x >= 1 && x <= last; }).sort(function (a, b) { return a - b; }) : [];
   return {
-    ok: true, date: d, today: workDay_(Date.now()), months: months, ju: rows.length ? ju : [],
+    ok: true, date: d, today: workDay_(Date.now()), months: months, closedDays: closedDays, ju: rows.length ? ju : [],
     upBy: rows.length ? rows[0].by : '', upAt: rows.length ? rows[0].at : '',
     canFix: rows.length ? atCanFix_(me, d, rows, fixes, hol) : false, canBoss: atBoss_(me, rows), canHol: atLead_(me, rows), canStaff: atStaffBoss_(me, rows),
     people: rows.map(function (p) {
       const f = p.name ? fixes[d + '|' + p.name] : null;
-      return { sec: p.sec, role: p.role, name: p.name, v: p.name ? atValue_(p, d, fixes, hol) : '', raw: String(p.days[Number(d.slice(8, 10)) - 1] || ''),
+      return { sec: p.sec, role: p.role, name: p.name, v: p.name ? atValue_(p, d, fixes, hol) : '', raw: String(p.days[Number(d.slice(8, 10)) - 1] || ''), days: p.days,
         fix: f ? { by: f.by, at: f.at } : null, hol: p.name ? String(hol[p.name] || '') : '', part: p.name && parts[p.name] != null ? parts[p.name] : null };
     })
   };
 }
 
 /** 엑셀 한 달 저장 (화면에서 읽은 줄). 같은 달은 예전 줄 삭제여부=Y. 고친 값·기본 휴일은 그대로 */
-function attPut(token, ym, rows, fileB64) {
+function attPut(token, ym, rows, fileB64, closedDays) {
   const me = auth_(token);
   atTabs_();
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(ym || ''))) return { ok: false, error: '몇 년 몇 월인지 읽지 못했습니다' };
@@ -1550,9 +1552,16 @@ function attPut(token, ym, rows, fileB64) {
       const blob = parseDataUrl_(fileB64, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 100, 4000000);
       if (blob) fileId = saveBlob_(folderPath_(['시설팀 통합업무', '20_업무지원', '서류작업', '출근현황']), blob, ym + '_근무스케줄.xlsx', me['이름'] + ' ' + at);
     }
+    const closed = (Array.isArray(closedDays) ? closedDays : []).map(Number).filter(function (x, i, a) { return x >= 1 && x <= last && a.indexOf(x) === i; }).sort(function (a, b) { return a - b; });
+    const shSet = db_().getSheetByName('설정');
+    if (shSet) {
+      const st = readTable_('설정').rows.filter(function (r) { return r['항목'] === '점휴_' + ym; })[0];
+      if (st) updateRow_('설정', st._row, { '값': closed.join(',') });
+      else if (closed.length) appendRow_('설정', { '항목': '점휴_' + ym, '값': closed.join(','), '설명': ym + ' 점휴(휴점일)' });
+    }
     atChanged_();
-    log_(me['이름'], '근무표 올림', ym, clean.length + '줄' + (fileId ? ' · 원본 ' + fileId : ''));
-    return { ok: true, count: clean.length };
+    log_(me['이름'], '근무표 올림', ym, clean.length + '줄' + (closed.length ? ' · 점휴 ' + closed.length + '일' : '') + (fileId ? ' · 원본 ' + fileId : ''));
+    return { ok: true, count: clean.length, closedCount: closed.length };
   } finally {
     lock.releaseLock();
   }

@@ -115,13 +115,14 @@ function renderClim() {
     '<div class="hvmeta">실외는 날씨에서 자동 (10분마다, 고칠 수 있음)' + (g.out.auto ? '' : '') + '</div>' +
     (pc ? '' : climNav()) + '</div>';
   const bar = '<div class="nwbar"><span id="climState">' + climState() + '</span><div class="dslot"><button class="btn pri" id="climSave" onclick="climSave()"' + (g.busy ? ' disabled' : '') + '>' + (g.busy ? '<span class="spin"></span> 저장 중…' : '저장') + '</button></div></div>';
-  if (pc) return clTop() + '<div class="lgwrap">' + clTabs('clim') + head +
+  const closedBan = g.srv.closed ? '<div class="atcl-ban"><b>휴점일(점휴)</b> — 기본 <b>미가동</b>으로 저장되었습니다.</div>' : '';
+  if (pc) return clTop() + '<div class="lgwrap">' + clTabs('clim') + closedBan + head +
     '<p class="ocrn ocpc">구역 칸의 <b>[사진]</b> → 측정기 사진 파일을 고르면 앱이 숫자를 읽어 확인 창에 보여 줍니다. 고친 뒤 [넣기]. 파란 칸 = 사진에서 넣은 값. 사진은 보내거나 남기지 않습니다.</p>' +
     '<table class="cltbl"><thead><tr><th style="width:80px">층</th><th>1구역 · 온도 / 습도</th><th>2구역 · 온도 / 습도</th><th>3구역 · 온도 / 습도</th></tr></thead><tbody>' +
     fl.map(f => '<tr><td class="ctr">' + clName(CL_FL[f.f][0], CL_FL[f.f][1]) + '</td>' + ['1구역', '2구역', '3구역'].map(z => f.zs.indexOf(z) === -1 ? '<td class="ctr na">—</td>' : '<td>' + zoneRow(f, z) + '</td>').join('') + '</tr>').join('') +
     '</tbody></table>' + clLegend() + bar + '</div>';
   const f = fl[g.fi];
-  return clTop() + '<div class="wrap list">' + clTabs('clim') + head +
+  return clTop() + '<div class="wrap list">' + clTabs('clim') + closedBan + head +
     '<div class="flhd">' + clName(CL_FL[f.f][0], CL_FL[f.f][1]) + '<small>층 ' + (g.fi + 1) + '/' + fl.length + '</small></div>' +
     climPhBox(f) + '<div class="hvlist"><div class="secl"><span>실내 (지금)</span><span>온도 ℃ · 습도 %</span></div>' + f.zs.map(z => zoneRow(f, z)).join('') + climAdvBox() + '</div>' +
     clPager(g.fi, fl.map(x => [CL_FL[x.f][0]]), 'climGo', '층') + clLegend() + bar + '</div>';
@@ -344,6 +345,7 @@ function renderUse() {
   const btns = '<div class="hdbtns"><button class="btn sm" id="uhrBtn" onclick="openUhr(\'' + g.kind + '\')">' + ICON.clock + '가동시간 설정</button>' + clRepBtn(g.kind) + '</div>';
   const bar = '<div class="nwbar"><span id="useState">' + useState() + '</span><div class="dslot"><button class="btn pri" id="useSave" onclick="useSave()"' + (g.busy ? ' disabled' : '') + '>' + (g.busy ? '<span class="spin"></span> 저장 중…' : '저장') + '</button></div></div>';
   const note = '<p class="clnote">시각은 오전/오후 · 시 · 10분 단위. 미가동 체크 = 0시간, 빈 칸 = 통계에서 뺌. [저장]은 고친 장비와 화면의 아직 저장 안 한 장비(기본 시각)를 함께 저장합니다.</p>';
+  const closedBan = r.closed ? '<div class="atcl-ban"><b>휴점일(점휴)</b> — 전체 장비가 기본 <b>미가동</b>으로 체크되어 저장되었습니다.</div>' : '';
   if (pc) {
     const head = '<div class="card" style="padding:var(--sp-2) var(--sp-4)"><div class="uchd"><b>' + kn + ' 가동시간</b><span class="hvmeta">' + meta + '</span>' + date + btns + '</div></div>';
     const rows = gs.map(x => {
@@ -352,7 +354,7 @@ function renderUse() {
       const noz = x.us.every(u => !u.zone);   // 구역 없는 B3층: 구역 칸에 차례로 (다른 층 칸과 같은 크기)
       return '<tr>' + nm + Z.map((z, i) => '<td><div class="ucg">' + x.us.filter((u, j) => noz ? j % 3 === i : u.zone === z).map(useCard).join('') + '</div></td>').join('') + '</tr>';
     }).join('');
-    return clTop() + '<div class="lgwrap">' + clTabs(g.kind) + head + '<table class="cltbl ucpc' + (zoned ? ' zoned' : '') + '"><thead><tr><th style="width:' + (zoned ? 58 : 72) + 'px">' + (zoned ? '층' : '묶음') + '</th>' + (zoned ? Z.map(z => '<th>' + z + '</th>').join('') : '<th>' + kn + '</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>' + note + bar + '</div>';
+    return clTop() + '<div class="lgwrap">' + clTabs(g.kind) + closedBan + head + '<table class="cltbl ucpc' + (zoned ? ' zoned' : '') + '"><thead><tr><th style="width:' + (zoned ? 58 : 72) + 'px">' + (zoned ? '층' : '묶음') + '</th>' + (zoned ? Z.map(z => '<th>' + z + '</th>').join('') : '<th>' + kn + '</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>' + note + bar + '</div>';
   }
   const head = '<div class="card" style="padding:var(--sp-4)"><div class="hvhd"><b>' + kn + ' 가동시간</b>' + date + '</div>' +
     '<div class="hdrow"><span class="hvmeta" style="margin:0">' + meta + '</span>' + btns + '</div>' + clNav(gs.map(x => [x.g, x.tone, cnt(x)]), g.pg, 'useJump') + '</div>';
@@ -362,7 +364,7 @@ function renderUse() {
     return '<div class="flsec" id="ug-' + i + '"><div class="flhd">' + clName(x.g) + '<small>' + x.us.length + '대</small></div>' +
       parts.map(p => (p[0] ? '<div class="ucz">' + p[0] + '</div>' : '') + '<div class="hvlist">' + p[1].map(useCard).join('') + '</div>').join('') + '</div>';
   }).join('');
-  return clTop() + '<div class="wrap list">' + clTabs(g.kind) + head + secs + note + bar + '</div>';
+  return clTop() + '<div class="wrap list">' + clTabs(g.kind) + closedBan + head + secs + note + bar + '</div>';
 }
 async function useSave() {
   const g = S.use; if (g.busy) return;

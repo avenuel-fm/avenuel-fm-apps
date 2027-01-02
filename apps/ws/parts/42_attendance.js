@@ -59,16 +59,69 @@ async function loadAtt(date) {
 function renderAtt() {
   const a = S.at;
   if (!a) return topbar('서류작업 ›', '출근현황') + '<div class="wrap list"><div class="banner b-gray">불러오는 중…</div></div>';
-  const r = a.r, up = r.canBoss;
-  const head = '<div class="card" style="padding:var(--sp-4)"><div class="nwhead"><b>출근현황</b><button class="nwdate" onclick="atCal()" style="border:0;cursor:pointer;padding:0 var(--sp-3);gap:var(--sp-2);font-weight:600">' + ICON.cal + h(atKo(r.date)) + '</button></div>' +
-    '<div class="nwmeta">' + (r.people.length ? h(Number(r.date.slice(5, 7))) + '월 스케줄 · ' + h(r.upAt) + ' ' + h(r.upBy) + ' 올림' : '이 달 근무 스케줄이 아직 없습니다') +
-    (up ? ' · <button class="btn sm" onclick="S.atup=null;go(\'attup\')" style="margin-left:var(--sp-1)">엑셀 올리기</button>' : '') + '</div></div>';
+  const r = a.r, up = r.canBoss, closedDays = Array.isArray(r.closedDays) ? r.closedDays : [], curDay = Number(r.date.slice(8, 10)), isClosed = closedDays.indexOf(curDay) !== -1;
+  const closedBanner = isClosed ? '<div class="atcl-ban"><b>휴점일(점휴)</b> — AHU·환기온도 점검일지, 매장 온도·습도, 공조기·에어커튼 가동시간이 기본 <b>미가동</b>으로 저장됩니다.</div>' : '';
+  const head = '<div class="card" style="padding:var(--sp-4)"><div class="nwhead"><b>출근현황</b><span style="display:inline-flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap">' +
+    (isClosed ? '<span class="atcl-pill">점휴 · 휴점일</span>' : '') +
+    '<button class="nwdate' + (isClosed ? ' is-closed' : '') + '" onclick="atCal()" style="border:0;cursor:pointer;padding:0 var(--sp-3);gap:var(--sp-2);font-weight:600">' + ICON.cal + h(atKo(r.date)) + '</button></span></div>' +
+    '<div class="nwmeta">' + (r.people.length ? h(Number(r.date.slice(5, 7))) + '월 스케줄 · ' + h(r.upAt) + ' ' + h(r.upBy) + ' 올림' + (closedDays.length ? ' · 점휴: ' + closedDays.map(d => d + '일').join(', ') : '') : '이 달 근무 스케줄이 아직 없습니다') +
+    (up ? ' · <button class="btn sm" onclick="S.atup=null;go(\'attup\')" style="margin-left:var(--sp-1)">엑셀 올리기</button>' : '') + '</div>' + closedBanner + '</div>';
   if (!r.people.length) return topbar('서류작업 ›', '출근현황') + '<div class="wrap list">' + head + '<div class="banner b-gray">' + (up ? '[엑셀 올리기]로 이 달 근무 스케줄 파일을 넣어 주세요.' : '소장·부소장·총무가 이 달 근무 스케줄 엑셀을 올리면 보입니다.') + '</div>' +
     '<div class="nwbar"><button class="btn" onclick="atCal()">날짜 바꾸기</button></div></div>';
   return topbar('서류작업 ›', '출근현황') + '<div class="wrap list">' + head +
     '<div class="atwho">' + (r.canFix ? '상태 칸을 눌러 이날 상태를 고릅니다 · ' : '') + '이름을 누르면 기본 휴일을 봅니다</div>' +
     atOrg(r.people, true) + atSums(r.people) +
-    '<div class="nwbar"><button class="btn" onclick="atCal()">날짜 바꾸기</button><button class="btn" id="atImgBtn" onclick="atImage()">' + ICON.dl + '그림으로 저장</button></div></div>';
+    '<div class="nwbar"><button class="btn" onclick="atCal()">날짜 바꾸기</button><button class="btn" id="atImgBtn" onclick="atImage()">' + ICON.dl + '그림으로 저장</button></div>' +
+    atMonthly(r) + '</div>';
+}
+/* 맨 아래 월간 출근표 (엑셀 파일 기준 · 그림으로 저장 시 제외) */
+function atMonToggle() { S.atMonOpen = S.atMonOpen === false; render(); }
+function atMonSec(s) { S.atMonSec = s; render(); }
+function atMonPick(ds) { if (!ds || (S.at && S.at.r && S.at.r.date === ds)) return; S.at = null; render(); loadAtt(ds); }
+function atMonthly(r) {
+  if (!r.people || !r.people.length) return '';
+  const ym = r.date.slice(0, 7), y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7));
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate(), curDay = Number(r.date.slice(8, 10));
+  const closedDays = Array.isArray(r.closedDays) ? r.closedDays : [];
+  const groups = atGroups(r.people);
+  const secs = ['전체'].concat(groups.map(g => g.t));
+  const curSec = secs.indexOf(S.atMonSec) !== -1 ? S.atMonSec : '전체';
+  const open = S.atMonOpen !== false;
+  const rows = [];
+  groups.forEach(g => { if (curSec === '전체' || curSec === g.t) g.p.forEach(x => rows.push(Object.assign({ grp: g.t }, x))); });
+  let head = '<thead><tr><th class="fix-sec">구역</th><th class="fix-name">이름</th>';
+  for (let d = 1; d <= last; d++) {
+    const ds = ym + '-' + String(d).padStart(2, '0'), wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const cl = closedDays.indexOf(d) !== -1;
+    const cls = (wd === 0 ? 'sun ' : wd === 6 ? 'sat ' : '') + (cl ? 'closed-col ' : '') + (d === curDay ? 'selcol' : '');
+    head += '<th class="daycol ' + cls.trim() + '" onclick="atMonPick(\'' + ds + '\')" title="' + d + '일 출근현황 보기' + (cl ? ' (점휴 · 휴점일)' : '') + '">' + d + '<small>' + WEEK[wd] + '</small>' + (cl ? '<span class="jh-tag">점휴</span>' : '') + '</th>';
+  }
+  head += '</tr></thead>';
+  let body = '<tbody>';
+  rows.forEach(x => {
+    const dsArr = Array.isArray(x.days) ? x.days : [];
+    body += '<tr' + (x.name ? '' : ' class="vac-row"') + '><td class="fix-sec">' + h(x.grp) + '</td><td class="fix-name">' + (x.name ? '<small>' + h(atRole(x.role)) + '</small><b>' + h(x.name) + '</b>' : '<b>공석</b>') + '</td>';
+    for (let d = 1; d <= last; d++) {
+      const cl = closedDays.indexOf(d) !== -1, c = (cl ? 'closed-col ' : '') + (d === curDay ? 'selcol' : '');
+      const tdCls = c.trim() ? ' class="' + c.trim() + '"' : '';
+      if (!x.name) { body += '<td' + tdCls + '>—</td>'; continue; }
+      const raw = String(dsArr[d - 1] == null ? '' : dsArr[d - 1]);
+      body += '<td' + tdCls + '><span class="atmc s-' + atCls(raw) + '">' + h(atLbl(raw)) + '</span></td>';
+    }
+    body += '</tr>';
+  });
+  body += '<tr class="sum-row"><td class="fix-sec">합계</td><td class="fix-name"><b>주간 인원</b></td>';
+  for (let d = 1; d <= last; d++) {
+    const cnt = rows.filter(x => x.name && atIsDay(String((Array.isArray(x.days) ? x.days[d - 1] : '') || ''))).length;
+    const cl = closedDays.indexOf(d) !== -1, c = (cl ? 'closed-col ' : '') + (d === curDay ? 'selcol' : '');
+    body += '<td' + (c.trim() ? ' class="' + c.trim() + '"' : '') + '>' + cnt + '</td>';
+  }
+  body += '</tr></tbody>';
+  const tabs = secs.map(s => '<button type="button" class="' + (s === curSec ? 'on' : '') + '" onclick="atMonSec(' + h(JSON.stringify(s)) + ')">' + h(s) + '</button>').join('');
+  return '<section class="atmon" id="atMonthly"><div class="atmon-h"><b>' + m + '월 월간 출근표</b><span class="atmon-b">엑셀 기준</span><span class="atmon-b">그림 저장 제외</span>' +
+    '<button type="button" class="btn sm" style="margin-left:auto" onclick="atMonToggle()">' + (open ? '접기' : '펼치기') + '</button></div>' +
+    (open ? '<div class="atmon-sub"><span class="atmon-lg"><span><i class="atcl-mini">점휴</i> 휴점일</span><span><i class="atmc s-hu">휴</i> 노랑</span><span><i class="atmc s-yeon">연</i> 빨강</span><span>날짜 칸 누르면 이동</span></span><div class="atmon-tabs">' + tabs + '</div></div>' +
+      '<div class="atmon-scroll"><table class="atmon-tbl">' + head + body + '</table></div>' : '') + '</section>';
 }
 /* 달력: 그 달 날짜별 주간 인원 (엑셀 「주간근무총원」과 같은 셈). ‹ ›로 앞뒤 달 */
 function atCal() {
