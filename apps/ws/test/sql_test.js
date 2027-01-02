@@ -1299,6 +1299,20 @@ alter default privileges in schema public grant all on sequences to anon, authen
   const fxEdu = await call('ws_att_fix', [tk, D, '김철수', '교육']);
   ok(fxEdu.ok && fxEdu.people.find(x => x.name === '김철수').v === '교육', '당일 상태 고치기: 교육 저장 가능');
 
+  await db.exec(SQL('47_att_monthly_closed.sql')); await db.exec(SQL('47_att_monthly_closed.sql'));
+  ok(/permission denied/.test(await asErr('anon', 'select * from roster_closed_days')), '점휴 표 직접 접근 차단 유지');
+  await q("delete from ahu_temp where log_date = $1", [D]);
+  await q("delete from equip_usage where log_date = $1", [D]);
+  const ptClosed = await call('ws_att_put', [tk, ym, J([{ sec: '관리', role: '소장', name: '홍길동', days: Array.from({ length: 31 }, () => '') }]), null, J([di + 1])]);
+  ok(ptClosed.ok && ptClosed.closedCount === 1, '점휴일 포함 근무표 저장');
+  const agClosed = await call('ws_att_get', [tk, D]);
+  ok(agClosed.ok && Array.isArray(agClosed.closedDays) && agClosed.closedDays.includes(di + 1) && Array.isArray(agClosed.people[0].days) && agClosed.people[0].days.length >= 28, '출근현황 조회: 월간 days 및 점휴일 반환');
+  const hvCnt = (await one("select count(*)::int n from equip_usage where kind = 'hvac' and log_date = $1 and off = true", [D])).n;
+  const ctCnt = (await one("select count(*)::int n from equip_usage where kind = 'curtain' and log_date = $1 and off = true", [D])).n;
+  const ahuCl = await call('ws_ahu_get', [tk, D]);
+  const climCl = await call('ws_climate_get', [tk]);
+  ok(hvCnt > 0 && ctCnt > 0 && ahuCl.closed === true && climCl.closed === true, '점휴일 자동 미가동 저장: 공조기(' + hvCnt + ')·에어커튼(' + ctCnt + ')·AHU·온습도');
+
   await db.close();
   console.log(fail ? '\nSQL 시험 실패 ' + fail + '개' : '\nSQL 시험 통과');
   process.exit(fail ? 1 : 0);

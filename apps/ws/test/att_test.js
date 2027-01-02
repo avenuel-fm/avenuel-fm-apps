@@ -46,6 +46,7 @@ const AOA = () => { const a = aoa(); return { a, hid: a.hid }; };
   ok(chk.indexOf('모두 같음') !== -1, '주간근무총원 줄과 앱 계산이 같음 (공사장 안전관리 뺌)');
   ok(/처음 보는 기호 「병가」/.test(chk) === false, '병가는 아는 기호 (경고 없음)');
   ok(await p.evaluate(() => atLbl('교육') === '교육' && atLbl('병가') === '병가' && atLbl('입사') === '근무' && atCls('입사') === 'on' && atCls('교육') === 'edu' && atIsDay('입사') === true && AT_KNOWN.indexOf('교육') !== -1 && AT_KNOWN.indexOf('입사') !== -1), '교육→교육 · 병가→병가 · 입사→근무 표시 및 주간 근무 처리');
+  ok(await p.evaluate(({ a, hid }) => { const b = a.map(r => r.slice()); b[5][4] = '점휴'; const r = atParse(b, hid); return Array.isArray(r.closed) && r.closed.indexOf(1) !== -1; }, AOA()), '엑셀 점휴 칸 → 휴점일(closed) 감지');
   await p.evaluate(({ a, hid }) => { a[7][4] = '??'; S.atup = Object.assign({ name: '시험.xlsx', day: 1, file: '' }, atParse(a, hid)); render(); }, AOA());
   ok(/처음 보는 기호 「\?\?」 \(총무가짜 1칸\)/.test(await p.locator('.atchk').innerText()), '모르는 기호는 이름·칸 수와 함께 알림');
   await p.evaluate(({ a, hid }) => { S.atup = Object.assign({ name: '시험.xlsx', day: 1, file: '' }, atParse(a, hid)); render(); }, AOA());
@@ -68,6 +69,7 @@ const AOA = () => { const a = aoa(); return { a, hid: a.hid }; };
   ok(/합계\s+4명\s+1명/.test(sums) && /공사장 안전관리\s+1명\s+0명/.test(sums), '금일 근무인원 합계 주 4 · 야 1, 공사장 줄 — ' + sums.replace(/\s+/g, ' ').slice(-20));
   ok(/합계\s+8명\s+7명\s+1명/.test(await p.locator('.atst').first().innerText()), '파트별 인원 전체 8 · 현재 7 · 공석 1');
   ok(await p.locator('.atst caption').first().evaluate(e => getComputedStyle(e).textAlign) === 'center', '표 제목 가운데');
+  ok(await p.locator('#atMonthly').count() === 1 && await p.evaluate(() => !/atMonthly|월간 출근표/.test(atImgHtml(S.at.r))), '맨 아래 월간 출근표 표시 · 그림으로 저장 시 제외');
   ok(!(await overflow(p)), '휴대폰 옆 넘침 없음');
   await p.screenshot({ path: 'shot_att_phone.png', fullPage: true });
   // 상태 고르기 (소장 = 고칠 수 있음)

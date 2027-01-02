@@ -100,14 +100,15 @@ function renderAhu() {
   const past = g.day < g.srv.workDay ? '<span style="font-size:var(--size-s);color:var(--muted)">지난 날짜입니다 · 고치면 저장할 수 있습니다</span>' : '';
   const bar = '<div class="nwbar" id="ahuBar">' + docBar(ahuDoc()) + '</div>';
   const date = '<button class="nwdate" data-date="' + h(g.day) + '" onclick="ahuCal()" aria-label="일자 바꾸기">' + ICON.cal + ahuMd(g.day) + '</button>';
-  if (lgPc()) return clTop() + '<div class="lgwrap">' + clTabs('ahu') +
+  const closedBan = g.srv.closed ? '<div class="atcl-ban"><b>휴점일(점휴)</b> — 기본 <b>미가동</b>으로 저장되었습니다. (필요 시 직접 입력할 수 있습니다)</div>' : '';
+  if (lgPc()) return clTop() + '<div class="lgwrap">' + clTabs('ahu') + closedBan +
     '<div style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3)">' + date + (past || '<span style="font-size:var(--size-s);color:var(--muted)">칸을 눌러 바로 입력 · 휴대폰에서 넣은 값도 여기 보임</span>') + '</div>' +
     '<div id="ahuSheet" style="zoom:' + ahuZoom() + '">' + ahuSheet(true) + '</div>' + bar + '</div>';
   const t = g.slot, o = t === '16' ? '12' : '';
   const rows = g.srv.units.map(u => '<div class="hvr"><div class="nm"><b>' + h(u.no) + '</b><i>' + h(u.room) + '</i><small>' + h(u.place) + '</small>' +
     (o ? '<span class="prev">11:00 · ' + (g.v.temps[u.no][o] !== '' ? h(g.v.temps[u.no][o]) + '℃' : '—') + '</span>' : '') + '</div>' +
     '<label class="hvin">' + ahuBox('data-u="' + h(u.no) + '" data-t="' + t + '" aria-label="' + h(u.no) + ' 환기온도"', g.v.temps[u.no][t], 'inp') + '<span>℃</span></label></div>').join('');
-  return clTop() + '<div class="wrap list">' + clTabs('ahu') +
+  return clTop() + '<div class="wrap list">' + clTabs('ahu') + closedBan +
     '<div class="card" style="padding:var(--sp-4)"><div class="hvhd"><b>AHU 환기온도 점검일지</b>' + date + '</div>' +
     '<div class="hvmeta">' + (ahuLong(g.day) ? '<span class="hvchip">연장영업</span>' : '') + '점검자 ' + h(ahuWho()) + (past ? '<br>' + past : '') + '</div>' +
     '<div class="seg hvtime" role="group" aria-label="점검 시각">' + ['12', '16'].map(x => '<button type="button" class="' + (x === t ? 'on' : '') + '" aria-pressed="' + (x === t) + '" onclick="ahuSlot(\'' + x + '\')">' + AHU_HM[x] + '<small id="ahuCnt' + x + '">' + ahuCount(x) + '</small></button>').join('') + '</div>' +
@@ -282,30 +283,60 @@ function loadXlsx() {
     document.head.appendChild(sc);
   }));
 }
-/** 표(줄×칸 글자) → { ym, rows, tot, unknown } — 날짜 줄(1, 2, 3…)을 찾아 그 왼쪽 2·3·4칸 = 이름·직책·구역. hid[줄] = 엑셀에서 숨긴 줄 */
-function atParse(aoa, hid) {
+function atIsRedRgb(rgb) {
+  const s = String(rgb || '').replace(/^#/, '').slice(-6);
+  if (!/^[0-9a-fA-F]{6}$/.test(s)) return false;
+  const r = parseInt(s.slice(0, 2), 16), g = parseInt(s.slice(2, 4), 16), b = parseInt(s.slice(4, 6), 16);
+  return r >= 180 && g <= 90 && b <= 90;
+}
+function atCellRedBox(ws, rIdx, cIdx) {
+  if (!ws || !window.XLSX || !ws['!ref']) return false;
+  const r0 = XLSX.utils.decode_range(ws['!ref']).s.r, addr = XLSX.utils.encode_cell({ r: r0 + rIdx, c: cIdx }), cell = ws[addr];
+  if (!cell || !cell.s) return false;
+  const st = cell.s, fg = st.fill && ((st.fill.fgColor && st.fill.fgColor.rgb) || (st.fill.bgColor && st.fill.bgColor.rgb));
+  if (atIsRedRgb(fg)) return true;
+  const bd = st.border || {};
+  const redSides = ['top', 'bottom', 'left', 'right'].filter(k => bd[k] && bd[k].color && atIsRedRgb(bd[k].color.rgb)).length;
+  return redSides >= 3;
+}
+/** 표(줄×칸 글자) → { ym, rows, tot, unknown, closed } — 날짜 줄(1, 2, 3…)을 찾아 그 왼쪽 2·3·4칸 = 이름·직책·구역. hid[줄] = 엑셀에서 숨긴 줄 */
+function atParse(aoa, hid, ws) {
   const c = v => String(v == null ? '' : v).trim();
   let ym = '', hr = -1, c0 = -1;
   aoa.slice(0, 6).forEach(row => (row || []).forEach(v => { const m = /(\d{4})\s*년\s*(\d{1,2})\s*월/.exec(c(v)); if (m && !ym) ym = m[1] + '-' + m[2].padStart(2, '0'); }));
   for (let r = 0; r < Math.min(aoa.length, 20) && hr < 0; r++) { const row = aoa[r] || []; for (let k = 0; k < row.length - 1; k++) if (c(row[k]) === '1' && c(row[k + 1]) === '2') { hr = r; c0 = k; break; } }
   if (hr < 0 || c0 < 2) return { error: '날짜 줄(1, 2, 3 …)을 찾지 못했습니다. 근무 스케줄 엑셀이 맞는지 확인해 주세요.' };
   let n = 0; while (n < 31 && c(aoa[hr][c0 + n]) === String(n + 1)) n++;
+  const closedSet = {};
+  for (let i = 0; i < n; i++) {
+    for (let r = 0; r < aoa.length; r++) {
+      if (/점휴/.test(c((aoa[r] || [])[c0 + i]))) { closedSet[i + 1] = true; break; }
+    }
+    if (!closedSet[i + 1] && ws && (atCellRedBox(ws, hr, c0 + i) || atCellRedBox(ws, hr + 1, c0 + i) || (hr > 0 && atCellRedBox(ws, hr - 1, c0 + i)))) closedSet[i + 1] = true;
+  }
+  const closed = Object.keys(closedSet).map(Number).sort((a, b) => a - b);
   const rows = [], unknown = {}; let sec = '', tot = null;
   for (let r = hr + 1; r < aoa.length; r++) {
     const row = aoa[r] || [], a = c0 >= 4 ? c(row[c0 - 4]) : '', role = c(row[c0 - 3]), name = c(row[c0 - 2]);
     const days = Array.from({ length: n }, (_, i) => c(row[c0 + i]));
     if (/총원/.test(a + role)) { tot = days.map(v => v === '' ? null : Number(v)); continue; }   // 빈 칸(엑셀이 안 센 날)은 맞춰 보지 않음
-    if (/합계/.test(a + role)) continue;
+    if (/합계|점휴/.test(a + role)) continue;
     if (a) sec = a.replace(/\s+/g, '');
     if (!role && !name) continue;   // 요일 줄·아래 안내 글 (공사장 안전관리는 구역·직책 칸이 합쳐져 직책이 비어 있음)
     if (!name && hid && hid[r]) continue;   // 숨긴 빈 줄은 공석 아님 (숨긴 줄이라도 이름 있으면 읽음, 사용자 11-13)
-    if (name) days.forEach(v => { if (AT_KNOWN.indexOf(v) === -1) unknown[v] = (unknown[v] || []).concat(name); });
+    if (name) days.forEach(v => { if (v !== '점휴' && AT_KNOWN.indexOf(v) === -1) unknown[v] = (unknown[v] || []).concat(name); });
     rows.push({ sec, role, name, days });
   }
   if (!rows.length) return { error: '직원 줄을 찾지 못했습니다.' };
   const ju = Array.from({ length: n }, (_, i) => rows.filter(x => x.name && !/^공사장/.test(x.sec) && atIsDay(x.days[i])).length);   // 엑셀 「주간근무총원」은 공사장 안전관리를 빼고 셈
   const bad = tot ? ju.map((v, i) => tot[i] == null || v === tot[i] ? 0 : i + 1).filter(Boolean) : null;
-  return { ym, rows, n, bad, unknown };
+  return { ym, rows, n, bad, unknown, closed };
+}
+function atUpClosedTog(d) {
+  const u = S.atup; if (!u) return;
+  const c = (u.closed || []).slice(), k = c.indexOf(d);
+  if (k === -1) c.push(d); else c.splice(k, 1);
+  u.closed = c.sort((a, b) => a - b); render();
 }
 function atB64(buf) { let s = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
 async function atFile(el) {
@@ -315,7 +346,7 @@ async function atFile(el) {
     await loadXlsx();
     const buf = await f.arrayBuffer(), wb = XLSX.read(buf, { type: 'array', cellStyles: true }), ws = wb.Sheets[wb.SheetNames[0]];
     const r0 = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']).s.r : 0, hid = (ws['!rows'] || []).slice(r0).map(x => !!(x && x.hidden));
-    const p = atParse(XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true }), hid);
+    const p = atParse(XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: '', blankrows: true }), hid, ws);
     S.atup = Object.assign({ name: f.name, day: 1, file: buf.byteLength < 3e6 ? 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + atB64(buf) : '' }, p);
   } catch (e) { S.atup = { name: f.name, error: '엑셀을 읽지 못했습니다: ' + (e && e.message ? e.message : e) }; }
   render();
@@ -327,11 +358,14 @@ function renderAttUp() {
   if (u.busy && !u.rows) body += '<div class="nwmeta"><span class="spin"></span> ' + h(u.name) + ' 읽는 중…</div>';
   else if (u.error) body += '<div class="banner b-red" style="margin-top:var(--sp-2)">' + h(u.error) + '</div>';
   else if (u.rows) {
-    const named = u.rows.filter(x => x.name).length, unk = Object.keys(u.unknown);
+    const named = u.rows.filter(x => x.name).length, unk = Object.keys(u.unknown), cl = u.closed || [];
+    const clChips = Array.from({ length: u.n }, (_, i) => { const d = i + 1, on = cl.indexOf(d) !== -1; return '<button type="button" class="atcl-d' + (on ? ' on' : '') + '" onclick="atUpClosedTog(' + d + ')">' + d + '</button>'; }).join('');
     body += '<div class="atchk" style="margin-top:var(--sp-2)">' + ICON.file + h(u.name) + ' · ' + (u.ym ? '<b>' + h(ymLabel(u.ym)) + '</b> (제목 줄에서 읽음)' : '<span class="w">몇 월인지 못 읽음 — 아래에서 고르세요</span>') + '<br>' +
       ICON.ok + named + '명' + (u.rows.length > named ? ' + 공석 ' + (u.rows.length - named) + '줄' : '') + ' × ' + u.n + '일 읽음 · 빈 칸 = 출근<br>' +
       (u.bad == null ? '<span class="w">' + ICON.warn + '엑셀 「주간근무총원」 줄을 못 찾아 맞춰 보지 못했습니다</span>' : u.bad.length ? '<span class="w">' + ICON.warn + '엑셀 「주간근무총원」과 다른 날: ' + u.bad.join(', ') + '일</span>' : ICON.ok + '엑셀 「주간근무총원」 줄과 앱 계산 ' + u.n + '일 모두 같음') +
+      '<br><span class="atcl-mini">점휴</span> 휴점일: <b>' + (cl.length ? cl.map(d => d + '일').join(', ') : '없음') + '</b> (저장 시 AHU·온습도·공조기·에어커튼 자동 미가동 저장)' +
       unk.map(k => '<br><span class="w">' + ICON.warn + '처음 보는 기호 「' + h(k) + '」 (' + h(u.unknown[k].filter((x, i, a) => a.indexOf(x) === i).join(', ')) + ' ' + u.unknown[k].length + '칸) → 휴무로 셈</span>').join('') + '</div>' +
+      '<div class="nwmeta" style="margin-top:var(--sp-2)">점휴일 확인·수정 (눌러서 켜기/끄기)</div><div class="atcl-days">' + clChips + '</div>' +
       '<label class="nwmeta" style="display:flex;align-items:center;gap:var(--sp-2)">저장할 달 <input type="month" class="inp" style="width:auto" value="' + h(u.ym) + '" onchange="S.atup.ym=this.value"></label></div>' +
       '<div class="card" style="padding:var(--sp-4)"><div class="nwhead"><b>미리보기 · ' + u.day + '일</b><button class="btn sm" onclick="S.atup.day=Math.max(1,S.atup.day-1);render()" aria-label="앞 날">‹</button><button class="btn sm" onclick="S.atup.day=Math.min(S.atup.n,S.atup.day+1);render()" aria-label="다음 날">›</button></div>' +
       '<table class="atst" style="margin-top:var(--sp-2)"><tr><th>구역</th><th>직책</th><th>이름</th><th>' + u.day + '일</th></tr>' +
@@ -346,7 +380,7 @@ async function atUpSave() {
   if (!/^\d{4}-\d{2}$/.test(u.ym || '')) return toast('저장할 달을 골라 주세요');
   u.busy = true; render();
   try {
-    const r = await call('attPut', u.ym, u.rows, u.file);
+    const r = await call('attPut', u.ym, u.rows, u.file, u.closed || []);
     if (!r.ok) { u.busy = false; render(); return toast(r.error); }
     toast(ymLabel(u.ym) + ' 근무 스케줄 ' + r.count + '줄 저장'); S.atup = null; S.at = null; go('att'); loadAtt(S.atToday && S.atToday.slice(0, 7) === u.ym ? '' : u.ym + '-01');
   } catch (e) { u.busy = false; render(); }
