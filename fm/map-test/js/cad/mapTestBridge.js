@@ -513,11 +513,227 @@
         if (typeof showToast === 'function') showToast(`${srcCode}의 외벽(${srcWalls.length})·기능실(${srcUtils.length})을 ${dstCode}로 복사했습니다.`, 2400);
     }
 
+    // ── 4번(신규): 기존 그려져 있는 바닥 삭제 (복도가 바닥 기능 대체) ──
+    function mtPurgeFloorZones() {
+        if (typeof FLOORS === 'undefined' || typeof currentFloorIdx === 'undefined') return;
+        const fl = FLOORS[currentFloorIdx];
+        if (!fl || typeof getFloorZones !== 'function') return;
+        const zones = getFloorZones(fl.code) || [];
+        if (zones.some(z => z && z.category === 'floor')) {
+            const cleaned = zones.filter(z => !z || z.category !== 'floor');
+            if (typeof saveFloorZones === 'function') saveFloorZones(fl.code, cleaned);
+        }
+        const svgEl = document.querySelector('#map-container svg');
+        if (svgEl) {
+            const fu = svgEl.querySelector('#floor-user'); if (fu) fu.textContent = '';
+            const fv = svgEl.querySelector('#floor-vacant'); if (fv) fv.textContent = '';
+            const fo = svgEl.querySelector('#floor-outline-layer'); if (fo) fo.textContent = '';
+        }
+    }
+
+    // ── 3번(신규): 드로잉 완료(버튼·Enter) → 저장 후 뷰어 모드 복귀 ──
+    function mtCompleteDrawingAndExit() {
+        mtSetCorridorEraser(false);
+        if (typeof drawingPoints !== 'undefined' && drawingPoints.length >= 3 && typeof finishDrawingPolygon === 'function') {
+            finishDrawingPolygon();
+            return;
+        }
+        mtSaveCorridorEraser();
+        if (typeof syncSvgCache === 'function') syncSvgCache();
+        if (typeof exitAddStoreMode === 'function') exitAddStoreMode();
+        if (typeof showToast === 'function') showToast('저장하고 뷰어 모드로 돌아왔습니다.');
+    }
+
+    // ── 3번(신규): 30px 네모 복도 지우개 (매장·기능실·외벽 보호, 외벽 안쪽 복도만 흰색 덮어쓰기) ──
+    let mtCorridorEraserOn = false;
+    let mtEraserDrawing = false;
+    let mtEraserLastPt = null;
+    let mtEraserStrokesByFloor = {};
+    let mtEraserCursorEl = null;
+    let mtEraserEventsBound = false;
+
+    function mtEraserKey(code) {
+        const bId = (typeof currentBuildingId !== 'undefined' && currentBuildingId && currentBuildingId !== 'avenuel') ? '_' + currentBuildingId : '';
+        return `lotte_corridor_eraser_${code}${bId}`;
+    }
+
+    function mtLoadCorridorEraser(code) {
+        if (!code) return [];
+        if (mtEraserStrokesByFloor[code]) return mtEraserStrokesByFloor[code];
+        try {
+            const raw = typeof mapStore !== 'undefined' ? mapStore.getItem(mtEraserKey(code)) : localStorage.getItem(mtEraserKey(code));
+            const arr = raw ? JSON.parse(raw) : [];
+            mtEraserStrokesByFloor[code] = Array.isArray(arr) ? arr : [];
+        } catch (e) { mtEraserStrokesByFloor[code] = []; }
+        return mtEraserStrokesByFloor[code];
+    }
+
+    function mtSaveCorridorEraser(code) {
+        if (typeof FLOORS === 'undefined' || typeof currentFloorIdx === 'undefined') return;
+        const fl = FLOORS[currentFloorIdx];
+        const fc = code || (fl && fl.code);
+        if (!fc || !mtEraserStrokesByFloor[fc]) return;
+        try {
+            const str = JSON.stringify(mtEraserStrokesByFloor[fc]);
+            if (typeof mapStore !== 'undefined') mapStore.setItem(mtEraserKey(fc), str);
+            else localStorage.setItem(mtEraserKey(fc), str);
+        } catch (e) { /* 저장 용량 무시 */ }
+    }
+
+    function mtEnsureCorridorEraserLayer(svgEl) {
+        if (!svgEl) return null;
+        let layer = svgEl.querySelector('#mt-corridor-eraser-layer');
+        if (!layer) {
+            layer = document.createElementNS(SVG_NS, 'g');
+            layer.setAttribute('id', 'mt-corridor-eraser-layer');
+            layer.style.pointerEvents = 'none';
+            const anchor = svgEl.querySelector('#corridor-layer') || svgEl.querySelector('#vendor-stores-layer') || svgEl.querySelector('#custom-stores-top-layer') || svgEl.querySelector('#safety-zones-layer');
+            if (anchor && anchor.parentNode === svgEl) svgEl.insertBefore(layer, anchor);
+            else svgEl.appendChild(layer);
+        }
+        // 외벽 안쪽만 흰색으로 덮어쓰도록 외벽 클립 적용
+        if (svgEl.querySelector('#mt-outer-wall-clip')) {
+            layer.setAttribute('clip-path', 'url(#mt-outer-wall-clip)');
+        } else {
+            layer.removeAttribute('clip-path');
+        }
+        return layer;
+    }
+
+    function mtRenderCorridorEraser() {
+        const svgEl = document.querySelector('#map-container svg');
+        if (!svgEl || typeof FLOORS === 'undefined' || typeof currentFloorIdx === 'undefined') return;
+        const fl = FLOORS[currentFloorIdx];
+        if (!fl) return;
+        const layer = mtEnsureCorridorEraserLayer(svgEl);
+        if (!layer) return;
+        const items = mtLoadCorridorEraser(fl.code);
+        layer.textContent = '';
+        items.forEach(it => {
+            const r = document.createElementNS(SVG_NS, 'rect');
+            r.setAttribute('x', (it.x - it.s / 2).toFixed(1));
+            r.setAttribute('y', (it.y - it.s / 2).toFixed(1));
+            r.setAttribute('width', it.s.toFixed(1));
+            r.setAttribute('height', it.s.toFixed(1));
+            r.setAttribute('fill', '#ffffff');
+            r.setAttribute('stroke', 'none');
+            layer.appendChild(r);
+        });
+    }
+
+    function mtStampCorridorEraser(pt) {
+        const svgEl = document.querySelector('#map-container svg');
+        if (!svgEl || typeof FLOORS === 'undefined' || typeof currentFloorIdx === 'undefined') return;
+        const fl = FLOORS[currentFloorIdx];
+        if (!fl) return;
+        const layer = mtEnsureCorridorEraserLayer(svgEl);
+        if (!layer) return;
+        const sc = (typeof scale !== 'undefined' && scale > 0) ? scale : 1;
+        const sz = 30 / sc; // 화면 기준 30px 네모
+        const items = mtLoadCorridorEraser(fl.code);
+        const addOne = (x, y) => {
+            items.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, s: Math.round(sz * 10) / 10 });
+            const r = document.createElementNS(SVG_NS, 'rect');
+            r.setAttribute('x', (x - sz / 2).toFixed(1));
+            r.setAttribute('y', (y - sz / 2).toFixed(1));
+            r.setAttribute('width', sz.toFixed(1));
+            r.setAttribute('height', sz.toFixed(1));
+            r.setAttribute('fill', '#ffffff');
+            r.setAttribute('stroke', 'none');
+            layer.appendChild(r);
+        };
+        if (mtEraserLastPt) {
+            const dist = Math.hypot(pt.x - mtEraserLastPt.x, pt.y - mtEraserLastPt.y);
+            const step = Math.max(2, sz * 0.35);
+            if (dist > step) {
+                const n = Math.min(40, Math.ceil(dist / step));
+                for (let i = 1; i <= n; i++) {
+                    addOne(
+                        mtEraserLastPt.x + (pt.x - mtEraserLastPt.x) * (i / n),
+                        mtEraserLastPt.y + (pt.y - mtEraserLastPt.y) * (i / n)
+                    );
+                }
+            } else {
+                addOne(pt.x, pt.y);
+            }
+        } else {
+            addOne(pt.x, pt.y);
+        }
+        mtEraserLastPt = { x: pt.x, y: pt.y };
+    }
+
+    function mtBindCorridorEraserEvents() {
+        if (mtEraserEventsBound) return;
+        mtEraserEventsBound = true;
+        const vp = document.getElementById('map-viewport');
+        if (!vp) return;
+        mtEraserCursorEl = document.getElementById('mt-eraser-cursor');
+        if (!mtEraserCursorEl) {
+            mtEraserCursorEl = document.createElement('div');
+            mtEraserCursorEl.id = 'mt-eraser-cursor';
+            document.body.appendChild(mtEraserCursorEl);
+        }
+        vp.addEventListener('mousedown', (e) => {
+            if (!mtCorridorEraserOn) return;
+            if (e.button !== 0 || (typeof isSpacePressed !== 'undefined' && isSpacePressed)) return;
+            if (e.target.closest('.drawing-guide-banner, .map-top-right-dock, .panel-sidebar')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            mtEraserDrawing = true;
+            mtEraserLastPt = null;
+            if (typeof getSvgPoint === 'function') mtStampCorridorEraser(getSvgPoint(e));
+        }, true);
+        window.addEventListener('mousemove', (e) => {
+            if (!mtCorridorEraserOn) return;
+            if (mtEraserCursorEl) {
+                mtEraserCursorEl.style.display = 'block';
+                mtEraserCursorEl.style.left = e.clientX + 'px';
+                mtEraserCursorEl.style.top = e.clientY + 'px';
+            }
+            if (!mtEraserDrawing) return;
+            e.preventDefault();
+            if (typeof getSvgPoint === 'function') mtStampCorridorEraser(getSvgPoint(e));
+        });
+        window.addEventListener('mouseup', () => {
+            if (!mtEraserDrawing) return;
+            mtEraserDrawing = false;
+            mtEraserLastPt = null;
+            mtSaveCorridorEraser();
+        });
+        vp.addEventListener('mouseleave', () => {
+            if (mtEraserCursorEl) mtEraserCursorEl.style.display = 'none';
+        });
+    }
+
+    function mtSetCorridorEraser(on) {
+        mtCorridorEraserOn = !!on;
+        global.mtCorridorEraserOn = mtCorridorEraserOn;
+        mtBindCorridorEraserEvents();
+        const btn = document.getElementById('btn-corridor-eraser');
+        if (btn) btn.classList.toggle('active', mtCorridorEraserOn);
+        const vp = document.getElementById('map-viewport');
+        if (vp) vp.style.cursor = mtCorridorEraserOn ? 'none' : '';
+        if (!mtCorridorEraserOn) {
+            mtEraserDrawing = false;
+            mtEraserLastPt = null;
+            if (mtEraserCursorEl) mtEraserCursorEl.style.display = 'none';
+        } else {
+            mtClearFirstPtGuide();
+            if (typeof showToast === 'function') showToast('복도 지우개(30px): 매장·기능실·외벽은 보호되고 복도만 흰색으로 덮습니다.');
+        }
+    }
+
+    function mtToggleCorridorEraser() {
+        mtSetCorridorEraser(!mtCorridorEraserOn);
+    }
+
     function mtSyncAll() {
         mtUpdateFloorBigLabel();
         mtTagUtilCorridors();
+        mtPurgeFloorZones();
         mtRenderSharedBorders();
         mtApplyOuterWallMask();
+        mtRenderCorridorEraser();
         mtRenderBadgesAndMissing();
     }
 
@@ -550,9 +766,10 @@
             }
         });
 
-        // 층 이동 시 「도형 전부 숨기기」 자동 해제 + 층 표시 갱신
+        // 층 이동 시 「도형 전부 숨기기」 자동 해제 + 지우개 해제 + 층 표시 갱신
         wrap('selectFloor', () => {
             if (mtHideAllShapes) mtSetHideAllShapes(false);
+            if (mtCorridorEraserOn) mtSetCorridorEraser(false);
             mtClearFirstPtGuide();
             mtSyncAll();
         });
@@ -560,10 +777,14 @@
         // 매장 추가/편집 모드 진입·종료 시 body.mt-shape-edit-mode 토글 (후방복도 편집 전용 클릭 허용)
         wrap('toggleAddStoreMode', () => {
             document.body.classList.toggle('mt-shape-edit-mode', typeof isDrawingMode !== 'undefined' && !!isDrawingMode);
-            if (typeof isDrawingMode === 'undefined' || !isDrawingMode) mtClearFirstPtGuide();
+            if (typeof isDrawingMode === 'undefined' || !isDrawingMode) {
+                mtSetCorridorEraser(false);
+                mtClearFirstPtGuide();
+            }
         });
         wrap('exitAddStoreMode', () => {
             document.body.classList.remove('mt-shape-edit-mode');
+            mtSetCorridorEraser(false);
             mtClearFirstPtGuide();
         });
     }
@@ -579,6 +800,11 @@
         mtSquareOuterWallRun,
         mtSnapToFirstPoint,
         mtClearFirstPtGuide,
+        mtCompleteDrawingAndExit,
+        mtToggleCorridorEraser,
+        mtSetCorridorEraser,
+        mtStampCorridorEraser,
+        mtPurgeFloorZones,
         mtCopyWallAndUtils,
         mtSyncAll
     });

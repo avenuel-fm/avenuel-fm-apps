@@ -1000,6 +1000,24 @@ body:not(.mt-shape-edit-mode) .mt-util-corridor * {
     cursor: default !important;
 }
 body.map-full .mt-top-right-dock .mt-floor-col { display: none !important; }
+/* 복도 지우개 활성 버튼 & 30px 네모 커서 */
+#btn-corridor-eraser.active {
+    background: var(--primary, #1E3A5F);
+    color: var(--white, #ffffff);
+    border-color: var(--primary, #1E3A5F);
+}
+#mt-eraser-cursor {
+    position: fixed;
+    width: 30px;
+    height: 30px;
+    border: 1.5px solid var(--primary, #1E3A5F);
+    background: #ffffff;
+    box-sizing: border-box;
+    pointer-events: none;
+    z-index: 9999;
+    display: none;
+    transform: translate(-50%, -50%);
+}
 @media print {
     .mt-wall-warn-banner, .mt-top-right-dock { display: none !important; }
 }
