@@ -7,7 +7,7 @@
 create or replace function public.ws_menu_off_()
 returns text[] language sql stable security definer set search_path = public as $$
   select coalesce(array(select k from unnest(string_to_array(coalesce(public.ws_setting('메인메뉴끄기'), ''), ',')) k
-                        where k in ('docs', 'inspect', 'spec', 'map', 'cad', 'mat', 'sugwang', 'liveboard', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.thtrend', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.stfolder', 'inspect.nearmiss', 'inspect.eqcard', 'inspect.storecmp')), '{}'::text[]);
+                        where k in ('docs', 'inspect', 'spec', 'map', 'maptest', 'cad', 'mat', 'sugwang', 'liveboard', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.thtrend', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.stfolder', 'inspect.nearmiss', 'inspect.eqcard', 'inspect.storecmp')), '{}'::text[]);
 $$;
 
 -- 꺼진 칸은 직원은 숨김·차단, 소장은 꺼짐 설정과 관계 없이 항상 열림
@@ -40,8 +40,8 @@ create or replace function public.ws_admin_set_menu(p_token text, p_off text[])
 returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare me public.staff := public.ws_boss(p_token); v text;
 begin
-  select coalesce(string_agg(k, ',' order by array_position(array['docs', 'inspect', 'spec', 'map', 'cad', 'mat', 'sugwang', 'liveboard', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.thtrend', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.stfolder', 'inspect.nearmiss', 'inspect.eqcard', 'inspect.storecmp'], k)), '') into v
-    from (select distinct k from unnest(coalesce(p_off, '{}'::text[])) k where k in ('docs', 'inspect', 'spec', 'map', 'cad', 'mat', 'sugwang', 'liveboard', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.thtrend', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.stfolder', 'inspect.nearmiss', 'inspect.eqcard', 'inspect.storecmp')) x;
+  select coalesce(string_agg(k, ',' order by array_position(array['docs', 'inspect', 'spec', 'map', 'maptest', 'cad', 'mat', 'sugwang', 'liveboard', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.thtrend', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.stfolder', 'inspect.nearmiss', 'inspect.eqcard', 'inspect.storecmp'], k)), '') into v
+    from (select distinct k from unnest(coalesce(p_off, '{}'::text[])) k where k in ('docs', 'inspect', 'spec', 'map', 'maptest', 'cad', 'mat', 'sugwang', 'liveboard', 'docs.tbm', 'docs.nw', 'docs.att', 'docs.ahu', 'docs.log', 'docs.risk', 'docs.work', 'inspect.fire', 'inspect.eh', 'inspect.thermal', 'inspect.thtrend', 'inspect.meter', 'inspect.cs', 'inspect.defect', 'inspect.stfolder', 'inspect.nearmiss', 'inspect.eqcard', 'inspect.storecmp')) x;
   perform public.ws_set_text('메인메뉴끄기', v);
   perform public.ws_log(me.name, '메인 메뉴 끄기', '', coalesce(nullif(v, ''), '모두 켬'));
   return jsonb_build_object('ok', true, 'off', to_jsonb(public.ws_menu_off_()));
