@@ -69,7 +69,6 @@ function renderAtt() {
   if (!r.people.length) return topbar('서류작업 ›', '출근현황') + '<div class="wrap list">' + head + '<div class="banner b-gray">' + (up ? '[엑셀 올리기]로 이 달 근무 스케줄 파일을 넣어 주세요.' : '소장·부소장·총무가 이 달 근무 스케줄 엑셀을 올리면 보입니다.') + '</div>' +
     '<div class="nwbar"><button class="btn" onclick="atCal()">날짜 바꾸기</button></div></div>';
   return topbar('서류작업 ›', '출근현황') + '<div class="wrap list">' + head +
-    '<div class="atwho">' + (r.canFix ? '상태 칸을 눌러 이날 상태를 고릅니다 · ' : '') + '이름을 누르면 기본 휴일을 봅니다</div>' +
     atOrg(r.people, true) + atSums(r.people) +
     '<div class="nwbar"><button class="btn" onclick="atCal()">날짜 바꾸기</button><button class="btn" id="atImgBtn" onclick="atImage()">' + ICON.dl + '그림으로 저장</button></div>' +
     atMonthly(r) + '</div>';
@@ -94,7 +93,7 @@ function atMonthly(r) {
     const ds = ym + '-' + String(d).padStart(2, '0'), wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
     const cl = closedDays.indexOf(d) !== -1;
     const cls = (wd === 0 ? 'sun ' : wd === 6 ? 'sat ' : '') + (cl ? 'closed-col ' : '') + (d === curDay ? 'selcol' : '');
-    head += '<th class="daycol ' + cls.trim() + '" onclick="atMonPick(\'' + ds + '\')" title="' + d + '일 출근현황 보기' + (cl ? ' (점휴 · 휴점일)' : '') + '">' + d + '<small>' + WEEK[wd] + '</small>' + (cl ? '<span class="jh-tag">점휴</span>' : '') + '</th>';
+    head += '<th class="daycol ' + cls.trim() + '" onclick="atMonPick(\'' + ds + '\')" title="' + d + '일 출근현황 보기' + (cl ? ' (점휴 · 휴점일)' : '') + '">' + d + '<small>' + WEEK[wd] + '</small></th>';
   }
   head += '</tr></thead>';
   let body = '<tbody>';
@@ -118,9 +117,9 @@ function atMonthly(r) {
   }
   body += '</tr></tbody>';
   const tabs = secs.map(s => '<button type="button" class="' + (s === curSec ? 'on' : '') + '" onclick="atMonSec(' + h(JSON.stringify(s)) + ')">' + h(s) + '</button>').join('');
-  return '<section class="atmon" id="atMonthly"><div class="atmon-h"><b>' + m + '월 월간 출근표</b><span class="atmon-b">엑셀 기준</span><span class="atmon-b">그림 저장 제외</span>' +
+  return '<section class="atmon" id="atMonthly"><div class="atmon-h"><b>' + m + '월 월간 출근표</b>' +
     '<button type="button" class="btn sm" style="margin-left:auto" onclick="atMonToggle()">' + (open ? '접기' : '펼치기') + '</button></div>' +
-    (open ? '<div class="atmon-sub"><span class="atmon-lg"><span><i class="atcl-mini">점휴</i> 휴점일</span><span><i class="atmc s-hu">휴</i> 노랑</span><span><i class="atmc s-yeon">연</i> 빨강</span><span>날짜 칸 누르면 이동</span></span><div class="atmon-tabs">' + tabs + '</div></div>' +
+    (open ? '<div class="atmon-sub"><div class="atmon-tabs">' + tabs + '</div></div>' +
       '<div class="atmon-scroll"><table class="atmon-tbl">' + head + body + '</table></div>' : '') + '</section>';
 }
 /* 달력: 그 달 날짜별 주간 인원 (엑셀 「주간근무총원」과 같은 셈). ‹ ›로 앞뒤 달 */
