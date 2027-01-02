@@ -972,7 +972,7 @@
     function mtBindCorridorEraserEvents() {
         if (mtEraserEventsBound) return;
         mtEraserEventsBound = true;
-        const vp = document.getElementById('map-viewport');
+        const vp = document.getElementById('viewport') || document.getElementById('map-viewport') || document.getElementById('map-container');
         if (!vp) return;
         vp.addEventListener('mousemove', (e) => {
             if (!mtCorridorEraserOn) return;
@@ -1037,23 +1037,298 @@
         mtSetCorridorEraser(!mtCorridorEraserOn);
     }
 
+    // ── 시안 B · 애플 인돈 미니멀 (Apple Maps Indoor · iF/Red Dot 레퍼런스) 전 층 일괄 적용 ──
+    const MT_APPLE_THEME = {
+        canvas: '#F5F5F7',
+        corridor: '#FFFFFF',
+        wall: '#1D1D1F',
+        store: '#ECEEF2',
+        storeStroke: '#B8BEC8',
+        text: '#1D1D1F',
+        hvac: '#F3E7D3',
+        eps: '#DDEEE5',
+        ps: '#DDE8F6',
+        av: '#EAE2F5',
+        back: '#E4E6EB',
+        selected: '#1E3A5F'
+    };
+
+    function mtResolveAppleFill(s) {
+        if (!s) return MT_APPLE_THEME.store;
+        if (s.type !== 'utility') return MT_APPLE_THEME.store;
+        const kind = (typeof utilKindOf === 'function' ? utilKindOf(s) : '') || '';
+        const nm = String(s.name || '');
+        if (/공조/.test(kind) || /공조/.test(nm)) return MT_APPLE_THEME.hvac;
+        if (/EPS/i.test(kind) || /EPS/i.test(nm)) return MT_APPLE_THEME.eps;
+        if (/^(PS|PD)$/i.test(kind) || /\b(PS|PD)\b/i.test(nm)) return MT_APPLE_THEME.ps;
+        if (/AV/i.test(kind) || /\bAV\b/i.test(nm)) return MT_APPLE_THEME.av;
+        if (/후방복도/.test(kind) || /후방복도/.test(nm)) return MT_APPLE_THEME.back;
+        return MT_APPLE_THEME.back;
+    }
+
+    function mtApplyAppleTheme() {
+        const svgEl = document.querySelector('#map-container svg');
+        if (!svgEl) return;
+        (currentStores || []).forEach(s => {
+            if (!s || !s.polygonElement) return;
+            if (typeof isImmutableStore === 'function' && isImmutableStore(s.name)) return;
+            const col = mtResolveAppleFill(s);
+            s.polygonElement.setAttribute('fill', col);
+            s.fillColor = col;
+            if (s.textElement) {
+                s.textElement.setAttribute('fill', MT_APPLE_THEME.text);
+                s.textElement.querySelectorAll('tspan').forEach(ts => ts.setAttribute('fill', MT_APPLE_THEME.text));
+            }
+        });
+        svgEl.querySelectorAll('#mt-shared-borders-layer line').forEach(ln => {
+            ln.setAttribute('stroke', MT_APPLE_THEME.storeStroke);
+        });
+        svgEl.querySelectorAll('.building-exterior-wall, #safety-zones-layer [data-zone-category="wall"] polygon, #safety-zones-layer [data-zone-category="wall"] polyline').forEach(el => {
+            el.setAttribute('stroke', MT_APPLE_THEME.wall);
+        });
+    }
+
+    // ── 3번(신규): 전 층 외벽 밖 「월드타워」 및 외벽 바깥 배경 영역 삭제 ──
+    function mtHideWorldTower() {
+        const svgEl = document.querySelector('#map-container svg');
+        if (!svgEl) return;
+        // 1) 월드타워·서울스카이 도형/텍스트 직접 숨김
+        (currentStores || []).forEach(s => {
+            if (!s) return;
+            const nm = String(s.name || '').replace(/\s+/g, '');
+            if (nm.includes('월드타워') || nm.includes('서울스카이')) {
+                if (s.groupElement) s.groupElement.style.display = 'none';
+                if (s.polygonElement) s.polygonElement.style.display = 'none';
+                if (s.textElement) s.textElement.style.display = 'none';
+            }
+        });
+        svgEl.querySelectorAll('text').forEach(t => {
+            const txt = String(t.textContent || '').replace(/\s+/g, '');
+            if (txt.includes('월드타워') || txt.includes('서울스카이')) {
+                const g = t.closest('g.store-group');
+                if (g) g.style.display = 'none';
+                t.style.display = 'none';
+            }
+        });
+
+        // 2) 확정 외벽(wallArea) 바깥 전체를 애플 바탕색(#F5F5F7)으로 덮어 외벽 밖 월드타워·파란 배경을 전 층에서 깔끔하게 제거
+        svgEl.querySelector('#mt-exterior-cover-layer')?.remove();
+        const area = typeof wallArea === 'function' ? wallArea(0) : null;
+        if (!area || !area.length) return;
+        const g = document.createElementNS(SVG_NS, 'g');
+        g.setAttribute('id', 'mt-exterior-cover-layer');
+        g.setAttribute('style', 'pointer-events:none;');
+        const outerRect = 'M -100000,-100000 L 200000,-100000 L 200000,200000 L -100000,200000 Z ';
+        const wallHole = area.map(poly => poly.map(r => 'M' + r.map(q => q[0].toFixed(1) + ' ' + q[1].toFixed(1)).join('L') + 'Z').join('')).join('');
+        const cover = document.createElementNS(SVG_NS, 'path');
+        cover.setAttribute('d', outerRect + wallHole);
+        cover.setAttribute('fill', MT_APPLE_THEME.canvas);
+        cover.setAttribute('fill-rule', 'evenodd');
+        cover.setAttribute('stroke', 'none');
+        g.appendChild(cover);
+
+        // 외벽선(#safety-zones-layer) 및 그리기 임시선(#temp-drawing-layer) 바로 아래에 배치해 외벽선·그리기 점선은 선명히 유지
+        const safetyLayer = svgEl.querySelector('#safety-zones-layer');
+        if (safetyLayer && safetyLayer.parentNode === svgEl) svgEl.insertBefore(g, safetyLayer);
+        else svgEl.appendChild(g);
+    }
+
+    // ── 추가 개선안 3: 도형 삭제 직후 5초 원클릭 「되돌리기」 안내바 ──
+    let mtDeleteUndoTimer = null;
+    function mtShowDeleteUndoBar() {
+        let bar = document.getElementById('mt-delete-undo-bar');
+        if (bar) bar.remove();
+        if (mtDeleteUndoTimer) clearTimeout(mtDeleteUndoTimer);
+        bar = document.createElement('div');
+        bar.id = 'mt-delete-undo-bar';
+        bar.innerHTML = '<span>도형이 삭제되었습니다.</span><button type="button" id="btn-mt-delete-undo">되돌리기</button>';
+        document.body.appendChild(bar);
+        bar.querySelector('#btn-mt-delete-undo').onclick = () => {
+            if (typeof performUndo === 'function') performUndo();
+            mtSyncAll();
+            bar.remove();
+        };
+        mtDeleteUndoTimer = setTimeout(() => { bar.remove(); }, 5000);
+    }
+
+    // ── 2번 + 추가 개선안 1·2: 기능실 이동 후 기존 매장 파임(노치) 자동 채움 + 방향키 1px/10px 미세조정 + 연결선 자동 재계산 ──
+    let mtUtilEditStore = null;
+    let mtUtilOrigWorldPts = null;
+    let mtUtilArrowBound = false;
+
+    function mtBindUtilArrowKeys() {
+        if (mtUtilArrowBound) return;
+        mtUtilArrowBound = true;
+        document.addEventListener('keydown', (e) => {
+            if (typeof shapeEdit === 'undefined' || !shapeEdit || !shapeEdit.store || shapeEdit.store.type !== 'utility') return;
+            const tag = document.activeElement && document.activeElement.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            const step = e.shiftKey ? 10 : 1;
+            let dx = 0, dy = 0;
+            if (e.key === 'ArrowLeft') dx = -step;
+            else if (e.key === 'ArrowRight') dx = step;
+            else if (e.key === 'ArrowUp') dy = -step;
+            else if (e.key === 'ArrowDown') dy = step;
+            else return;
+            e.preventDefault();
+            const p0 = shapeEdit.store.polygonElement;
+            if (!p0 || typeof shapePts !== 'function' || typeof pointsToPathD !== 'function') return;
+            const cur = shapePts(p0);
+            if (!cur || cur.length < 3) return;
+            const moved = cur.map(q => ({ x: Math.round((q.x + dx) * 10) / 10, y: Math.round((q.y + dy) * 10) / 10 }));
+            p0.setAttribute('d', pointsToPathD(moved));
+            if (typeof drawShapeHandles === 'function') drawShapeHandles();
+            if (typeof shapeRelabel === 'function') shapeRelabel(shapeEdit.store, true);
+        });
+    }
+
+    function mtBBoxOfPts(pts) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        pts.forEach(p => {
+            if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x;
+            if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y;
+        });
+        return { minX, minY, maxX, maxY };
+    }
+
+    function mtHealStoresAfterUtilMove(utilStore, origPts, newPts) {
+        if (!utilStore || !origPts || origPts.length < 3 || !newPts || newPts.length < 3) return 0;
+        if (typeof polygonClipping === 'undefined') return 0;
+        // 이동량 확인 (2px 미만이면 미이동으로 간주)
+        const c0 = { x: origPts.reduce((s, p) => s + p.x, 0) / origPts.length, y: origPts.reduce((s, p) => s + p.y, 0) / origPts.length };
+        const c1 = { x: newPts.reduce((s, p) => s + p.x, 0) / newPts.length, y: newPts.reduce((s, p) => s + p.y, 0) / newPts.length };
+        if (Math.hypot(c1.x - c0.x, c1.y - c0.y) < 2) return 0;
+
+        const toRing = pts => {
+            const r = pts.map(p => [p.x, p.y]);
+            if (r.length && (r[0][0] !== r[r.length - 1][0] || r[0][1] !== r[r.length - 1][1])) r.push([r[0][0], r[0][1]]);
+            return [[r]];
+        };
+        const origPoly = toRing(origPts);
+        const newPoly = toRing(newPts);
+        let vacated = origPoly;
+        try {
+            const diff = polygonClipping.difference(origPoly, newPoly);
+            if (diff && diff.length) vacated = diff;
+        } catch (e) {}
+
+        const origBB = mtBBoxOfPts(origPts);
+        const newBB = mtBBoxOfPts(newPts);
+        let healedCnt = 0;
+
+        (currentStores || []).forEach(s => {
+            if (!s || s === utilStore || s.type === 'utility' || !s.polygonElement) return;
+            if (typeof isCorridorEl === 'function' && isCorridorEl(s.polygonElement)) return;
+            if (typeof isImmutableStore === 'function' && isImmutableStore(s.name)) return;
+            const sPts = mtGetWorldPoints(s.polygonElement);
+            if (!sPts || sPts.length < 3) return;
+            const sBB = mtBBoxOfPts(sPts);
+            let sPoly = toRing(sPts);
+            let changed = false;
+
+            // (A) 원래 기능실 자리(origPts)와 맞닿아 파여 있거나 겹쳐 있던 매장 → vacated 영역을 합쳐 자동으로 메움
+            const nearOrig = !(sBB.maxX < origBB.minX - 8 || sBB.minX > origBB.maxX + 8 || sBB.maxY < origBB.minY - 8 || sBB.minY > origBB.maxY + 8);
+            if (nearOrig) {
+                let touchCnt = 0;
+                // 매장 꼭짓점이 기능실 변에 맞닿은 수 + 기능실 꼭짓점이 매장 변에 맞닿은 수 모두 검사
+                const countTouch = (ptsA, ptsB) => {
+                    let c = 0;
+                    ptsA.forEach(p => {
+                        for (let i = 0; i < ptsB.length; i++) {
+                            const a = ptsB[i], b = ptsB[(i + 1) % ptsB.length];
+                            const q = typeof projectPointToSegment === 'function' ? projectPointToSegment(p, a, b) : a;
+                            if (Math.hypot(p.x - q.x, p.y - q.y) <= 8) { c++; break; }
+                        }
+                    });
+                    return c;
+                };
+                touchCnt = Math.max(countTouch(sPts, origPts), countTouch(origPts, sPts));
+                let overlappedOrig = false;
+                try {
+                    const oi = polygonClipping.intersection(sPoly, origPoly);
+                    overlappedOrig = (oi || []).reduce((acc, poly) => acc + (poly && poly[0] ? ringArea(poly[0]) : 0), 0) > 2;
+                } catch (e) {}
+                if (touchCnt >= 2 || overlappedOrig) {
+                    try {
+                        const u = polygonClipping.union(sPoly, vacated);
+                        if (u && u.length === 1 && u[0] && u[0][0] && u[0][0].length >= 4) {
+                            sPoly = u;
+                            changed = true;
+                        }
+                    } catch (e) {}
+                }
+            }
+
+            // (B) 새로 이동한 기능실 자리(newPoly)와 겹치는 매장이 있으면 깔끔히 차집합 보정
+            const nearNew = !(sBB.maxX < newBB.minX - 2 || sBB.minX > newBB.maxX + 2 || sBB.maxY < newBB.minY - 2 || sBB.minY > newBB.maxY + 2);
+            if (nearNew) {
+                try {
+                    const inter = polygonClipping.intersection(sPoly, newPoly);
+                    const interArea = (inter || []).reduce((acc, poly) => acc + (poly && poly[0] ? ringArea(poly[0]) : 0), 0);
+                    if (interArea > 2) {
+                        const diff = polygonClipping.difference(sPoly, newPoly);
+                        if (diff && diff.length) { sPoly = diff; changed = true; }
+                    }
+                } catch (e) {}
+            }
+
+            if (changed) {
+                let best = null, bestA = 0;
+                sPoly.forEach(poly => {
+                    if (!poly || !poly[0] || poly[0].length < 4) return;
+                    const a = ringArea(poly[0]);
+                    if (a > bestA) { bestA = a; best = poly[0]; }
+                });
+                if (best && bestA > 20) {
+                    let nextPts = best.slice(0, -1).map(q => ({ x: Math.round(q[0] * 10) / 10, y: Math.round(q[1] * 10) / 10 }));
+                    nextPts = mtCleanSliverVertices(nextPts, 5.5);
+                    if (nextPts.length >= 3) {
+                        const d = mtSetWorldPoints(s.polygonElement, nextPts);
+                        if (d) s.pathData = d;
+                        if (s.isCustom && typeof persistCustomShape === 'function') persistCustomShape(s.polygonElement);
+                        if (typeof shapeRelabel === 'function') shapeRelabel(s, true);
+                        healedCnt++;
+                    }
+                }
+            }
+        });
+
+        // 추가 개선안 2: 기능실 이동 시 연결된 설비 선 자동 재계산
+        const fc = mtCurrentFloorCode();
+        if (fc && typeof renderFloorUtilityLines === 'function') {
+            try {
+                if (typeof rerouteFloorUtilityLines === 'function') rerouteFloorUtilityLines(fc);
+                renderFloorUtilityLines(fc);
+            } catch (e) {}
+        }
+        if (healedCnt > 0) {
+            if (typeof syncSvgCache === 'function') syncSvgCache();
+            if (typeof showToast === 'function') showToast(`기능실 이동 완료: 기존 매장 ${healedCnt}곳의 빈 영역을 자동으로 채웠습니다.`, 2200);
+        }
+        return healedCnt;
+    }
+
     function mtSyncAll() {
         mtUpdateFloorBigLabel();
         mtTagUtilCorridors();
         mtPurgeFloorZones();
         mtApplyOuterWallMask();
         mtRenderSharedBorders();
+        mtApplyAppleTheme();
+        mtHideWorldTower();
         mtApplyErasedBgIds();
         mtUpdateEraserUndoBtn();
         mtRenderBadgesAndMissing();
     }
 
-    // 기존 지도 함수들에 비침습적 훅 연결 (새 도형 생성·저장·취소·삭제·층 이동·편집 모드 진입/종료 즉시 반영!)
+    // 기존 지도 함수들에 비침습적 훅 연결 (새 도형 생성·저장·취소·삭제·되돌리기·층 이동·편집 모드 진입/종료 즉시 반영!)
     function installHooks() {
-        const wrap = (fnName, afterFn) => {
+        mtBindUtilArrowKeys();
+        const wrap = (fnName, afterFn, beforeFn) => {
             if (typeof global[fnName] !== 'function') return;
             const orig = global[fnName];
             global[fnName] = function () {
+                if (beforeFn) beforeFn.apply(this, arguments);
                 const r = orig.apply(this, arguments);
                 if (r && typeof r.then === 'function') return r.then(val => { afterFn(); return val; });
                 afterFn();
@@ -1064,18 +1339,42 @@
         wrap('renderFloorZones', mtSyncAll);
         wrap('bringZoneLayersToFront', mtSyncAll);
         wrap('finishDrawingPolygon', () => { mtClearFirstPtGuide(); mtClearShiftGuide(); mtSyncAll(); });
-        wrap('saveStoreEdit', mtSyncAll);
-        wrap('cancelStoreEdit', mtSyncAll);
-        wrap('deleteStore', mtSyncAll);
+        wrap('saveStoreEdit', () => {
+            if (mtUtilEditStore && mtUtilOrigWorldPts && mtUtilEditStore.polygonElement) {
+                const newPts = mtGetWorldPoints(mtUtilEditStore.polygonElement);
+                mtHealStoresAfterUtilMove(mtUtilEditStore, mtUtilOrigWorldPts, newPts);
+            }
+            mtUtilEditStore = null;
+            mtUtilOrigWorldPts = null;
+            mtSyncAll();
+        });
+        wrap('cancelStoreEdit', () => {
+            mtUtilEditStore = null;
+            mtUtilOrigWorldPts = null;
+            mtSyncAll();
+        });
+        // 1번(신규) + 추가 개선안 3: 실제 삭제 함수(deleteCurrentStore / removeOneStore / performUndo) 훅 연결
+        wrap('deleteCurrentStore', () => { mtSyncAll(); mtShowDeleteUndoBar(); });
+        wrap('removeOneStore', mtSyncAll);
+        wrap('performUndo', mtSyncAll);
         wrap('renderFloorUtilityLines', mtRenderBadgesAndMissing);
 
-        // 4번(신규): 매장 도형 편집 진입 시 매장명 드래그 이동 보장
+        // 매장 도형 편집 진입 시 매장명 드래그 이동 보장 + 기능실 이동 전 원본 좌표 기록
         wrap('startShapeEdit', () => {
-            if (typeof shapeEdit !== 'undefined' && shapeEdit && shapeEdit.store && shapeEdit.store.textElement) {
-                const te = shapeEdit.store.textElement;
-                te.classList.add('lbl-movable');
-                te.style.pointerEvents = 'auto';
-                te.style.cursor = 'move';
+            if (typeof shapeEdit !== 'undefined' && shapeEdit && shapeEdit.store) {
+                if (shapeEdit.store.textElement) {
+                    const te = shapeEdit.store.textElement;
+                    te.classList.add('lbl-movable');
+                    te.style.pointerEvents = 'auto';
+                    te.style.cursor = 'move';
+                }
+                if (shapeEdit.store.type === 'utility' && shapeEdit.store.polygonElement) {
+                    mtUtilEditStore = shapeEdit.store;
+                    mtUtilOrigWorldPts = mtGetWorldPoints(shapeEdit.store.polygonElement);
+                } else {
+                    mtUtilEditStore = null;
+                    mtUtilOrigWorldPts = null;
+                }
             }
         });
 
@@ -1085,6 +1384,8 @@
             if (mtHideAllShapes) mtSetHideAllShapes(false);
             mtClearFirstPtGuide();
             mtClearShiftGuide();
+            mtUtilEditStore = null;
+            mtUtilOrigWorldPts = null;
             mtSyncAll();
         });
 
@@ -1106,6 +1407,11 @@
     }
 
     Object.assign(global, {
+        MT_APPLE_THEME,
+        mtApplyAppleTheme,
+        mtHideWorldTower,
+        mtHealStoresAfterUtilMove,
+        mtShowDeleteUndoBar,
         mtApplyOuterWallMask,
         mtRenderSharedBorders,
         mtRenderBadgesAndMissing,

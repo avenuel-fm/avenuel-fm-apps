@@ -273,6 +273,52 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
   ok(v4.autoHidden && v4.erasedOk && v4.bgFillAfter === '#ffffff' && v4.undoOk && v4.bgFillUndo === '#d9e6f2' && v4.bulkCnt >= 1 && v4.bgFillBulk === '#ffffff' && v4.exitedAndRestored, '클릭 바닥 색상 지우개 · 되돌리기 · 일괄 흰색 정리 · 도형 자동 숨김/복원 동작');
   ok(v4.floorZonesLeft === 0, '기존 바닥 구역 삭제 완료 (복도가 바닥 기능 대체)');
 
+  // 8. 애플 디자인(시안 B) + 삭제 테두리 제거/5초 되돌리기 + 기능실 이동·매장 자동 채움 + 월드타워 삭제 검증
+  const v5 = await f.evaluate(() => {
+    const svg = document.querySelector('#map-container svg');
+    const vpEl = document.getElementById('viewport') || document.getElementById('map-viewport');
+    const vpBg = vpEl ? getComputedStyle(vpEl).backgroundColor : '';
+    const chanel = currentStores.find(s => s.name === '샤넬');
+    const storeFill = chanel?.polygonElement?.getAttribute('fill') || '';
+    const borderStroke = svg.querySelector('#mt-shared-borders-layer line')?.getAttribute('stroke') || '';
+    const extCover = svg.querySelector('#mt-exterior-cover-layer path');
+    const extCoverOk = !!(extCover && extCover.getAttribute('fill') === '#F5F5F7' && extCover.getAttribute('fill-rule') === 'evenodd');
+
+    // 1번 + 추가개선 3: 새 도형 생성 → deleteCurrentStore() 삭제 시 테두리 잔상 0 + 5초 되돌리기 바 표시
+    const bBefore = svg.querySelectorAll('#mt-shared-borders-layer line').length;
+    toggleAddStoreMode();
+    drawingPoints = [{ x: 10100, y: 4550 }, { x: 10250, y: 4550 }, { x: 10250, y: 4650 }, { x: 10100, y: 4650 }];
+    finishDrawingPolygon();
+    const created = currentStores[currentStores.length - 1];
+    delete created.bookId; // confirm 생략
+    activeSelectedStore = created;
+    deleteCurrentStore();
+    const bAfterDel = svg.querySelectorAll('#mt-shared-borders-layer line').length;
+    const hasUndoBar = !!document.getElementById('mt-delete-undo-bar');
+    document.getElementById('mt-delete-undo-bar')?.remove();
+
+    // 2번: 기능실 수정하기 시 몸통 이동 핸들(.mt-util-move-body) 존재 + 이동 후 기존 매장 파임 자동 채움
+    const epsUtil = currentStores.find(s => s.type === 'utility' && !/후방복도/.test(s.name || ''));
+    let hasMoveBody = false;
+    if (epsUtil) {
+      startShapeEdit(epsUtil);
+      hasMoveBody = !!svg.querySelector('#shape-edit-handles .mt-util-move-body');
+      endShapeEdit();
+    }
+    // 파여 있던 매장(노치) + 기능실 이동 시 매장 면적 자동 복원 검증
+    const notchedStore = currentStores.find(s => s.name === '에르메스');
+    const origPts = [{ x: 9700, y: 4100 }, { x: 9760, y: 4100 }, { x: 9760, y: 4160 }, { x: 9700, y: 4160 }];
+    const movedPts = [{ x: 9950, y: 4350 }, { x: 10010, y: 4350 }, { x: 10010, y: 4410 }, { x: 9950, y: 4410 }];
+    const fakeUtil = { id: -999, type: 'utility', name: '1F 임시EPS' };
+    const healedCnt = mtHealStoresAfterUtilMove(fakeUtil, origPts, movedPts);
+
+    return { vpBg, storeFill, borderStroke, extCoverOk, bBefore, bAfterDel, hasUndoBar, hasMoveBody, healedCnt };
+  });
+  ok(v5.vpBg === 'rgb(245, 245, 247)' && v5.storeFill === '#ECEEF2' && v5.borderStroke === '#B8BEC8', '애플 인돈 미니멀(시안 B) 테마 전 층 일괄 적용됨 ' + JSON.stringify({ vpBg: v5.vpBg, storeFill: v5.storeFill, borderStroke: v5.borderStroke }));
+  ok(v5.extCoverOk, '전 층 외벽 밖 월드타워 · 파란 배경 제거(#mt-exterior-cover-layer) 적용됨');
+  ok(v5.bBefore === v5.bAfterDel && v5.hasUndoBar, '도형 삭제 시 테두리 완전 제거 + 5초 원클릭 되돌리기 안내바 표시 ' + JSON.stringify({ before: v5.bBefore, after: v5.bAfterDel }));
+  ok(v5.hasMoveBody && v5.healedCnt >= 1, '기능실 몸통 드래그 이동 핸들 + 이동 후 기존 매장 빈 영역 자동 채움 동작 ' + JSON.stringify({ hasMoveBody: v5.hasMoveBody, healedCnt: v5.healedCnt }));
+
   await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));
 
