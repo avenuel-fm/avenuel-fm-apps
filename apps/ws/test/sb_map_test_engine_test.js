@@ -319,6 +319,45 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
   ok(v5.bBefore === v5.bAfterDel && v5.hasUndoBar, '도형 삭제 시 테두리 완전 제거 + 5초 원클릭 되돌리기 안내바 표시 ' + JSON.stringify({ before: v5.bBefore, after: v5.bAfterDel }));
   ok(v5.hasMoveBody && v5.healedCnt >= 1, '기능실 몸통 드래그 이동 핸들 + 이동 후 기존 매장 빈 영역 자동 채움 동작 ' + JSON.stringify({ hasMoveBody: v5.hasMoveBody, healedCnt: v5.healedCnt }));
 
+  // 9. 신규 8건 검증: 우측 층패널 · 플로팅컨트롤 삭제 · 선택색 넘침방지 · 구역지우개 삭제 · 외벽밖 요소 DOM삭제 · 6층 녹색 AED 인포 이동
+  const v6 = await f.evaluate(() => {
+    const svg = document.querySelector('#map-container svg');
+    const fp = document.getElementById('floor-panel');
+    const fpRight = getComputedStyle(fp).right;
+    const fcDisp = getComputedStyle(document.querySelector('.floating-controls')).display;
+    const zeDisp = getComputedStyle(document.getElementById('btn-zone-eraser')).display;
+    // 선택 시 stroke: none (테두리 밖 넘침 방지)
+    const ch = currentStores.find(s => s.name === '샤넬');
+    ch.groupElement.classList.add('active-store');
+    const activeStroke = getComputedStyle(ch.polygonElement).stroke;
+    ch.groupElement.classList.remove('active-store');
+    // 외벽 밖 건물 외곽선 잔여 요소 DOM 삭제 확인
+    const extEl = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    extEl.setAttribute('id', 'test-ext-building');
+    extEl.setAttribute('class', 'building-exterior-wall');
+    extEl.setAttribute('d', 'M 15000,4000 L 16000,4000 L 16000,5000 L 15000,5000 Z');
+    svg.appendChild(extEl);
+    mtHideWorldTower();
+    const extRemoved = !svg.querySelector('#test-ext-building');
+    // 녹색 하트(AED) 도형 → #info-layer 자동 이동 확인
+    const aedEl = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    aedEl.setAttribute('id', 'test-aed-green');
+    aedEl.setAttribute('x', '9600'); aedEl.setAttribute('y', '4300');
+    aedEl.setAttribute('width', '40'); aedEl.setAttribute('height', '40');
+    aedEl.setAttribute('fill', '#009944');
+    svg.appendChild(aedEl);
+    collectInfoLayer(svg);
+    const aedInInfo = !!svg.querySelector('#info-layer #test-aed-green');
+    aedEl.remove();
+    return { fpRight, fcDisp, zeDisp, activeStroke, extRemoved, aedInInfo };
+  });
+  ok(v6.fpRight === '0px', '층 선택 사이드 메뉴 오른쪽 배치됨 (right: 0px)');
+  ok(v6.fcDisp === 'none', '우측 하단 플로팅 컨트롤(+, -, 전체맞춤, 펜) 삭제됨');
+  ok(v6.activeStroke === 'none', '도형 선택 시 활성화 색상이 테두리 밖으로 벗어나지 않음 (stroke: none)');
+  ok(v6.zeDisp === 'none', '구역 드로잉 모드 지우개 버튼 삭제됨');
+  ok(v6.extRemoved, '전 층 외벽선 바깥 잔여 항목(오른쪽 건물 외곽선 등) DOM 삭제됨');
+  ok(v6.aedInInfo, '6층 녹색 하트(AED) 이미지/도형 인포 레이어(#info-layer)로 이동됨');
+
   await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));
 
