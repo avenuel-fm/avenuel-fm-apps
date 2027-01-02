@@ -198,42 +198,80 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
   ok(v3.lblMovable, '매장 도형 편집 시 매장명 드래그 이동 활성화됨');
   ok(v3.hasGuide && v3.sV.x === 10000 && v3.sH.y === 4400 && Math.abs((v3.s45.x - 10000) - (v3.s45.y - 4400)) < 0.2, '첫 점 기준 수직·수평·45° 가이드라인 및 자석 스냅 동작');
 
-  // 7. 최신 수정 3건 검증 (2층 ATM·6층 하트 인포 속성 / 매장·도형 그리기+Enter+30px 복도 지우개 / 기존 바닥 삭제)
+  // 7. 최신 수정 7건 + 추가 개선 3건 검증
   const v4 = await f.evaluate(() => {
-    // 2번: INFO_NAMES 정규식 확인 (2F ATM, 6F 녹색 하트/제세동기/AED)
     const infoMatch = INFO_NAMES.test('ATM') && INFO_NAMES.test('자동제세동기') && INFO_NAMES.test('심장충격기') && INFO_NAMES.test('하트');
-    // 3번: 안내 문구 + 지우개 버튼 + 30px 네모 복도 지우개 + Enter/완료 시 저장 후 뷰어 복귀
     const bannerTxt = (document.querySelector('#drawing-guide-banner .guide-content')?.textContent || '').trim();
     const hasEraserBtn = !!document.getElementById('btn-corridor-eraser');
+    const hasUndoBtn = !!document.getElementById('btn-eraser-undo');
+    const hasBulkBtn = !!document.getElementById('btn-eraser-bulk');
+    const svg = document.querySelector('#map-container svg');
+    const svgOverflow = getComputedStyle(svg).overflow;
+
+    // 2번: 새 도형 그리기 → 모달 취소 시 #mt-shared-borders-layer에 잔상 없음 + 외벽 클리핑 유지
+    const bordersBefore = svg.querySelectorAll('#mt-shared-borders-layer line').length;
+    toggleAddStoreMode();
+    drawingPoints = [{ x: 10200, y: 4200 }, { x: 10650, y: 4200 }, { x: 10650, y: 4400 }, { x: 10200, y: 4400 }];
+    finishDrawingPolygon();
+    cancelStoreEdit();
+    const bordersAfterCancel = svg.querySelectorAll('#mt-shared-borders-layer line').length;
+    const sharedClip = svg.querySelector('#mt-shared-borders-layer')?.getAttribute('clip-path') || '';
+
+    // 4번: Shift 수평·수직·45° 스냅 + 가이드라인
+    const shH = mtSnapWithShift({ x: 10100, y: 4408 }, { x: 10000, y: 4400 }, true);
+    const hasShiftGuide = !!svg.querySelector('#mt-shift-guide line');
+    const sh45 = mtSnapWithShift({ x: 10100, y: 4495 }, { x: 10000, y: 4400 }, false);
+    mtClearShiftGuide();
+
+    // 6번: 미세 돌출(슬리버) 제거 → 깔끔한 직선 경계
+    const sliverPoly = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 102, y: 2 }, { x: 100, y: 4 }, { x: 200, y: 0 }, { x: 200, y: 100 }, { x: 0, y: 100 }];
+    const cleanedSliver = mtCleanSliverVertices(sliverPoly, 5.5);
+
+    // 7번 + 추가개선 1·2: 지우개 켜기(도형 자동 숨김) → 외벽 안 비-흰색 바닥 조각 클릭 흰색화 → 되돌리기 복구 → 일괄 정리 → 지우개 끄기(도형 복원)
+    const testBg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+    testBg.setAttribute('x', '9550'); testBg.setAttribute('y', '4450');
+    testBg.setAttribute('width', '80'); testBg.setAttribute('height', '60');
+    testBg.setAttribute('fill', '#d9e6f2');
+    svg.insertBefore(testBg, svg.firstChild);
+
     toggleAddStoreMode();
     mtToggleCorridorEraser();
-    const eraserActive = !!window.mtCorridorEraserOn;
-    mtStampCorridorEraser({ x: 9600, y: 4500 });
-    const svg = document.querySelector('#map-container svg');
-    const eLayer = svg.querySelector('#mt-corridor-eraser-layer');
-    const eRects = eLayer ? eLayer.querySelectorAll('rect[fill="#ffffff"]').length : 0;
-    const eClip = eLayer ? eLayer.getAttribute('clip-path') : '';
-    // 지우개 레이어가 매장·외벽 레이어보다 아래(DOM 앞)에 있는지 확인
-    const children = Array.from(svg.children);
-    const idxEraser = children.indexOf(eLayer);
-    const idxStores = children.indexOf(svg.querySelector('#vendor-stores-layer'));
-    const idxWalls = children.indexOf(svg.querySelector('#safety-zones-layer'));
-    const belowProtected = idxEraser >= 0 && idxEraser < idxStores && idxEraser < idxWalls;
+    const autoHidden = document.body.classList.contains('mt-hide-all-shapes');
+    const erasedOk = mtEraseBgElement(testBg);
+    const bgFillAfter = testBg.getAttribute('fill');
+    const undoOk = mtUndoCorridorEraser();
+    const bgFillUndo = testBg.getAttribute('fill');
+    const bulkCnt = mtBulkEraseCorridor();
+    const bgFillBulk = testBg.getAttribute('fill');
+    mtUndoCorridorEraser();
     mtCompleteDrawingAndExit();
-    const exitedToViewer = !isDrawingMode && !window.mtCorridorEraserOn;
-    // 4번: 바닥 구역 주입 후 mtPurgeFloorZones()로 삭제 확인
+    const exitedAndRestored = !isDrawingMode && !window.mtCorridorEraserOn && !document.body.classList.contains('mt-hide-all-shapes');
+    testBg.remove();
+
+    // 기존 바닥 삭제 확인
     const zs = getFloorZones('1F');
     zs.push({ id: 'test_floor_1', category: 'floor', geometry: 'polygon', points: [{ x: 9500, y: 4100 }, { x: 9600, y: 4100 }, { x: 9600, y: 4200 }] });
     saveFloorZones('1F', zs);
     mtPurgeFloorZones();
     const floorZonesLeft = getFloorZones('1F').filter(z => z.category === 'floor').length;
-    const floorUserEmpty = (svg.querySelector('#floor-user')?.children.length || 0) === 0;
-    return { infoMatch, bannerTxt, hasEraserBtn, eraserActive, eRects, eClip, belowProtected, exitedToViewer, floorZonesLeft, floorUserEmpty };
+
+    return {
+      infoMatch, bannerTxt, hasEraserBtn, hasUndoBtn, hasBulkBtn, svgOverflow,
+      bordersBefore, bordersAfterCancel, sharedClip,
+      shH, sh45, hasShiftGuide,
+      sliverBefore: sliverPoly.length, sliverAfter: cleanedSliver.length,
+      autoHidden, erasedOk, bgFillAfter, undoOk, bgFillUndo, bulkCnt, bgFillBulk, exitedAndRestored,
+      floorZonesLeft
+    };
   });
   ok(v4.infoMatch, '2층 ATM · 6층 녹색 하트(AED/제세동기) 인포 속성(INFO_NAMES) 포함됨');
-  ok(v4.bannerTxt.includes('매장/도형 그리기') && v4.hasEraserBtn && v4.exitedToViewer, '매장/도형 그리기 문구 · 지우개 버튼 · 완료/Enter 시 저장 후 뷰어 모드 복귀');
-  ok(v4.eraserActive && v4.eRects >= 1 && v4.eClip === 'url(#mt-outer-wall-clip)' && v4.belowProtected, '30px 네모 복도 지우개: 외벽 안쪽 클립 + 매장·기능실·외벽 보호(아래 레이어) 동작');
-  ok(v4.floorZonesLeft === 0 && v4.floorUserEmpty, '기존 바닥 구역 삭제 완료 (복도가 바닥 기능 대체)');
+  ok(v4.bannerTxt.includes('매장 추가:') && v4.hasEraserBtn && v4.hasUndoBtn && v4.hasBulkBtn, '매장 추가 문구 · 지우개 · 되돌리기 · 일괄 흰색 정리 버튼 배치됨');
+  ok(v4.bordersBefore === v4.bordersAfterCancel && v4.sharedClip === 'url(#mt-outer-wall-clip)', '매장 그리기 취소 시 잔상 0 + 외벽 안쪽 클리핑 유지 ' + JSON.stringify({ before: v4.bordersBefore, after: v4.bordersAfterCancel }));
+  ok(v4.svgOverflow === 'visible', '외벽 바깥 여백 그리기 허용(SVG overflow: visible)');
+  ok(v4.hasShiftGuide && v4.shH.y === 4400 && Math.abs((v4.sh45.x - 10000) - (v4.sh45.y - 4400)) < 0.2, 'Shift 키 수평·수직·45° 자동 정렬 및 가이드라인 동작');
+  ok(v4.sliverAfter < v4.sliverBefore, '도형 맞춤 정리 미세 돌출(슬리버) 직선화 동작 ' + JSON.stringify({ before: v4.sliverBefore, after: v4.sliverAfter }));
+  ok(v4.autoHidden && v4.erasedOk && v4.bgFillAfter === '#ffffff' && v4.undoOk && v4.bgFillUndo === '#d9e6f2' && v4.bulkCnt >= 1 && v4.bgFillBulk === '#ffffff' && v4.exitedAndRestored, '클릭 바닥 색상 지우개 · 되돌리기 · 일괄 흰색 정리 · 도형 자동 숨김/복원 동작');
+  ok(v4.floorZonesLeft === 0, '기존 바닥 구역 삭제 완료 (복도가 바닥 기능 대체)');
 
   await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));

@@ -285,7 +285,7 @@ var lastCreatedStoreId = null;
                 btnConnect.className = 'btn-sm btn-sm-primary';
                 btnConnect.onclick = () => {
                     const targetStore = activeSelectedStore;
-                    if (isAhuRoom(targetStore)) return hvacToggle(targetStore);   // 공조실은 「공조존」 켜기·끄기 (결정 426)
+                    // 지도-테스트: 공조실 클릭 시 공조존 자동 활성화하지 않음 (우측 공조존 버튼으로만 켜기)
                     if (isAvRoom(targetStore)) return alarmToggle(targetStore);   // AV실은 「알람밸브 영역」 (결정 542)
                     closeAllPopovers();
                     if (typeof startUtilityLineDrawingMode === 'function') {
