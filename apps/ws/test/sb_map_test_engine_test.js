@@ -238,9 +238,9 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
     mtToggleCorridorEraser();
     const shapesStayedVisible = !document.body.classList.contains('mt-hide-all-shapes');
     const erasedOk = mtEraseBgElement(testBg);
-    const bgFillAfter = testBg.getAttribute('fill');
+    const bgHiddenAfter = testBg.style.display === 'none';
     const undoOk = mtUndoCorridorEraser();
-    const bgFillUndo = testBg.getAttribute('fill');
+    const bgVisibleUndo = testBg.style.display !== 'none';
     mtCompleteDrawingAndExit();
     const exitedAndRestored = !isDrawingMode && !window.mtCorridorEraserOn;
     testBg.remove();
@@ -257,7 +257,7 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
       bordersBefore, bordersAfterCancel, sharedClip,
       shH, sh45, hasShiftGuide,
       sliverBefore: sliverPoly.length, sliverAfter: cleanedSliver.length,
-      shapesStayedVisible, erasedOk, bgFillAfter, undoOk, bgFillUndo, exitedAndRestored,
+      shapesStayedVisible, erasedOk, bgHiddenAfter, undoOk, bgVisibleUndo, exitedAndRestored,
       floorZonesLeft
     };
   });
@@ -267,7 +267,7 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
   ok(v4.svgOverflow === 'visible', '외벽 바깥 여백 그리기 허용(SVG overflow: visible)');
   ok(v4.hasShiftGuide && v4.shH.y === 4400 && Math.abs((v4.sh45.x - 10000) - (v4.sh45.y - 4400)) < 0.2, 'Shift 키 수평·수직·45° 자동 정렬 및 가이드라인 동작');
   ok(v4.sliverAfter < v4.sliverBefore, '도형 맞춤 정리 미세 돌출(슬리버) 직선화 동작 ' + JSON.stringify({ before: v4.sliverBefore, after: v4.sliverAfter }));
-  ok(v4.shapesStayedVisible && v4.erasedOk && v4.bgFillAfter === '#ffffff' && v4.undoOk && v4.bgFillUndo === '#d9e6f2' && v4.exitedAndRestored, '클릭 바닥 색상 지우개(도형 유지) · 되돌리기 동작');
+  ok(v4.shapesStayedVisible && v4.erasedOk && v4.bgHiddenAfter && v4.undoOk && v4.bgVisibleUndo && v4.exitedAndRestored, '클릭 바닥 색상 지우개(도형 유지) · 되돌리기 동작');
   ok(v4.floorZonesLeft === 0, '기존 바닥 구역 삭제 완료 (복도가 바닥 기능 대체)');
 
   // 8. 애플 디자인(시안 B) + 삭제 테두리 제거/5초 되돌리기 + 기능실 이동·매장 자동 채움 + 월드타워 삭제 검증
@@ -435,14 +435,29 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
     corShape.setAttribute('d', 'M 9550,4350 L 9620,4350 L 9620,4420 L 9550,4420 Z');
     corShape.setAttribute('fill', '#e4e6eb');
     corLayer.appendChild(corShape);
+    // 같은 위치의 별도 테두리 선(fill:none + stroke)과 단독 선도 함께 삭제되는지 검증
+    const corOutline = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    corOutline.setAttribute('d', 'M 9550,4350 L 9620,4350 L 9620,4420 L 9550,4420 Z');
+    corOutline.setAttribute('fill', 'none');
+    corOutline.setAttribute('stroke', '#334155');
+    svg.insertBefore(corOutline, svg.firstChild);
+    const soloLine = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    soloLine.setAttribute('x1', '9630'); soloLine.setAttribute('y1', '4350');
+    soloLine.setAttribute('x2', '9630'); soloLine.setAttribute('y2', '4420');
+    soloLine.setAttribute('stroke', '#334155');
+    svg.insertBefore(soloLine, svg.firstChild);
+
     const erasedCor = mtEraseBgElement(corShape);
-    const corHidden = corShape.style.display === 'none';
+    const corAndOutlineHidden = corShape.style.display === 'none' && corOutline.style.display === 'none';
+    const erasedLine = mtEraseBgElement(soloLine);
+    const lineHidden = soloLine.style.display === 'none';
     mtUndoCorridorEraser();
-    const corRestored = corShape.style.display !== 'none';
-    corShape.remove();
-    return { erasedCor, corHidden, corRestored };
+    mtUndoCorridorEraser();
+    const corRestored = corShape.style.display !== 'none' && corOutline.style.display !== 'none' && soloLine.style.display !== 'none';
+    corShape.remove(); corOutline.remove(); soloLine.remove();
+    return { erasedCor, corAndOutlineHidden, erasedLine, lineHidden, corRestored };
   });
-  ok(v9.erasedCor && v9.corHidden && v9.corRestored, '지우개로 후방복도·도형 클릭 삭제 및 되돌리기 동작');
+  ok(v9.erasedCor && v9.corAndOutlineHidden && v9.erasedLine && v9.lineHidden && v9.corRestored, '지우개로 도형 + 겹친 테두리 선 + 단독 선 모두 삭제 및 되돌리기 동작');
 
   await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));
