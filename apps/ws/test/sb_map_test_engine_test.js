@@ -356,16 +356,18 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
   ok(v6.aedInInfo, '6층 녹색 하트(AED) 이미지/도형 인포 레이어(#info-layer)로 이동됨');
 
   // 10. 신규 검증: 층패널 우측 고정 · 매장 추가/삭제 시 그리드 숨김 · 도형 맞춤 시 기능실 우선(기존 잔여 선 제거) · 장식 도형 미훼손
-  const v7 = await f.evaluate(() => {
+  const v7 = await f.evaluate(async () => {
     const svg = document.querySelector('#map-container svg');
     // 1번: 층 선택 패널이 화면 오른쪽에서 열리며, 우측 버튼(.mt-top-right-dock)이 가려지지 않고 왼쪽으로 함께 이동
     const fp = document.getElementById('floor-panel');
     const dock = document.querySelector('.mt-top-right-dock');
     const dockRightClosed = dock.getBoundingClientRect().right;
     fp.classList.remove('hidden');
+    await new Promise(r => setTimeout(r, 320));
     const fpRect = fp.getBoundingClientRect();
     const dockRightOpen = dock.getBoundingClientRect().right;
     fp.classList.add('hidden');
+    await new Promise(r => setTimeout(r, 320));
 
     // 3번: 매장 추가 모드 진입 시에도 그리드(#cad-floor-grid-rect) 숨김 확인
     toggleAddStoreMode();
