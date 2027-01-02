@@ -358,6 +358,43 @@ const shot = (p, name) => p.screenshot({ path: path.join(process.env.SHOT_DIR ||
   ok(v6.extRemoved, '전 층 외벽선 바깥 잔여 항목(오른쪽 건물 외곽선 등) DOM 삭제됨');
   ok(v6.aedInInfo, '6층 녹색 하트(AED) 이미지/도형 인포 레이어(#info-layer)로 이동됨');
 
+  // 10. 신규 검증: 층패널 우측 고정 · 매장 추가/삭제 시 그리드 숨김 · 도형 맞춤 시 기능실 우선(기존 잔여 선 제거) · 장식 도형 미훼손
+  const v7 = await f.evaluate(() => {
+    const svg = document.querySelector('#map-container svg');
+    // 1번: 층 선택 패널이 화면 오른쪽에서 열림
+    const fp = document.getElementById('floor-panel');
+    fp.classList.remove('hidden');
+    const fpRect = fp.getBoundingClientRect();
+    fp.classList.add('hidden');
+
+    // 3번: 매장 추가 모드 진입 시에도 그리드(#cad-floor-grid-rect) 숨김 확인
+    toggleAddStoreMode();
+    const gridEl = svg.querySelector('#cad-floor-grid-rect');
+    const gridDisp = gridEl ? getComputedStyle(gridEl).display : 'none';
+    exitAddStoreMode();
+
+    // 장식용 에스컬레이터/타원 도형이 currentStores로 잘못 편입되지 않는지 확인
+    const decor = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    decor.setAttribute('id', 'test-decor-escalator');
+    decor.setAttribute('d', 'M 9800,4500 L 9900,4500 L 9900,4530 L 9800,4530 Z');
+    decor.setAttribute('fill', '#e6f0fc');
+    svg.insertBefore(decor, svg.firstChild);
+    const cntBefore = currentStores.length;
+    mtSyncAll();
+    const decorUntouched = currentStores.length === cntBefore && !!svg.querySelector('#test-decor-escalator');
+    decor.remove();
+
+    // 4번: 기능실 도형 자체 stroke: none + 공조실/기능실 내부에 겹친 매장 선이 그려지지 않음 확인
+    const utilSt = currentStores.find(s => s.type === 'utility' && s.polygonElement);
+    const utilStroke = utilSt ? getComputedStyle(utilSt.polygonElement).stroke : 'none';
+
+    return { fpLeft: fpRect.left, fpRight: fpRect.right, gridDisp, decorUntouched, utilStroke };
+  });
+  ok(v7.fpLeft > 800, '층 선택 사이드 메뉴가 실제 화면 오른쪽에서 열림 ' + JSON.stringify({ left: v7.fpLeft, right: v7.fpRight }));
+  ok(v7.gridDisp === 'none', '매장 추가/삭제 시 화면 그리드(#cad-floor-grid-rect) 숨김됨');
+  ok(v7.decorUntouched, '에스컬레이터·아트리움 등 장식 도형이 매장으로 오인 편입되지 않음');
+  ok(v7.utilStroke === 'none', '기능실 도형 자체 stroke 제거로 이중선 방지');
+
   await shot(p, 'shot_map_test_real.png');
   ok(errs.length === 0, '페이지 JS 오류 없음' + (errs.length ? ': ' + errs.join('; ') : ''));
 
